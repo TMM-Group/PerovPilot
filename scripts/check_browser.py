@@ -180,6 +180,23 @@ def exercise(browser):
     assert page.locator("aside").bounding_box()["width"] == width
     assert not button("建模").count() and not button("编辑 POSCAR").count()
     assert button("导出图片").is_visible()
+    assert button("新建项目文件夹").is_visible()
+    assert page.get_by_label("可视化风格", exact=True).locator("option").count() >= 8
+    button("化学键").click()
+    cutoff = page.get_by_label("Pb–I 最长键长 (Å)", exact=True)
+    cutoff.fill("3.14")
+    assert "0 条连线" in page.locator(".bond-heading").inner_text()
+    cutoff.press("ArrowUp")
+    assert "6 条连线" in page.locator(".bond-heading").inner_text()
+    button("关闭化学键设置").click()
+    button("边界设置").click()
+    page.get_by_label("x 起点", exact=True).fill("-1")
+    button("应用范围").click()
+    assert "显示 25 个原子" in page.locator(".bounds-panel output").inner_text()
+    page.locator(".bounds-panel").get_by_role("button", name="恢复默认").click()
+    assert "显示 15 个原子" in page.locator(".bounds-panel output").inner_text()
+    button("关闭边界设置").click()
+    check_layout()
     button("2 · VASP 输入").click()
     modes = page.locator(".atom-inputs select").first
     assert modes.locator("option").count() >= 15

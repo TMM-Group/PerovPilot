@@ -30,7 +30,7 @@
 @container (min-width:635px) {
   .crystal-legend:not(:has(label:nth-of-type(5))) {
     position: absolute;
-    top: 48px;
+    top: 4px;
     left: 0;
     right: 0;
     pointer-events: none;
@@ -215,5 +215,81 @@
   }
   .crystal-selects select:last-child:nth-child(3) {
     grid-column: 1/-1;
+  }
+}
+
+.crystal-legend:has(.crystal-actions) {
+  align-items: flex-start;
+}
+.crystal-selects select:nth-child(2) {
+  max-width: 132px;
+}
+@container (min-width:635px) {
+  .with-bonds .crystal-stage .crystal-legend {
+    position: static;
+  }
+  .with-bonds .crystal-legend .atom-elements {
+    gap: 3px 7px;
+  }
+}
+@container (max-width:618px) {
+  .atom-view .atom-scene:has(.with-bonds) {
+    height: auto;
+    flex: none;
+  }
+  .crystal-body.with-bonds {
+    flex-direction: column;
+    flex: auto;
+  }
+  .with-bonds .crystal-stage {
+    flex: none;
+    height: clamp(250px, 38svh, 370px);
+  }
+  .with-bonds .bond-panel {
+    flex: none;
+    height: clamp(285px, 47svh, 435px);
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+@container (max-width:480px) {
+  .crystal-legend {
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  .crystal-legend .crystal-ruler {
+    font-size: 12px;
+    padding: 3px 6px;
+    gap: 3px;
+  }
+  .crystal-legend .atom-elements {
+    gap: 2px 6px;
+    max-height: 69px;
+  }
+  .crystal-legend .atom-elements label {
+    font-size: 12px;
+    min-height: 21px;
+    gap: 3px;
+  }
+  .crystal-legend .atom-elements i {
+    width: 8px;
+    height: 8px;
+  }
+  .boundary-control {
+    position: static;
+  }
+  .crystal-settings {
+    position: relative;
+  }
+  .boundary-hint {
+    right: 50%;
+    transform: translateX(50%);
+    width: min(300px, 100%);
+  }
+}
+@container (max-width:333px) {
+  .crystal-legend {
+    flex-wrap: wrap;
+    justify-content: center;
   }
 }

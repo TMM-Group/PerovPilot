@@ -243,4 +243,362 @@ export const palettes = {
     Zn: '#8f8f81',
     Zr: '#00ff00',
   },
+  /*! MatterViz alloy-colors.json, RGB converted to hex.
+MIT License
+
+Copyright (c) 2021 Janosh Riebesell
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+The software is provided "as is", without warranty of any kind, express or
+implied, including but not limited to the warranties of merchantability,
+fitness for a particular purpose and noninfringement. In no event shall the
+authors or copyright holders be liable for any claim, damages or other
+liability, whether in an action of contract, tort or otherwise, arising from,
+out of or in connection with the software or the use or other dealings in the
+software.
+*/
+  Alloy: {
+    Ac: '#70abfa',
+    Ag: '#6c60d0',
+    Al: '#66d3bc',
+    Am: '#545cf2',
+    Ar: '#cffec4',
+    As: '#74d057',
+    At: '#754f45',
+    Au: '#838f5d',
+    B: '#1fa20f',
+    Ba: '#0096ff',
+    Be: '#ff00ff',
+    Bh: '#e00038',
+    Bi: '#00ff79',
+    Bk: '#8a4fe3',
+    Br: '#7e3102',
+    C: '#4c4c4c',
+    Ca: '#ffffff',
+    Cd: '#ffd98f',
+    Ce: '#ffffc7',
+    Cf: '#a136d4',
+    Cl: '#31fc02',
+    Cm: '#785ce3',
+    Co: '#00ff79',
+    Cr: '#c5a3ff',
+    Cs: '#ff0000',
+    Cu: '#8100ff',
+    Db: '#d1004f',
+    Dy: '#1fffc7',
+    Er: '#00e675',
+    Es: '#b31fd4',
+    Eu: '#61ffc7',
+    F: '#b0b9e6',
+    Fe: '#009786',
+    Fm: '#b31fba',
+    Fr: '#420066',
+    Ga: '#ff798f',
+    Gd: '#45ffc7',
+    Ge: '#7e6ea6',
+    H: '#ffcccc',
+    He: '#fce8ce',
+    Hf: '#4dc2ff',
+    Hg: '#b8b8d0',
+    Ho: '#00ff9c',
+    Hs: '#e6002e',
+    I: '#940094',
+    In: '#838f5d',
+    Ir: '#66d3bc',
+    K: '#00ff00',
+    Kr: '#fac1f3',
+    La: '#5ac449',
+    Li: '#003500',
+    Lr: '#c70066',
+    Lu: '#00ab24',
+    Md: '#b30da6',
+    Mg: '#ffff00',
+    Mn: '#002e85',
+    Mo: '#54b5b5',
+    Mt: '#eb0026',
+    N: '#b0b9e6',
+    Na: '#0029ff',
+    Nb: '#86e40f',
+    Nd: '#c7ffc7',
+    Ne: '#fe37b5',
+    Ni: '#63003e',
+    No: '#bd0d87',
+    Np: '#0080ff',
+    O: '#fe0300',
+    Os: '#86e40f',
+    P: '#c09cc2',
+    Pa: '#00a1ff',
+    Pb: '#009786',
+    Pd: '#a84a00',
+    Pm: '#a3ffc7',
+    Po: '#ab5c00',
+    Pr: '#d9ffc7',
+    Pt: '#ff798f',
+    Pu: '#006bff',
+    Ra: '#007d00',
+    Rb: '#00ffff',
+    Re: '#267dab',
+    Rf: '#cc0059',
+    Rh: '#8100ff',
+    Rn: '#428296',
+    Ru: '#63003e',
+    S: '#fffa00',
+    Sb: '#9e63b5',
+    Sc: '#cf1a80',
+    Se: '#9aef0f',
+    Sg: '#d90045',
+    Si: '#1b3bfa',
+    Sm: '#8fffc7',
+    Sn: '#c5a3ff',
+    Sr: '#269a00',
+    Ta: '#4da6ff',
+    Tb: '#30ffc7',
+    Tc: '#3b9e9e',
+    Te: '#d47a00',
+    Th: '#00baff',
+    Ti: '#d8db7f',
+    Tl: '#002e85',
+    Tm: '#00d452',
+    U: '#008fff',
+    V: '#ff9600',
+    W: '#2194d6',
+    Xe: '#429eb0',
+    Y: '#94ffff',
+    Yb: '#00bf38',
+    Zn: '#a84a00',
+    Zr: '#6c60d0',
+  },
+  /*! mendeleev cpk_color and molcas_gv_color. See docs/structure-sources.md.
+The MIT License (MIT)
+
+Copyright (c) 2015 Lukasz Mentel
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+  'MOLCAS GV': {
+    H: '#f2f2f2',
+    He: '#d9ffff',
+    Li: '#cc80ff',
+    Be: '#c2ff00',
+    B: '#ffb5b5',
+    C: '#555555',
+    N: '#3753bb',
+    O: '#f32e42',
+    F: '#7fd03b',
+    Ne: '#b3e3f5',
+    Na: '#ab5cf2',
+    Mg: '#8aff00',
+    Al: '#bfa6a6',
+    Si: '#f0c8a0',
+    P: '#ff8000',
+    S: '#fff529',
+    Cl: '#38b538',
+    Ar: '#80d1e3',
+    K: '#8f40d4',
+    Ca: '#3dff00',
+    Sc: '#e6e6e6',
+    Ti: '#bfc2c7',
+    V: '#a6a6ab',
+    Cr: '#8a99c7',
+    Mn: '#9c7ac7',
+    Fe: '#e06633',
+    Co: '#f090a0',
+    Ni: '#50d050',
+    Cu: '#c88033',
+    Zn: '#7d80b0',
+    Ga: '#c28f8f',
+    Ge: '#668f8f',
+    As: '#bd80e3',
+    Se: '#ffa100',
+    Br: '#a62929',
+    Kr: '#5cb8d1',
+    Rb: '#702eb0',
+    Sr: '#00ff00',
+    Y: '#94ffff',
+    Zr: '#94e0e0',
+    Nb: '#73c2c9',
+    Mo: '#54b5b5',
+    Tc: '#3b9e9e',
+    Ru: '#248f8f',
+    Rh: '#0a7d8c',
+    Pd: '#006985',
+    Ag: '#c0c0c0',
+    Cd: '#ffd98f',
+    In: '#a67573',
+    Sn: '#668080',
+    Sb: '#9e63b5',
+    Te: '#d47a00',
+    I: '#940094',
+    Xe: '#429eb0',
+    Cs: '#57178f',
+    Ba: '#00c900',
+    La: '#70d4ff',
+    Ce: '#ffffc7',
+    Pr: '#d9ffc7',
+    Nd: '#c7ffc7',
+    Pm: '#a3ffc7',
+    Sm: '#8fffc7',
+    Eu: '#61ffc7',
+    Gd: '#45ffc7',
+    Tb: '#30ffc7',
+    Dy: '#1fffc7',
+    Ho: '#00ff9c',
+    Er: '#00e675',
+    Tm: '#00d452',
+    Yb: '#00bf38',
+    Lu: '#00ab24',
+    Hf: '#4dc2ff',
+    Ta: '#4da6ff',
+    W: '#2194d6',
+    Re: '#267dab',
+    Os: '#266696',
+    Ir: '#175487',
+    Pt: '#d0d0e0',
+    Au: '#ffd123',
+    Hg: '#b8b8d0',
+    Tl: '#a6544d',
+    Pb: '#575961',
+    Bi: '#9e4fb5',
+    Po: '#ab5c00',
+    At: '#754f45',
+    Rn: '#428296',
+    Fr: '#420066',
+    Ra: '#007d00',
+    Ac: '#70abfa',
+    Th: '#00baff',
+    Pa: '#00a1ff',
+    U: '#008fff',
+    Np: '#0080ff',
+    Pu: '#006bff',
+    Am: '#545cf2',
+    Cm: '#785ce3',
+    Bk: '#8a4fe3',
+    Cf: '#a136d4',
+    Es: '#b31fd4',
+    Fm: '#b31fba',
+    Md: '#b30da6',
+    No: '#bd0d87',
+    Lr: '#c70066',
+  },
+}
+// Classic RasMol uses a shared pink for unassigned species. See the
+// element comparison in the Jmol color guide, from H through Mt.
+palettes.CPK = {
+  ...Object.fromEntries(Object.keys(palettes.Jmol).map((symbol) => [symbol, '#ff1493'])),
+  H: '#ffffff',
+  He: '#ffc0cb',
+  Li: '#b22222',
+  B: '#00ff00',
+  C: '#c8c8c8',
+  N: '#8f8fff',
+  O: '#f00000',
+  F: '#daa520',
+  Na: '#0000ff',
+  Mg: '#228b22',
+  Al: '#808090',
+  Si: '#daa520',
+  P: '#ffa500',
+  S: '#ffc832',
+  Cl: '#00ff00',
+  Ca: '#808090',
+  Ti: '#808090',
+  Cr: '#808090',
+  Mn: '#808090',
+  Fe: '#ffa500',
+  Ni: '#a52a2a',
+  Cu: '#a52a2a',
+  Zn: '#a52a2a',
+  Br: '#a52a2a',
+  Ag: '#808090',
+  I: '#a020f0',
+  Ba: '#ffa500',
+  Au: '#daa520',
+}
+
+/*! Eight-color sequence from Phonon Studio, src/crystal.js.
+BSD 3-Clause License
+
+Copyright (c) 2026, TMM Group and Phonon Studio contributors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+const sequences = {
+  Studio: ['#35e1ac', '#b38af7', '#ff9066', '#5cb3ff', '#ffcc48', '#f277bb', '#c6e1e4', '#addf68'],
+  // Okabe and Ito, Color Universal Design. Start with blue, orange and
+  // bluish green, retaining a distinct color for each of eight species.
+  'Okabe–Ito': ['#0072b2', '#e69f00', '#009e73', '#cc79a7', '#56b4e9', '#d55e00', '#f0e442', '#000000'],
+}
+
+export const paletteNames = [
+  'PerovPilot',
+  'VESTA',
+  'Jmol',
+  'Alloy',
+  'Studio',
+  'CPK',
+  'MOLCAS GV',
+  'Okabe–Ito',
+]
+
+// An absent color keeps the viewer’s default. Assign ordinal colors only
+// once per species, regardless of site multiplicity or display repetitions.
+export function paletteColors(name, species = []) {
+  const elements = [...new Set(species)]
+  if (Object.hasOwn(sequences, name)) {
+    const sequence = sequences[name]
+    return Object.fromEntries(elements.map((symbol, i) => [symbol, sequence[i % sequence.length]]))
+  }
+  if (!Object.hasOwn(palettes, name)) return {}
+  const table = palettes[name]
+  return Object.fromEntries(
+    elements.filter((symbol) => Object.hasOwn(table, symbol)).map((symbol) => [symbol, table[symbol]]),
+  )
 }

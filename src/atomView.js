@@ -1,3 +1,6 @@
+import { viewAtoms } from './crystalBoundary.js'
+import { connectBonds, defaultBonds } from './crystalBonds.js'
+
 // All display geometry lives in real Cartesian space (Å). Periodic images keep
 // the original one-based POSCAR site number and never change structural data.
 export const previewLimit = 1200
@@ -41,7 +44,12 @@ function layerGap(cell) {
   return gaps.sort((a, b) => b.depth - a.depth)[0]
 }
 
-export function buildCrystal(cell, periodic = true, repeat = 1) {
+export function buildCrystal(
+  cell,
+  periodic = true,
+  repeat = 1,
+  { range = null, settings = defaultBonds } = {},
+) {
   if (cell.nonPeriodic) {
     periodic = false
     repeat = 1
@@ -56,59 +64,57 @@ export function buildCrystal(cell, periodic = true, repeat = 1) {
   const corners = Array.from({ length: 8 }, (_, i) =>
     center([i & 1, (i >> 1) & 1, (i >> 2) & 1].map((x, i) => x * counts[i])),
   )
-  const atoms = []
-  for (const [i, site] of cell.sites.slice(0, previewLimit).entries()) {
-    const faces = site.frac.map((x, axis) => {
-      if (cell.nonPeriodic) return [x]
-      if (layer?.axis === axis) return [x - Math.floor(x - layer.mid) - layer.mid]
-      const f = x - Math.floor(x)
-      const edge = f < 1e-8 || 1 - f < 1e-8
-      return Array.from({ length: counts[axis] + Number(edge && periodic) }, (_, n) => n + (edge ? 0 : f))
-    })
-    for (const a of faces[0])
-      for (const b of faces[1])
-        for (const c of faces[2]) {
-          atoms.push({
-            id: atoms.length,
-            site: i + 1,
-            frac: [a, b, c].map((x, axis) => (layer?.axis === axis ? site.frac[axis] : x)),
-            cart: site.cart,
-            element: site.element,
-            point: center([a, b, c]),
-            color: colors.get(site.element),
-          })
-        }
+  const shown = viewAtoms(
+    cell,
+    cell.sites.slice(0, previewLimit),
+    counts,
+    layer,
+    periodic,
+    range,
+    settings,
+    center,
+    colors,
+  )
+  if (shown.error) {
+    // Always provide a valid projection even when a custom box is empty.
+    return { ...buildCrystal(cell, false, 1, { settings }), rangeError: shown.error }
   }
-  // Find short contacts among the visible atoms only. Two passes avoid
-  // retaining an unbounded list of candidate pairs in a dense input.
+  const { atoms } = shown
+  // Nearest neighbors are geometry, independent of user-selected bond ranges.
   const near = new Float64Array(atoms.length).fill(Infinity)
-  const bonds = []
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < atoms.length; i++) {
-      const [x, y, z] = atoms[i].point
-      for (let j = 0; j < i; j++) {
-        const other = atoms[j].point
-        const d2 = (x - other[0]) ** 2 + (y - other[1]) ** 2 + (z - other[2]) ** 2
-        if (!pass) {
-          near[i] = Math.min(near[i], d2)
-          near[j] = Math.min(near[j], d2)
-        } else if (d2 <= 4 ** 2 && d2 <= 1.16 ** 2 * Math.min(near[i], near[j])) {
-          bonds.push([i, j])
-        }
-      }
+  for (let i = 0; i < atoms.length; i++) {
+    const [x, y, z] = atoms[i].point
+    for (let j = 0; j < i; j++) {
+      const other = atoms[j].point
+      const d2 = (x - other[0]) ** 2 + (y - other[1]) ** 2 + (z - other[2]) ** 2
+      near[i] = Math.min(near[i], d2)
+      near[j] = Math.min(near[j], d2)
     }
   }
+  const contacts = connectBonds(atoms, near, settings, [...colors.keys()])
   const unit = Math.cbrt(cell.volume / cell.sites.length)
   for (const [i, atom] of atoms.entries()) {
     const weight = { Cs: 1.12, Pb: 1.05, H: 0.59, I: 0.92 }[atom.element] || 1
     atom.radius = weight * Math.min(0.18 * unit, 0.24 * Math.sqrt(near[i]))
   }
   const axes = cell.lattice.map((v, i) => v.map((a) => a / cell.lengths[i]))
-  const faces = octahedra(atoms, bonds)
+  const coord = settings.coordination
+  let faceBonds = contacts.bonds
+  if (coord)
+    faceBonds = contacts.bonds.filter(
+      ([i, j]) =>
+        (atoms[i].element === coord.from && atoms[j].element === coord.to) ||
+        (atoms[j].element === coord.from && atoms[i].element === coord.to),
+    )
+  else if (settings !== defaultBonds) faceBonds = connectBonds(atoms, near).bonds
+  const faces = octahedra(atoms, faceBonds).filter(
+    (f) => !coord || (atoms[f.center].element === coord.from && !atoms[f.center].extra),
+  )
   return {
-    atoms,
+    ...shown,
     colors,
-    bonds,
+    ...contacts,
+    near,
     corners,
     axes,
     repeat,
@@ -199,8 +205,12 @@ export function projectCrystal(model, view, zoom, width, height, radiusScale = 1
   const projected = model.atoms.map((a) => project(a.point))
   const margin = radiusScale * Math.max(...model.atoms.map((a) => a.radius))
   function bounds(axis) {
-    if (!model.nonPeriodic)
-      return { center: 0, extent: Math.max(...box.map((p) => Math.abs(p[axis]))) + margin }
+    if (!model.nonPeriodic) {
+      const all = [...box, ...projected]
+      const min = Math.min(...all.map((p) => p[axis])),
+        max = Math.max(...all.map((p) => p[axis]))
+      return { center: (min + max) / 2, extent: (max - min) / 2 + margin }
+    }
     const min = Math.min(...projected.map((p, i) => p[axis] - radiusScale * model.atoms[i].radius))
     const max = Math.max(...projected.map((p, i) => p[axis] + radiusScale * model.atoms[i].radius))
     return { center: (min + max) / 2, extent: (max - min) / 2 }

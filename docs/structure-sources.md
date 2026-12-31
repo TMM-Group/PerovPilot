@@ -51,9 +51,21 @@ If browser cross-origin rules block access, use either option below.
 
 Import accepts a summary response with a `data` array, an array of summary records or one record. Each needs a valid MP identifier and an ordered pymatgen Structure. The import limit is 10 MB and 1,000 records. Incomplete or disordered records are skipped. Testing of the authenticated path used simulated API responses without a private account key.
 
-## VESTA and Jmol display presets
+## 晶体配色 · Crystal palettes
 
-The [palette module](../src/crystalPalette.js) uses the numeric RGB tables in pymatgen’s [ElementColorSchemes.yaml](https://github.com/materialsproject/pymatgen/blob/349ab92fdd819c52a5f55a5226ab8dd958fe07af/src/pymatgen/vis/ElementColorSchemes.yaml), converted to hexadecimal. Some colors coincide across the two tables. The viewer uses its own sphere sizing, contact rules and rendering, with narrower sticks in the VESTA preset and element-colored half-bonds in the Jmol preset. Missing colors fall back to the default palette. Neither external viewer is needed.
+在查看器中按元素切换配色，或点击图例单独调整。切换配色不改变晶体坐标、化学键判定或 POSCAR 数据。比较同一化学式的不同晶相时，可用固定的元素颜色。对于 CsPbI₃，Alloy 用红色、青绿色、紫色分别表示 Cs、Pb、I。若需要更多对比，可选 Phonon Studio 或 Okabe–Ito，并打开元素标签。
+
+| Palette | Assignment and source |
+| --- | --- |
+| PerovPilot | Built-in default. An element missing from another fixed table also uses this default. |
+| VESTA, Jmol | RGB values from pymatgen’s [ElementColorSchemes.yaml](https://github.com/materialsproject/pymatgen/blob/349ab92fdd819c52a5f55a5226ab8dd958fe07af/src/pymatgen/vis/ElementColorSchemes.yaml), converted to hexadecimal. The tables share several colors, including Cs, Pb and I. |
+| Alloy | The [MatterViz comparison](https://matterviz.org/periodic-table/element-colors) shows this scheme alongside Jmol and VESTA. The [source table](https://github.com/janosh/matterviz/blob/8b41e5eaf33699c3cfe24967965698fb451d0adc/src/lib/colors/alloy-colors.json) contains 109 RGB entries. |
+| CPK / RasMol | The classic CPK scheme uses 16 colors for 109 elements. The 28 specific assignments come from the [mendeleev database](https://github.com/lmmentel/mendeleev/blob/5bf96927199a822f0a86e6d63c72949c16de1c39/mendeleev/elements.db) `cpk_color` field. The other entries use the classic pink fallback. All 109 assignments were checked against the [Jmol comparison of RasMol colors](https://jmol.sourceforge.net/jscolors/#Atoms). Cs and Pb both use `#ff1493`. Enable labels to distinguish them. |
+| MOLCAS GV | The `molcas_gv_color` field from the same [mendeleev database](https://mendeleev.readthedocs.io/en/stable/notebooks/visualizations.html) covers 103 elements. Colors differ from the Jmol table for H, C, N, O, F, S and Cl. |
+| Phonon Studio | The [eight original colors](https://github.com/TMM-Group/Phonon-Studio/blob/95a9667b0d9c0c275f404f45784c75c63c87db1e/src/crystal.js#L3-L31) are assigned to distinct species in first-occurrence order. |
+| Okabe–Ito | The eight RGB values recommended by Masataka Okabe and Kei Ito in [Color Universal Design](https://jfly.uni-koeln.de/color/#pallet), reordered here to begin with blue, orange and bluish green. This is a categorical option for readers with color vision differences. |
+
+Phonon Studio and Okabe–Ito cycle after eight distinct elements. Reordering species in a file can change these colors. For comparisons, check each legend and use labels alongside color. The [palette module](../src/crystalPalette.js) runs offline. See [third-party notices](../THIRD_PARTY.md#structure-library-and-display-palettes) for the source licenses.
 
 [pymatgen license](https://github.com/materialsproject/pymatgen/blob/349ab92fdd819c52a5f55a5226ab8dd958fe07af/LICENSE)
 

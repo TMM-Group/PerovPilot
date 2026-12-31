@@ -7,6 +7,8 @@ import {
   RotateCcw,
   MousePointer2,
   Ruler,
+  GitCommitHorizontal,
+  SlidersHorizontal,
   ImageDown,
   X,
 } from 'lucide-react'
@@ -25,7 +27,10 @@ import {
 } from './atomView.js'
 
 import { paintCrystal, crystalSVG } from './crystalDrawing.js'
-import { palettes } from './crystalPalette.js'
+import { paletteColors, paletteNames } from './crystalPalette.js'
+import CrystalBoundary, { BoundaryWarning } from './CrystalBoundary.jsx'
+import { defaultBonds } from './crystalBonds.js'
+import CrystalBonds, { BoundaryAtoms } from './CrystalBonds.jsx'
 import './crystalView.css'
 
 const fmt = (xs) => xs.map((x) => +x.toFixed(4)).join(' · ')
@@ -93,7 +98,17 @@ export default function AtomCrystal({ cell, databaseGroup }) {
   const [selection, select] = useState(null)
   const [overrides, recolor] = useState({})
   const [palette, setPalette] = useState('PerovPilot')
-  const colors = { ...palettes[palette], ...overrides }
+  const [drawer, setDrawer] = useState('')
+  const [range, setRange] = useState(null)
+  const showBonds = drawer === 'bonds'
+  const showBoundary = drawer === 'bounds' && !cell.nonPeriodic
+  const openBonds = (open) => setDrawer(open ? 'bonds' : '')
+  const [settings, setSettings] = useState(defaultBonds)
+  const bondButton = useRef(null)
+  function closeBonds() {
+    openBonds(false)
+    bondButton.current?.focus({ preventScroll: true })
+  }
   const [representation, setStyle] = useState('sticks')
   const [repeat, setRepeat] = useState(1)
   const [measuring, measure] = useState(false)
@@ -103,7 +118,26 @@ export default function AtomCrystal({ cell, databaseGroup }) {
   const [direction, setDirection] = useState('3D')
   const [periodic, togglePeriodic] = useState(true)
   const [wide, setWide] = useState(false)
-  const model = useMemo(() => buildCrystal(cell, periodic, repeat), [cell, periodic, repeat])
+
+  const model = useMemo(
+    () => buildCrystal(cell, periodic, repeat, { range, settings }),
+    [cell, periodic, repeat, range, settings],
+  )
+  function applyRange(next) {
+    const result = buildCrystal(cell, periodic, repeat, { range: next, settings })
+    if (result.rangeError) return result.rangeError
+    setRange(next)
+    return null
+  }
+  function resetBoundary() {
+    togglePeriodic(true)
+    setRange(null)
+    setSettings({ ...settings, coordination: null })
+  }
+  const colors = useMemo(
+    () => ({ ...Object.fromEntries(model.colors), ...paletteColors(palette, cell.species), ...overrides }),
+    [model, palette, overrides, cell],
+  )
   const picks = selection?.model === model ? selection.ids : []
   const crystal = !cell.nonPeriodic
   const style = representation === 'octahedra' && !model.faces.length ? 'sticks' : representation
@@ -148,6 +182,10 @@ export default function AtomCrystal({ cell, databaseGroup }) {
   useLayoutEffect(() => {
     reset()
     setRepeat(cell.layer ? 3 : 1)
+    setSettings(defaultBonds)
+    setRange(null)
+    togglePeriodic(true)
+    if (cell.nonPeriodic && drawer === 'bounds') setDrawer('')
   }, [cell])
   useLayoutEffect(() => {
     const node = canvas.current
@@ -260,8 +298,8 @@ export default function AtomCrystal({ cell, databaseGroup }) {
               <select
                 aria-label={t('Representation', '显示模式')}
                 title={t(
-                  'Bonds show approximate nearest contacts within 4 Å. Radii are schematic.',
-                  '4 Å 以内的近邻连线和球半径仅作示意。',
+                  'Bond ranges are adjustable. Radii are schematic.',
+                  '化学键可按原子间距离设置，球半径仅作示意。',
                 )}
                 value={style}
                 onChange={(e) => setStyle(e.target.value)}
@@ -279,9 +317,11 @@ export default function AtomCrystal({ cell, databaseGroup }) {
                   recolor({})
                 }}
               >
-                <option value="PerovPilot">PerovPilot</option>
-                <option value="VESTA">VESTA</option>
-                <option value="Jmol">Jmol</option>
+                {paletteNames.map((name) => (
+                  <option key={name} value={name}>
+                    {name === 'Studio' ? 'Phonon Studio' : name === 'CPK' ? 'CPK / RasMol' : name}
+                  </option>
+                ))}
               </select>
               {crystal && (
                 <select
@@ -291,7 +331,10 @@ export default function AtomCrystal({ cell, databaseGroup }) {
                     '仅重复显示，不改变输入晶胞。',
                   )}
                   value={model.repeat}
-                  onChange={(e) => setRepeat(+e.target.value)}
+                  onChange={(e) => {
+                    setRepeat(+e.target.value)
+                    setRange(null)
+                  }}
                 >
                   <option value={1}>{t('One cell', '单胞')}</option>
                   {[2, 3].map((n) => (
@@ -336,67 +379,125 @@ export default function AtomCrystal({ cell, databaseGroup }) {
                 )}
             </div>
           </div>
-          <div className="crystal-legend">
-            <div className="atom-elements">
-              {[...model.colors].map(([symbol, color]) => (
-                <label key={symbol} title={t('Change color for ', '调整颜色 · ') + symbol}>
-                  <i style={{ background: colors[symbol] || color }} />
-                  {symbol}
-                  <input
-                    type="color"
-                    aria-label={t('Color for ', '元素颜色 · ') + symbol}
-                    value={colors[symbol] || color}
-                    onChange={(e) => recolor({ ...overrides, [symbol]: e.target.value })}
-                  />
-                </label>
-              ))}
-              {Object.keys(overrides).length > 0 &&
-                action(t('Reset colors', '重置颜色'), RotateCcw, () => recolor({}))}
+          <div className={'crystal-body' + (showBonds || showBoundary ? ' with-bonds' : '')}>
+            <div className="crystal-stage">
+              <div className="crystal-legend">
+                <div className="atom-elements">
+                  {[...model.colors].map(([symbol, color]) => (
+                    <label key={symbol} title={t('Change color for ', '调整颜色 · ') + symbol}>
+                      <i style={{ background: colors[symbol] || color }} />
+                      {symbol}
+                      <input
+                        type="color"
+                        aria-label={t('Color for ', '元素颜色 · ') + symbol}
+                        value={colors[symbol] || color}
+                        onChange={(e) => recolor({ ...overrides, [symbol]: e.target.value })}
+                      />
+                    </label>
+                  ))}
+                  {Object.keys(overrides).length > 0 &&
+                    action(t('Reset colors', '重置颜色'), RotateCcw, () => recolor({}))}
+                </div>
+                <div className="crystal-actions">
+                  <button
+                    className="crystal-ruler bond-trigger"
+                    ref={bondButton}
+                    aria-expanded={showBonds}
+                    aria-pressed={showBonds}
+                    title={t('Set bond lengths for each element pair', '按元素对设置化学键长')}
+                    onClick={() => openBonds(!showBonds)}
+                  >
+                    <GitCommitHorizontal size={16} />
+                    {t('Bonds', '化学键')}
+                    {settings !== defaultBonds && (
+                      <span className="bond-dot" aria-label={t('Custom', '自定义')} />
+                    )}
+                  </button>
+                  <button
+                    className="crystal-ruler"
+                    aria-pressed={measuring}
+                    onClick={() => {
+                      measure(!measuring)
+                      select(null)
+                    }}
+                  >
+                    <Ruler size={15} />
+                    {t('Measure', '测量')}
+                  </button>
+                </div>
+              </div>
+              <canvas
+                ref={canvas}
+                width={Math.round(size.width * size.dpr)}
+                height={Math.round(size.height * size.dpr)}
+                tabIndex={0}
+                aria-label={
+                  displayFormula(cell.formula) +
+                  t(
+                    ' structure. Arrow keys rotate, + and − zoom, 0 resets.',
+                    ' 结构。方向键旋转，加减键缩放，0 复位。',
+                  )
+                }
+                onPointerDown={down}
+                onPointerMove={move}
+                onPointerUp={up}
+                onPointerCancel={up}
+                onLostPointerCapture={up}
+                onDoubleClick={reset}
+                onKeyDown={keys}
+              />
+              <div className="atom-inspect" aria-live="polite">
+                <Inspect atoms={picks.map((i) => model.atoms[i])} measuring={measuring} crystal={crystal} />
+                {picks.length > 0 && action(t('Clear selection', '清除选择'), X, () => select(null))}
+              </div>
             </div>
-            <button
-              className="crystal-ruler"
-              aria-pressed={measuring}
-              onClick={() => {
-                measure(!measuring)
-                select(null)
-              }}
-            >
-              <Ruler size={15} />
-              {t('Measure', '测量')}
-            </button>
-          </div>
-          <canvas
-            ref={canvas}
-            width={Math.round(size.width * size.dpr)}
-            height={Math.round(size.height * size.dpr)}
-            tabIndex={0}
-            aria-label={
-              displayFormula(cell.formula) +
-              t(
-                ' structure. Arrow keys rotate, + and − zoom, 0 resets.',
-                ' 结构。方向键旋转，加减键缩放，0 复位。',
-              )
-            }
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={up}
-            onLostPointerCapture={up}
-            onDoubleClick={reset}
-            onKeyDown={keys}
-          />
-          <div className="atom-inspect" aria-live="polite">
-            <Inspect atoms={picks.map((i) => model.atoms[i])} measuring={measuring} crystal={crystal} />
-            {picks.length > 0 && action(t('Clear selection', '清除选择'), X, () => select(null))}
+            {showBoundary && (
+              <CrystalBoundary
+                key={cell.title + model.repeat + cell.formula}
+                model={model}
+                settings={settings}
+                update={setSettings}
+                apply={applyRange}
+                reset={resetBoundary}
+                periodic={periodic}
+                togglePeriodic={togglePeriodic}
+                close={() => setDrawer('')}
+                openBonds={() => openBonds(true)}
+                style={style}
+                setStyle={setStyle}
+              />
+            )}
+            {showBonds && (
+              <CrystalBonds
+                model={model}
+                settings={settings}
+                onChange={setSettings}
+                colors={colors}
+                style={style}
+                setStyle={setStyle}
+                openBoundary={crystal ? () => setDrawer('bounds') : null}
+                close={closeBonds}
+              />
+            )}
           </div>
         </div>
+        <BoundaryWarning code={model.searchError || model.rangeError} />
+        {!showBonds && (model.overflow || model.pairs.some((p) => p.enabled && !p.valid)) && (
+          <small role="status" className="bond-message">
+            {model.overflow
+              ? t('Too many bonds. Narrow the bond ranges.', '键数过多，请在“化学键”中缩小键长范围。')
+              : t(
+                  'Invalid bond ranges are hidden. Review bond settings.',
+                  '无效范围的连线已隐藏，请检查化学键设置。',
+                )}
+          </small>
+        )}
         <div className="crystal-settings">
           <div className="crystal-checks">
             {[
               crystal && [t('Cell', '晶胞'), bounds, setBounds],
               crystal && [t('Axes', '晶轴'), axes, setAxes],
               [t('Labels', '标签'), labels, setLabels],
-              crystal && [t('Boundary copies', '边界副本'), periodic, togglePeriodic],
             ]
               .filter(Boolean)
               .map(([name, checked, set]) => (
@@ -405,6 +506,20 @@ export default function AtomCrystal({ cell, databaseGroup }) {
                   {name}
                 </label>
               ))}
+            {crystal && (
+              <>
+                <BoundaryAtoms enabled={periodic} setEnabled={togglePeriodic} count={model.boundaryCount} />
+                <button
+                  className="link bounds-open"
+                  aria-expanded={showBoundary}
+                  onClick={() => setDrawer(showBoundary ? '' : 'bounds')}
+                >
+                  <SlidersHorizontal size={14} />
+                  {t('Boundary', '边界设置')}
+                  {(range || settings.coordination) && <span className="bond-dot" />}
+                </button>
+              </>
+            )}
           </div>
           <ExportImage {...{ model, view, radius, frame, size, options, cell }} />
         </div>
@@ -448,6 +563,7 @@ function Inspect({ atoms, measuring, crystal }) {
           {crystal ? t('Fractional', '分数坐标') : t('Cartesian (Å)', '笛卡尔坐标 (Å)')} (
           {fmt(crystal ? a.frac : a.cart)})
         </span>
+        {a.extra && <span>{t('Periodic neighbor', '跨晶胞配位原子')}</span>}
         {measuring && t('Pick the next atom', '请选择下一原子')}
       </>
     )
@@ -563,8 +679,8 @@ function ExportImage({ model, view, radius, frame, size, options, cell }) {
           )}
           <small>
             {t(
-              'Keeps the viewing direction, visible axes, labels and measurements.',
-              '保留当前视角及已显示的晶轴、标签和测量标注。',
+              'Keeps the view, colors, visible bonds, axes, labels and measurements.',
+              '保留当前视角、配色、连线及显示的晶轴、标签和测量标注。',
             )}
             {cell.sites.length > previewLimit && t(' Only preview sites are included.', '仅包含预览位点。')}
           </small>

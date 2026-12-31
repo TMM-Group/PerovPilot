@@ -571,6 +571,101 @@ SOFTWARE.
 
 The offline structure selection includes additional Alexandria PBE and JARVIS-DFT geometries. Attribution, dataset references, record identifiers, conversion steps and palette licensing are in [Structure sources](docs/structure-sources.md). WMD structures are retrieved from their upstream repository on request. Materials Project lookups use the visitor's own access credentials. Respect the original terms attached to every record. The application includes the pymatgen color table license in its [palette source](src/crystalPalette.js).
 
+### MatterViz
+
+[Alloy element palette](https://github.com/janosh/matterviz/blob/8b41e5eaf33699c3cfe24967965698fb451d0adc/src/lib/colors/alloy-colors.json) converted from RGB triples to hexadecimal. [Source license](https://github.com/janosh/matterviz/blob/8b41e5eaf33699c3cfe24967965698fb451d0adc/license).
+
+```text
+MIT License
+
+Copyright (c) 2021 Janosh Riebesell
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+The software is provided "as is", without warranty of any kind, express or
+implied, including but not limited to the warranties of merchantability,
+fitness for a particular purpose and noninfringement. In no event shall the
+authors or copyright holders be liable for any claim, damages or other
+liability, whether in an action of contract, tort or otherwise, arising from,
+out of or in connection with the software or the use or other dealings in the
+software.
+```
+
+### mendeleev
+
+The [elements database](https://github.com/lmmentel/mendeleev/blob/5bf96927199a822f0a86e6d63c72949c16de1c39/mendeleev/elements.db) supplies the MOLCAS GV colors and specific CPK assignments. PerovPilot applies the classic [RasMol fallback](https://jmol.sourceforge.net/jscolors/#Atoms) to the remaining CPK entries through Mt. [Source license](https://github.com/lmmentel/mendeleev/blob/5bf96927199a822f0a86e6d63c72949c16de1c39/LICENSE).
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2015 Lukasz Mentel
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Phonon Studio
+
+PerovPilot uses the eight colors in [src/crystal.js](https://github.com/TMM-Group/Phonon-Studio/blob/95a9667b0d9c0c275f404f45784c75c63c87db1e/src/crystal.js#L3-L31) and the 53-element covalent radius table in [src/bonds.js](https://github.com/TMM-Group/Phonon-Studio/blob/95a9667b0d9c0c275f404f45784c75c63c87db1e/src/bonds.js#L1-L57). The radius data refer to [Cordero et al., Covalent radii revisited (2008)](https://doi.org/10.1039/B801115J). [Source license](https://github.com/TMM-Group/Phonon-Studio/blob/95a9667b0d9c0c275f404f45784c75c63c87db1e/LICENSE).
+
+```text
+BSD 3-Clause License
+
+Copyright (c) 2026, TMM Group and Phonon Studio contributors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Okabe–Ito
+
+The categorical mode uses the eight RGB values from Masataka Okabe and Kei Ito’s [Color Universal Design](https://jfly.uni-koeln.de/color/#pallet). PerovPilot assigns them to chemical species in its own order.
+
 ## Curve digitization
 
 PerovPilot uses the bundled Mozilla PDF.js reader and a local implementation of axis calibration and curve tracing. The [method notes](docs/curve-digitization.md) distinguish the implemented algorithms from related research.

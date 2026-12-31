@@ -1,10 +1,16 @@
 # PerovPilot
 
-[Open the web app](https://tmm-group.github.io/PerovPilot-Web/) · [Download v0.7.0](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.7.0) · [中文快速入门](docs/quickstart.zh-CN.md) · [MIT license](LICENSE)
+[Open the web app](https://tmm-group.github.io/PerovPilot-Web/) · [Download v0.8.0](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.8.0) · [中文快速入门](docs/quickstart.zh-CN.md) · [MIT license](LICENSE)
 
 PerovPilot is a bilingual research workspace for perovskite solar cells. Compare device stacks, fit measured J–V curves, train models on experimental records and look up the papers behind them. Open the site without an account. Most data processing and plotting run on your device. The hosted Pilot uses a separate, rate-limited DeepSeek service for harder questions. The optional local Python service adds multi-agent review with DeepSeek or Kimi, SIMsalabim integration and ShanHai full-text search.
 
-## New in v0.7.0
+## New in v0.8.0
+
+In [Atom](docs/atom.md), set bond length limits for each element pair, adjust the fractional display range and complete a coordination shell across cell boundaries. Try Mo–N up to 2.40 Å in LaMoN₃ (agm003104742). Switch between eight color schemes, then export a figure. The original POSCAR remains unchanged.
+
+Pin a conversation from its **⋯** menu. Use the folder button in **Recent chats** to organize related calculations, papers and chats. Project membership and pins are saved in this browser.
+
+## Other workspace features
 
 Use the sun or moon in the header to change the theme. In Scholar, inspect the exploded layer stack and extract [J–V, I–V and stability curves](docs/curve-digitization.md). Check the axis calibration, sample identity and trace before exporting. See the method panel next to each figure for equations, limitations and references.
 
@@ -48,7 +54,7 @@ The shared service allows 10 model requests per browser per day, within a site b
 
 ## Run locally
 
-Download **PerovPilot-v0.7.0.zip** from [Releases](https://github.com/TMM-Group/PerovPilot/releases). Extract it before opening files. The portable package includes the built app. GitHub's automatic source archive requires the Node build below.
+Download **PerovPilot-v0.8.0.zip** from [Releases](https://github.com/TMM-Group/PerovPilot/releases). Extract it before opening files. The portable package includes the built app. GitHub's automatic source archive requires the Node build below.
 
 - **Browser only** — open `dist/index.html` or the standalone HTML release. Fetching Atlas snapshots or Crossref records requires internet access.
 - **Windows** — install Python 3.11 or later and run `start-local.cmd`. It creates a virtual environment and installs dependencies. At the terminal prompt choose 1 for DeepSeek, 2 for Kimi, 3 for both, or Enter to skip.
@@ -86,13 +92,13 @@ The browser check runs the production bundle and local API with simulated provid
 - The built-in multilayer simulation uses generic material parameters, quasistatic electronic transport and one mobile ionic species. Its hysteresis index depends on the chosen protocol. Fit parameters can be non-unique. A simulated PCE is conditional on the model and inputs.
 - Atlas updates compare the manifest with a verified local snapshot. A changed snapshot requires downloading the complete Parquet file. Only changed, added or deleted rows are applied to the browser database. A DOI identifies a publication and can refer to multiple samples.
 - Validation holds out groups where specified. SHAP explains a refitted model relative to an empirical background. It does not establish the physical mechanism. The synthetic examples in `examples/` are provided for testing.
-- The browser keeps up to 100 turns per conversation, the plots from twelve recent studies, imported references and an Atlas cache when space allows. Export important data before clearing storage. Use a trusted local installation for confidential research. Never commit credentials, unpublished files or POTCARs.
+- The browser keeps up to 100 turns per conversation, plots for up to twelve ordinary studies plus pinned and filed studies, imported references and an Atlas cache when space allows. Export important data before clearing storage. Use a trusted local installation for confidential research. Never commit credentials, unpublished files or POTCARs.
 
 ## Platform acknowledgement and contact
 
 If PerovPilot contributed to your research, the following wording can be adapted to your publication.
 
-> We acknowledge the use of PerovPilot (v0.7.0), an open-source research platform for perovskite photovoltaics developed by TMM Group (https://tmm-group.github.io/PerovPilot-Web/).
+> We acknowledge the use of PerovPilot (v0.8.0), an open-source research platform for perovskite photovoltaics developed by TMM Group (https://tmm-group.github.io/PerovPilot-Web/).
 
 [Contact the team](mailto:gtang@bit.edu.cn) · [TMM Group homepage](https://tmm-group.github.io/)
 

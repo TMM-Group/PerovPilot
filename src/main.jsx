@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { X, Trash2, ArrowUpRight, Copy, Check, Mail, Globe2 } from 'lucide-react'
 import CurveMethods from './CurveMethods.jsx'
 import Navigation from './Navigation.jsx'
+import { readProjects, forgetChat, addStudy, storeStudies } from './historyProjects.js'
 import {
   agents,
   agentName,
@@ -173,10 +174,10 @@ function Credits() {
   const email = 'gtang@bit.edu.cn'
   const platform = 'https://tmm-group.github.io/PerovPilot-Web/'
   const acknowledgement = t(
-    'We acknowledge the use of PerovPilot (v0.7.0), an open-source research platform for perovskite photovoltaics developed by TMM Group (' +
+    'We acknowledge the use of PerovPilot (v0.8.0), an open-source research platform for perovskite photovoltaics developed by TMM Group (' +
       platform +
       ').',
-    '本研究使用了 TMM Group 开发的开源钙钛矿光伏研究平台 PerovPilot（v0.7.0，' + platform + '）。特此致谢。',
+    '本研究使用了 TMM Group 开发的开源钙钛矿光伏研究平台 PerovPilot（v0.8.0，' + platform + '）。特此致谢。',
   )
   function copyButton(key, value, label) {
     return (
@@ -841,6 +842,9 @@ function App() {
     t = (a, b) => (lang === 'zh' ? b : a)
   const [page, setPage] = useState('Pilot'),
     [session, setSession] = useState(0)
+  const [projects, setProjects] = useState(() => readProjects(readStore('historyProjects', null)))
+  // A tool call can finish after the user has reorganised the sidebar.
+  const currentProjects = useRef(projects)
   const [history, historyChange] = useState(() => readStore('history', [])),
     [study, setStudy] = useState(baseline)
   const [papers, setPapers] = useState(() => readStore('papers', refs)),
@@ -915,7 +919,22 @@ function App() {
     if (item.study || history.some((x) => x.time === item.id))
       historyChange((old) => old.map((s) => (s.time === item.id ? { ...s, title, manual: true } : s)))
   }
+  function organize(next) {
+    if (!writeStore('historyProjects', next)) {
+      notify(
+        t(
+          'Browser storage is unavailable or full. The change could not be saved.',
+          '浏览器存储空间不足或不可用，本次更改未保存。',
+        ),
+      )
+      return false
+    }
+    currentProjects.current = next
+    setProjects(next)
+    return true
+  }
   function remove(item) {
+    organize(forgetChat(currentProjects.current, item.id))
     dropChat(item.id)
     changeChats((old) => old.filter((x) => x.id !== item.id))
     historyChange((old) => old.filter((x) => x.thread !== item.id && x.time !== item.id))
@@ -949,14 +968,22 @@ function App() {
     writeStore('lang', lang)
   }, [lang])
   useEffect(() => {
-    if (!writeStore('history', history) || !writeStore('papers', papers))
+    const stored = storeStudies(history, currentProjects.current, (rows) => writeStore('history', rows))
+    if (!writeStore('papers', papers) || stored === 'full')
       notify(
         t(
           'Browser storage unavailable or full. Export your results before leaving.',
           '浏览器存储不足或不可用，退出前请导出结果。',
         ),
       )
-  }, [history, papers])
+    else if (stored === 'reduced')
+      notify(
+        t(
+          'Storage is low. Older unfiled results are available only until you leave. Export them or add them to a project.',
+          '存储空间不足，部分未归档的较早记录只能在本次访问中查看。请及时导出或移入项目。',
+        ),
+      )
+  }, [history, papers, projects])
   const titles = {
     ...Object.fromEntries(agents.map((name) => [name, agentName(name, t)])),
     Credits: t('Credits & license', '版权与致谢'),
@@ -988,7 +1015,7 @@ function App() {
       }
     }
     setStudy(item)
-    historyChange((old) => [item, ...old].slice(0, 12))
+    historyChange((old) => addStudy(item, old, currentProjects.current))
     return item
   }
   function reset() {
@@ -1014,8 +1041,8 @@ function App() {
     if (
       !window.confirm(
         t(
-          'Remove all conversations, studies, imported papers and the Atlas cache from this browser?',
-          '从本浏览器删除全部对话、研究记录、导入的文献和 Atlas 缓存？',
+          'Remove all conversations, project folders, studies, imported papers and the Atlas cache from this browser?',
+          '从本浏览器删除全部对话、项目文件夹、研究记录、导入的文献和 Atlas 缓存？',
         ),
       )
     )
@@ -1025,6 +1052,7 @@ function App() {
     resetTools()
     setShare(false)
     historyChange([])
+    organize(readProjects(null))
     setEnableShanhai(false)
     setPapers(refs)
     reset()
@@ -1098,7 +1126,7 @@ function App() {
   return (
     <Context.Provider value={content}>
       <Navigation
-        {...{ page, titles, active, recents, select, reset, rename, remove }}
+        {...{ page, titles, active, recents, select, reset, rename, remove, projects, organize }}
         hasReport={!!turns.length || linked !== baseline}
         exportReport={() =>
           save(
