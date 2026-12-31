@@ -174,10 +174,10 @@ function Credits() {
   const email = 'gtang@bit.edu.cn'
   const platform = 'https://tmm-group.github.io/PerovPilot-Web/'
   const acknowledgement = t(
-    'We acknowledge the use of PerovPilot (v0.8.0), an open-source research platform for perovskite photovoltaics developed by TMM Group (' +
+    'We acknowledge the use of PerovPilot (v0.8.1), an open-source research platform for perovskite photovoltaics developed by TMM Group (' +
       platform +
       ').',
-    '本研究使用了 TMM Group 开发的开源钙钛矿光伏研究平台 PerovPilot（v0.8.0，' + platform + '）。特此致谢。',
+    '本研究使用了 TMM Group 开发的开源钙钛矿光伏研究平台 PerovPilot（v0.8.1，' + platform + '）。特此致谢。',
   )
   function copyButton(key, value, label) {
     return (

@@ -9,7 +9,7 @@ import warnings
 def configure():
     if not sys.stdin.isatty():
         return
-    print("PerovPilot 0.8.0  |  1 DeepSeek   2 Kimi   3 Both   Enter Skip / use environment")
+    print("PerovPilot 0.8.1  |  1 DeepSeek   2 Kimi   3 Both   Enter Skip / use environment")
     choice = input("Enable models for this session (optional): ").strip()
     if choice not in ("1", "2", "3"):
         return

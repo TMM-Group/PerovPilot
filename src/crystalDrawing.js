@@ -57,6 +57,15 @@ function render(draw, model, frame, { width, height }, options) {
       const width = style === 'wire' ? 1.8 : Math.max(1, Math.min(a.r, b.r) * 0.44)
       const start = { x: a.x + dx * a.r * 0.94, y: a.y + dy * a.r * 0.94 }
       const end = { x: b.x - dx * b.r * 0.94, y: b.y - dy * b.r * 0.94 }
+      // Editing emphasis is confined to the interactive canvas. Exports
+      // retain the chosen palette, even with the bond editor open.
+      const pair = options.activePair
+      if (
+        pair &&
+        ((a.element === pair.a && b.element === pair.b) || (b.element === pair.a && a.element === pair.b))
+      ) {
+        draw.line(start, end, '#0c988d', width + 2.5)
+      }
       if (options.palette === 'Jmol') {
         const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
         for (const [atom, point] of [

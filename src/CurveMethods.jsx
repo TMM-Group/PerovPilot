@@ -172,7 +172,7 @@ export default function CurveMethods({ kind = 'both' }) {
             </li>
           )}
         </ul>
-        <Reference href="https://github.com/TMM-Group/PerovPilot/blob/v0.8.0/docs/curve-digitization.md">
+        <Reference href="https://github.com/TMM-Group/PerovPilot/blob/v0.8.1/docs/curve-digitization.md">
           {t('Implementation and validation', '算法实现与验证')}
         </Reference>
       </div>

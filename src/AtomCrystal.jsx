@@ -102,8 +102,12 @@ export default function AtomCrystal({ cell, databaseGroup }) {
   const [range, setRange] = useState(null)
   const showBonds = drawer === 'bonds'
   const showBoundary = drawer === 'bounds' && !cell.nonPeriodic
-  const openBonds = (open) => setDrawer(open ? 'bonds' : '')
+  function openBonds(open) {
+    setEditingPair(null)
+    setDrawer(open ? 'bonds' : '')
+  }
   const [settings, setSettings] = useState(defaultBonds)
+  const [editingPair, setEditingPair] = useState(null)
   const bondButton = useRef(null)
   function closeBonds() {
     openBonds(false)
@@ -123,6 +127,13 @@ export default function AtomCrystal({ cell, databaseGroup }) {
     () => buildCrystal(cell, periodic, repeat, { range, settings }),
     [cell, periodic, repeat, range, settings],
   )
+  const activePair = showBonds && model.pairs.find((p) => p.key === editingPair)
+  function changeBonds(next) {
+    setSettings(next)
+    // Space filling intentionally hides all sticks. Show the result of a
+    // bond edit immediately, including edits from the boundary panel.
+    if (representation === 'spheres') setStyle('sticks')
+  }
   function applyRange(next) {
     const result = buildCrystal(cell, periodic, repeat, { range: next, settings })
     if (result.rangeError) return result.rangeError
@@ -183,6 +194,7 @@ export default function AtomCrystal({ cell, databaseGroup }) {
     reset()
     setRepeat(cell.layer ? 3 : 1)
     setSettings(defaultBonds)
+    setEditingPair(null)
     setRange(null)
     togglePeriodic(true)
     if (cell.nonPeriodic && drawer === 'bounds') setDrawer('')
@@ -211,7 +223,8 @@ export default function AtomCrystal({ cell, databaseGroup }) {
     return () => document.removeEventListener('fullscreenchange', changed)
   }, [])
   useLayoutEffect(() => {
-    if (size.width) paintCrystal(canvas.current.getContext('2d'), model, frame, size, options)
+    if (size.width)
+      paintCrystal(canvas.current.getContext('2d'), model, frame, size, { ...options, activePair })
   })
   function down(e) {
     if (e.button !== 0) return
@@ -319,7 +332,7 @@ export default function AtomCrystal({ cell, databaseGroup }) {
               >
                 {paletteNames.map((name) => (
                   <option key={name} value={name}>
-                    {name === 'Studio' ? 'Phonon Studio' : name === 'CPK' ? 'CPK / RasMol' : name}
+                    {name === 'PerovPilot' ? t('Default', '默认') : name === 'CPK' ? 'CPK / RasMol' : name}
                   </option>
                 ))}
               </select>
@@ -447,7 +460,31 @@ export default function AtomCrystal({ cell, databaseGroup }) {
                 onKeyDown={keys}
               />
               <div className="atom-inspect" aria-live="polite">
-                <Inspect atoms={picks.map((i) => model.atoms[i])} measuring={measuring} crystal={crystal} />
+                {activePair && !measuring && !picks.length && style !== 'spheres' ? (
+                  <>
+                    <b>
+                      {activePair.a}–{activePair.b}
+                    </b>
+                    {activePair.enabled ? (
+                      !activePair.valid ? (
+                        t('Invalid limits', '范围无效')
+                      ) : (
+                        <>
+                          <span>
+                            {activePair.max == null
+                              ? t(`Min ${activePair.min} Å · Auto max`, `最短 ${activePair.min} Å · 自动上限`)
+                              : `${activePair.min} – ${activePair.max} Å`}
+                          </span>
+                          <span>· {t(`${activePair.count} bonds`, `${activePair.count} 条连线`)}</span>
+                        </>
+                      )
+                    ) : (
+                      t('Hidden', '已隐藏')
+                    )}
+                  </>
+                ) : (
+                  <Inspect atoms={picks.map((i) => model.atoms[i])} measuring={measuring} crystal={crystal} />
+                )}
                 {picks.length > 0 && action(t('Clear selection', '清除选择'), X, () => select(null))}
               </div>
             </div>
@@ -456,7 +493,7 @@ export default function AtomCrystal({ cell, databaseGroup }) {
                 key={cell.title + model.repeat + cell.formula}
                 model={model}
                 settings={settings}
-                update={setSettings}
+                update={changeBonds}
                 apply={applyRange}
                 reset={resetBoundary}
                 periodic={periodic}
@@ -471,7 +508,9 @@ export default function AtomCrystal({ cell, databaseGroup }) {
               <CrystalBonds
                 model={model}
                 settings={settings}
-                onChange={setSettings}
+                onChange={changeBonds}
+                active={activePair}
+                focusPair={setEditingPair}
                 colors={colors}
                 style={style}
                 setStyle={setStyle}

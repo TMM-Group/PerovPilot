@@ -106,7 +106,6 @@ export function buildCrystal(
         (atoms[i].element === coord.from && atoms[j].element === coord.to) ||
         (atoms[j].element === coord.from && atoms[i].element === coord.to),
     )
-  else if (settings !== defaultBonds) faceBonds = connectBonds(atoms, near).bonds
   const faces = octahedra(atoms, faceBonds).filter(
     (f) => !coord || (atoms[f.center].element === coord.from && !atoms[f.center].extra),
   )

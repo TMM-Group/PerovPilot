@@ -181,13 +181,17 @@ def exercise(browser):
     assert not button("建模").count() and not button("编辑 POSCAR").count()
     assert button("导出图片").is_visible()
     assert button("新建项目文件夹").is_visible()
-    assert page.get_by_label("可视化风格", exact=True).locator("option").count() >= 8
+    palettes = page.get_by_label("可视化风格", exact=True).locator("option").all_text_contents()
+    assert len(palettes) == 7 and palettes[0] == "默认" and "Phonon Studio" not in palettes
     button("化学键").click()
     cutoff = page.get_by_label("Pb–I 最长键长 (Å)", exact=True)
+    canvas = page.locator(".crystal-stage canvas")
     cutoff.fill("3.14")
+    no_bonds = canvas.evaluate("el => el.toDataURL()")
     assert "0 条连线" in page.locator(".bond-heading").inner_text()
     cutoff.press("ArrowUp")
     assert "6 条连线" in page.locator(".bond-heading").inner_text()
+    assert canvas.evaluate("el => el.toDataURL()") != no_bonds
     button("关闭化学键设置").click()
     button("边界设置").click()
     page.get_by_label("x 起点", exact=True).fill("-1")
@@ -196,6 +200,24 @@ def exercise(browser):
     page.locator(".bounds-panel").get_by_role("button", name="恢复默认").click()
     assert "显示 15 个原子" in page.locator(".bounds-panel output").inner_text()
     button("关闭边界设置").click()
+    # Distinguish a changed count from a stale canvas. No blur or apply step.
+    page.get_by_role("combobox", name="数据库", exact=True).select_option("nitride")
+    page.get_by_label("筛选化学式或编号", exact=True).fill("agm003104749")
+    button("载入结构").click()
+    button("化学键").click()
+    maximum = page.get_by_label("Mo–N 最长键长 (Å)", exact=True)
+    maximum.fill("2.4")
+    pnma = canvas.evaluate("el => el.toDataURL()")
+    assert "24 条连线" in page.locator(".bond-heading").inner_text()
+    assert "4.230 Å" in page.locator(".bond-live").inner_text()
+    maximum.fill("2.02")
+    assert "16 条连线" in page.locator(".bond-heading").inner_text()
+    assert canvas.evaluate("el => el.toDataURL()") != pnma
+    button("增至 2.033 Å").click()
+    assert "24 条连线" in page.locator(".bond-heading").inner_text()
+    assert canvas.evaluate("el => el.toDataURL()") == pnma
+    button("载入示例").click()
+    button("关闭化学键设置").click()
     check_layout()
     button("2 · VASP 输入").click()
     modes = page.locator(".atom-inputs select").first

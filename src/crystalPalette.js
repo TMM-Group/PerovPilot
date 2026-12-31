@@ -540,61 +540,18 @@ palettes.CPK = {
   Au: '#daa520',
 }
 
-/*! Eight-color sequence from Phonon Studio, src/crystal.js.
-BSD 3-Clause License
+// Okabe and Ito, Color Universal Design. Start with blue, orange and
+// bluish green, retaining a distinct color for each of eight species.
+const okabeIto = ['#0072b2', '#e69f00', '#009e73', '#cc79a7', '#56b4e9', '#d55e00', '#f0e442', '#000000']
 
-Copyright (c) 2026, TMM Group and Phonon Studio contributors
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, this
-   list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its
-   contributors may be used to endorse or promote products derived from
-   this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-*/
-const sequences = {
-  Studio: ['#35e1ac', '#b38af7', '#ff9066', '#5cb3ff', '#ffcc48', '#f277bb', '#c6e1e4', '#addf68'],
-  // Okabe and Ito, Color Universal Design. Start with blue, orange and
-  // bluish green, retaining a distinct color for each of eight species.
-  'Okabe–Ito': ['#0072b2', '#e69f00', '#009e73', '#cc79a7', '#56b4e9', '#d55e00', '#f0e442', '#000000'],
-}
-
-export const paletteNames = [
-  'PerovPilot',
-  'VESTA',
-  'Jmol',
-  'Alloy',
-  'Studio',
-  'CPK',
-  'MOLCAS GV',
-  'Okabe–Ito',
-]
+export const paletteNames = ['PerovPilot', 'VESTA', 'Jmol', 'Alloy', 'CPK', 'MOLCAS GV', 'Okabe–Ito']
 
 // An absent color keeps the viewer’s default. Assign ordinal colors only
 // once per species, regardless of site multiplicity or display repetitions.
 export function paletteColors(name, species = []) {
   const elements = [...new Set(species)]
-  if (Object.hasOwn(sequences, name)) {
-    const sequence = sequences[name]
-    return Object.fromEntries(elements.map((symbol, i) => [symbol, sequence[i % sequence.length]]))
+  if (name === 'Okabe–Ito') {
+    return Object.fromEntries(elements.map((symbol, i) => [symbol, okabeIto[i % okabeIto.length]]))
   }
   if (!Object.hasOwn(palettes, name)) return {}
   const table = palettes[name]

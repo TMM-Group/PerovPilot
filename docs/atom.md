@@ -2,7 +2,7 @@
 
 ## 中文操作路径
 
-1. **晶体结构**支持本地拖放，也可在结构库切换 Alexandria、Materials Project、WMD 杂化卤化物、三类钙钛矿候选和 JARVIS 二维材料。可选 PerovPilot、VESTA、Jmol、Alloy、Phonon Studio、CPK / RasMol、MOLCAS GV 和 Okabe–Ito 配色。检索 MAPbI₃ 可填 CH3NH3PbI3，检索 FAPbI₃ 可填 CH5N2PbI3。检查化学式、晶格与空间群。选择球棍、球体、线框或配位八面体视图，可沿晶轴观察、调整颜色、测距和测角。重复晶胞仅改变显示。导出图片可选 SVG、PNG、JPEG 或 WebP，位图最长边可达 4800 像素。
+1. **晶体结构**支持本地拖放，也可在结构库切换 Alexandria、Materials Project、WMD 杂化卤化物、三类钙钛矿候选和 JARVIS 二维材料。可选默认、VESTA、Jmol、Alloy、CPK / RasMol、MOLCAS GV 和 Okabe–Ito 配色。检索 MAPbI₃ 可填 CH3NH3PbI3，检索 FAPbI₃ 可填 CH5N2PbI3。检查化学式、晶格与空间群。选择球棍、球体、线框或配位八面体视图，可沿晶轴观察、调整颜色、测距和测角。重复晶胞仅改变显示。导出图片可选 SVG、PNG、JPEG 或 WebP，位图最长边可达 4800 像素。
 2. **VASP 输入**提供 15 种起始设置。选择计算类型后生成文件，按文件名切换预览，可复制、单独下载或下载 ZIP。普通网格可选择 KPOINTS 或 KSPACING。能带使用独立的线模式路径，需先从相同体系的静态自洽计算取得 CHGCAR，并核对晶胞的高对称点。请按界面显示的顺序自行提供授权 POTCAR，检查收敛性后在本地运行。
 3. **结果可视化**从左侧导入，右侧显示对应图谱。初始示意图没有测量意义。可导入 VASP、Quantum ESPRESSO 和 Phonopy 的常用输出，或按界面提示提供数据列。可逐次追加同一体系的文件，切换文件和图谱，导出 SVG、PNG 和 CSV。含完整最终结构的 vasprun.xml 可直接打开晶体视图。对电子能带和声子谱，请核对波矢路径与单位。
 4. **SLME 预测**左侧可先填 Eg、Eda、厚度和温度，底部可查公式和假设。可沿用已导入的吸收谱，或直接提供含 LOPTICS 介电函数的 vasprun.xml、OUTCAR 或两列吸收谱。检查基本带隙、最低允许直接跃迁能、温度和厚度，并确认光谱与带隙来自同一材料。估算后可下载 J–V 曲线、25–2000 nm 的厚度扫描表和参数。SLME 是理论筛选上限，单一带隙不足以推断实测效率。
@@ -12,6 +12,10 @@
 ## 键长与边界
 
 “化学键”按元素对设置距离上下限，单位为 Å，包含端点。选“仅此”可以单独显示该元素对。键长范围只决定画出的连线，不能证明形成了化学键。清空某个数值会恢复该项的自动判据。
+
+编辑键长时视图实时更新，当前元素对的连线会高亮，修改球体模型的键长会切换为球棍模型。点击元素对下方的最近距离可设置最近邻上限。面板底部会根据画面中的原子间距提示可改变键数的上限。高亮仅供编辑时定位，导出图片保留原配色。
+
+以 LaMoN₃（agm003104749，Pnma）单胞为例，保持补全边界原子开启、仅在范围内连键，Mo–N 最长键长为 2.02 Å 时有 16 条连线，2.04 Å 时有 24 条，继续增加至 3.20 Å 仍有 24 条。下一个距离约为 4.22938 Å。将上限设为 4.230 Å 会增加 8 条连线，仅用于说明距离筛选。
 
 “补全边界原子”包含指定分数坐标范围的终点。例如单胞范围从 0 到 1 时，顶角 (0,0,0) 的位点还会显示在其他七个顶角。相同位点沿用同一编号。原始结构中的位点数、空间群分析和导出的 POSCAR 不变。
 
@@ -50,7 +54,7 @@ The display controls draw on [VESTA §10.1](https://jp-minerals.org/vesta/en/doc
 
 For a center A1 in the box and a maximum distance R, each allowed fractional displacement along axis i is bounded by R divided by the spacing of lattice planes normal to the corresponding reciprocal vector. The search enumerates integer translations within those bounds and tests the full Cartesian distance to each A2. This also handles very oblique cells. The vacuum direction of recognized layers stays fixed. Additional A2 sites connect only to in-range A1 centers. They never seed more searches. The search stops with a warning if it exceeds the preview budget.
 
-Octahedra require a suitable six-neighbor shell. In coordination mode they follow the selected pair and distance range. Otherwise they use the default nearest contacts independently of stick visibility. Contacts and sphere sizes are illustrative. Use a dedicated analysis to assign chemical bonds. The viewer interactions draw inspiration from [MatterViz](https://matterviz.org/).
+Octahedra require a suitable six-neighbor shell. They follow the same filtered contacts as the sticks. Coordination mode restricts them to the selected pair. Clicking a nearest distance sets the upper bound rounded up to 0.001 Å and clears an incompatible minimum. Temporary highlights stay off exported figures. Contacts and sphere sizes are illustrative. Use a dedicated analysis to assign chemical bonds. The viewer interactions draw inspiration from [MatterViz](https://matterviz.org/).
 
 ## Preparing the local run
 

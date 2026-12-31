@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { CircleHelp, X, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-react'
 import { usePP } from './util.js'
-import { defaultBonds, thresholds, bondLimit } from './crystalBonds.js'
+import { defaultBonds, thresholds, bondLimit, bondSteps, inclusiveCutoff } from './crystalBonds.js'
 import './crystalBonds.css'
 
 const batch = 16
@@ -62,7 +62,7 @@ export function Distance({ value, label, placeholder, onChange, invalid, start, 
       type="number"
       className="bond-value"
       inputMode="decimal"
-      step="0.01"
+      step="any"
       min={lower ?? 0}
       max={upper}
       aria-label={label}
@@ -86,6 +86,8 @@ export default function CrystalBonds({
   model,
   settings,
   onChange,
+  active,
+  focusPair,
   colors,
   style,
   setStyle,
@@ -123,6 +125,7 @@ export default function CrystalBonds({
     }
     edit({ rules: next })
   }
+  const { less, more } = bondSteps(active)
   const enabledCount = pairs.filter((row) => row.enabled).length
   const single = enabledCount === 1
   const reset = t('Restore defaults', '恢复默认')
@@ -136,12 +139,18 @@ export default function CrystalBonds({
     : !scaleOK
       ? t('Use a factor from 0.75 to 1.50.', '系数范围为 0.75 至 1.50。')
       : !uniformOK || pairs.some((p) => !p.valid && p.enabled)
-        ? t('Check highlighted ranges. Invalid pairs are hidden.', '请检查标红的范围。无效元素对已暂停连线。')
+        ? t('Invalid limits. Check marked lengths.', '键长范围无效，请检查标红的数值。')
         : null
   return (
     <section
       className="bond-panel"
       aria-label={t('Bond settings', '化学键设置')}
+      onFocusCapture={(e) => {
+        if (!e.target.closest('.bond-live')) focusPair(e.target.closest('[data-pair]')?.dataset.pair ?? null)
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) focusPair(null)
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') close()
       }}
@@ -226,13 +235,11 @@ export default function CrystalBonds({
             <span>0.75 – 1.50</span>
           </div>
         )}
-        {status && (
-          <p role="status" className="bond-message">
-            {status}
-          </p>
-        )}
         <p className="bond-note">
-          {t('Set limits in Å. Leave blank to inherit.', '键长单位为 Å，留空沿用上方规则。')}
+          {t(
+            'Pair limits in Å override the rule. Clear to inherit.',
+            '单独设置的键长（Å）优先，留空沿用上方规则。',
+          )}
         </p>
         {pairs.length > batch && (
           <div className="bond-choices">
@@ -285,7 +292,13 @@ export default function CrystalBonds({
           const isolated = single && enabled
           const only = isolated ? t('Show all pairs', '显示全部元素对') : t('Only show ', '仅显示 ') + pair
           return (
-            <div className={'bond-grid bond-row' + (enabled ? '' : ' is-off')} key={key}>
+            <div
+              className={
+                'bond-grid bond-row' + (enabled ? '' : ' is-off') + (active?.key === key ? ' is-editing' : '')
+              }
+              data-pair={key}
+              key={key}
+            >
               <div className="bond-pair">
                 <label>
                   <input
@@ -300,9 +313,24 @@ export default function CrystalBonds({
                   />
                   {pair}
                 </label>
-                <span title={t('Nearest displayed distance', '当前视图最近距离')}>
-                  {Number.isFinite(nearest) ? nearest.toFixed(3) + ' Å' : '—'}
-                </span>
+                {Number.isFinite(nearest) ? (
+                  <button
+                    className="bond-nearest"
+                    title={t('Set upper limit to the nearest distance', '按最近距离设置键长上限')}
+                    aria-label={t('Set maximum to nearest distance for ', '按最近距离连接 ') + pair}
+                    onClick={() =>
+                      setPair(key, {
+                        min: row.min > nearest ? 0 : rule.min,
+                        max: inclusiveCutoff(nearest),
+                        enabled: true,
+                      })
+                    }
+                  >
+                    {nearest.toFixed(3)} Å
+                  </button>
+                ) : (
+                  <span>—</span>
+                )}
               </div>
               <Distance
                 label={pair + t(' minimum (Å)', ' 最短键长 (Å)')}
@@ -316,7 +344,7 @@ export default function CrystalBonds({
                 label={pair + t(' maximum (Å)', ' 最长键长 (Å)')}
                 value={rule.max}
                 placeholder={autoMax === null ? t('Auto', '自动') : String(short(autoMax))}
-                start={autoMax ?? nearest}
+                start={autoMax ?? (row.longest || nearest)}
                 invalid={!valid}
                 onChange={(max) => setPair(key, { max, enabled: true })}
               />
@@ -380,6 +408,54 @@ export default function CrystalBonds({
             )}
           </p>
         </div>
+      </div>
+      <div className={'bond-live' + (status ? ' bond-message' : '')} role="status">
+        {status ||
+          (!active || style === 'spheres' ? (
+            <span>
+              {t(
+                'Live preview · Click a distance to connect nearest neighbors.',
+                '连线实时更新 · 点击最近距离即可按该距离连键',
+              )}
+            </span>
+          ) : !active.enabled ? (
+            <span>
+              {active.a}–{active.b}{' '}
+              {t('hidden. Edit a limit to reconnect.', '已隐藏，编辑键长即可重新启用。')}
+            </span>
+          ) : (
+            <>
+              <div className="bond-live-title">
+                <b>
+                  {active.a}–{active.b} · {t(`${active.count} bonds`, `${active.count} 条`)}
+                </b>
+                {less != null || more != null
+                  ? t('Change count via maximum', '调整上限以改变键数')
+                  : active.count
+                    ? t('Using current limits', '已按当前范围连键')
+                    : Number.isFinite(active.nearest)
+                      ? t('Try a lower minimum', '请降低最短键长')
+                      : t('No pair in view', '视图内无此原子对')}
+              </div>
+              {(less != null || more != null) && (
+                <div className="bond-steps">
+                  {[less, more].map(
+                    (limit, i) =>
+                      limit != null && (
+                        <button
+                          key={i}
+                          className="outline"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setPair(active.key, { max: limit, enabled: true })}
+                        >
+                          {i ? t('Raise to', '增至') : t('Lower to', '降至')} {limit.toFixed(3)} Å
+                        </button>
+                      ),
+                  )}
+                </div>
+              )}
+            </>
+          ))}
       </div>
     </section>
   )

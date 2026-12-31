@@ -6,8 +6,8 @@ import { paletteColors, paletteNames, palettes } from '../src/crystalPalette.js'
 const species = ['Cs', 'Pb', 'I']
 
 test('All named presets return valid colors and the default retains viewer swatches', () => {
-  const names = ['PerovPilot', 'VESTA', 'Jmol', 'Alloy', 'Studio', 'CPK', 'MOLCAS GV', 'Okabe–Ito']
-  assert.deepEqual([...paletteNames].sort(), names.sort())
+  const names = ['PerovPilot', 'VESTA', 'Jmol', 'Alloy', 'CPK', 'MOLCAS GV', 'Okabe–Ito']
+  assert.deepEqual(paletteNames, names)
   assert.deepEqual(paletteColors('PerovPilot', species), {})
   assert.deepEqual(paletteColors('toString', species), {})
   for (const name of paletteNames.filter((name) => name !== 'PerovPilot')) {
@@ -52,28 +52,23 @@ test('Fixed tables cover their documented elements and remain independent of spe
   assert.equal(molcas.O, '#f32e42')
 })
 
-test('Ordinal palettes use the first occurrence of each species, then cycle at nine species', () => {
+test('Okabe–Ito assigns colors by first occurrence and cycles at nine species', () => {
   const elements = [...species, 'I', 'Br', 'Cl', 'N', 'S', 'O', 'F']
-  const studio = paletteColors('Studio', elements)
-  assert.deepEqual(Object.values(studio), [
-    '#35e1ac',
-    '#b38af7',
-    '#ff9066',
-    '#5cb3ff',
-    '#ffcc48',
-    '#f277bb',
-    '#c6e1e4',
-    '#addf68',
-    '#35e1ac',
+  const view = paletteColors('Okabe–Ito', elements)
+  assert.deepEqual(Object.values(view), [
+    '#0072b2',
+    '#e69f00',
+    '#009e73',
+    '#cc79a7',
+    '#56b4e9',
+    '#d55e00',
+    '#f0e442',
+    '#000000',
+    '#0072b2',
   ])
-  for (const name of ['Studio', 'Okabe–Ito']) {
-    const view = paletteColors(name, elements)
-    assert.equal(new Set(Object.values(view)).size, 8)
-    assert.equal(view.Cs, view.F)
-    assert.equal(paletteColors(name, ['Pb', 'Cs']).Pb, view.Cs)
-    assert.deepEqual(paletteColors(name, ['Cs', 'Pb', 'I', 'I', 'I']), paletteColors(name, species))
-  }
-  assert.deepEqual(paletteColors('Okabe–Ito', species), { Cs: '#0072b2', Pb: '#e69f00', I: '#009e73' })
+  assert.equal(view.Cs, view.F)
+  assert.equal(paletteColors('Okabe–Ito', ['Pb', 'Cs']).Pb, view.Cs)
+  assert.deepEqual(paletteColors('Okabe–Ito', [...species, 'I', 'I']), paletteColors('Okabe–Ito', species))
 })
 
 test('Per-view overrides do not change palette data or mutate input species', () => {

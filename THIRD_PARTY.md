@@ -629,7 +629,7 @@ SOFTWARE.
 
 ### Phonon Studio
 
-PerovPilot uses the eight colors in [src/crystal.js](https://github.com/TMM-Group/Phonon-Studio/blob/95a9667b0d9c0c275f404f45784c75c63c87db1e/src/crystal.js#L3-L31) and the 53-element covalent radius table in [src/bonds.js](https://github.com/TMM-Group/Phonon-Studio/blob/95a9667b0d9c0c275f404f45784c75c63c87db1e/src/bonds.js#L1-L57). The radius data refer to [Cordero et al., Covalent radii revisited (2008)](https://doi.org/10.1039/B801115J). [Source license](https://github.com/TMM-Group/Phonon-Studio/blob/95a9667b0d9c0c275f404f45784c75c63c87db1e/LICENSE).
+PerovPilot uses the 53-element covalent radius table in [src/bonds.js](https://github.com/TMM-Group/Phonon-Studio/blob/95a9667b0d9c0c275f404f45784c75c63c87db1e/src/bonds.js#L1-L57). The radius data refer to [Cordero et al., Covalent radii revisited (2008)](https://doi.org/10.1039/B801115J). [Source license](https://github.com/TMM-Group/Phonon-Studio/blob/95a9667b0d9c0c275f404f45784c75c63c87db1e/LICENSE).
 
 ```text
 BSD 3-Clause License

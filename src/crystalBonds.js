@@ -1,3 +1,33 @@
+/*! Covalent radii from Phonon Studio, src/bonds.js.
+BSD 3-Clause License
+
+Copyright (c) 2026, TMM Group and Phonon Studio contributors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
 // Phonon Studio's 53 display radii in Å (Cordero et al., Dalton Trans. 2008,
 // doi:10.1039/B801115J). BSD-3-Clause notice in THIRD_PARTY.md.
 const radii = {
@@ -117,6 +147,8 @@ export function connectBonds(
         ...range,
         enabled: rule.enabled !== false,
         nearest: Infinity,
+        longest: 0,
+        next: Infinity,
         count: 0,
         low2: Math.max(0, range.min - epsilon) ** 2,
         high2: ((range.max ?? 4) + epsilon) ** 2,
@@ -139,8 +171,12 @@ export function connectBonds(
       if (atoms[i].extra && (atoms[j].extra || atoms[j].element !== settings.coordination?.from)) continue
       const row = byType[types[j]]
       if (d2 < row.nearest) row.nearest = d2
-      if (overflow || !row.enabled || !row.valid || d2 < row.low2 || d2 > row.high2) continue
-      if (row.max === null && d2 > 1.16 ** 2 * Math.min(near[i], near[j])) continue
+      if (overflow || !row.enabled || !row.valid || d2 < row.low2) continue
+      if (d2 > row.high2 || (row.max === null && d2 > 1.16 ** 2 * Math.min(near[i], near[j]))) {
+        if (d2 < row.next) row.next = d2
+        continue
+      }
+      if (d2 > row.longest) row.longest = d2
       if (bonds.length === bondLimit) {
         overflow = true
         bonds.length = 0
@@ -152,9 +188,26 @@ export function connectBonds(
   }
   for (const pair of pairs) {
     pair.nearest = Math.sqrt(pair.nearest)
+    pair.longest = Math.sqrt(pair.longest)
+    pair.next = Math.sqrt(pair.next)
     if (overflow) pair.count = 0
   }
   // Keep row positions stable when the user changes a cutoff.
   pairs.sort((a, b) => Number(a.a === a.b) - Number(b.a === b.b) || a.nearest - b.nearest)
   return { bonds, pairs, overflow }
+}
+
+// Round outwards so entering the suggested cutoff actually includes the
+// distance, even when the displayed nearest distance rounds down (e.g. N–N).
+export const inclusiveCutoff = (d) => Math.ceil((d - epsilon) * 1000) / 1000
+
+export function bondSteps(row) {
+  if (!row || !row.enabled || !row.valid || row.next < row.longest) return {}
+  const lower = +(inclusiveCutoff(row.longest) - 0.001).toFixed(3)
+  // An automatic rule can skip a shorter contact than one it includes.
+  // Skip these ambiguous cases when suggesting a uniform cutoff.
+  return {
+    less: lower > 0 && lower >= row.min ? lower : undefined,
+    more: Number.isFinite(row.next) && row.next > row.longest ? inclusiveCutoff(row.next) : undefined,
+  }
 }

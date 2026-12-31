@@ -2,7 +2,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { analyzePOSCAR, examplePOSCAR } from '../src/atom.js'
 import { buildCrystal, initialView, projectCrystal } from '../src/atomView.js'
-import { automaticMax, connectBonds, defaultBonds, pairKey, thresholds } from '../src/crystalBonds.js'
+import { localPOSCAR, queryLocal } from '../src/structureSources.js'
+import {
+  bondSteps,
+  inclusiveCutoff,
+  automaticMax,
+  connectBonds,
+  defaultBonds,
+  pairKey,
+  thresholds,
+} from '../src/crystalBonds.js'
 import { rangeImages } from '../src/crystalBoundary.js'
 
 const cubic = analyzePOSCAR(examplePOSCAR)
@@ -95,4 +104,46 @@ test('Non-periodic imports never generate boundary or coordination images', () =
   assert.equal(model.atoms.length, 5)
   assert.equal(model.extraCount, 0)
   assert.equal(model.boundaryCount, 0)
+})
+
+const pnma = analyzePOSCAR(localPOSCAR(queryLocal('nitride', 'agm003104749')[0]))
+const pnmaBonds = (max, repeat = 1) =>
+  buildCrystal(pnma, true, repeat, {
+    settings: { ...defaultBonds, rules: { 'Mo-N': { max } } },
+  })
+
+test('Pnma LaMoN3 reports the actual next and previous Mo–N distance thresholds', () => {
+  const view = pnmaBonds(2.4)
+  const row = view.pairs.find((p) => p.key === 'Mo-N')
+  const { less, more } = bondSteps(row)
+  assert.equal(row.count, 24)
+  assert.equal(less, 2.032)
+  assert.equal(more, 4.23)
+  assert.equal(pnmaBonds(less).bonds.length, 16)
+  assert.equal(pnmaBonds(more).bonds.length, 32)
+  assert.deepEqual(pnmaBonds(3.2).bonds, view.bonds)
+  assert.equal(pnmaBonds(2.01).bonds.length, 0)
+  assert.equal(pnmaBonds(2.02).bonds.length, 16)
+  assert.equal(pnmaBonds(inclusiveCutoff(row.nearest)).bonds.length, 8)
+})
+
+test('Nearest distance action includes N–N despite a rounded-down displayed distance', () => {
+  const pair = pnmaBonds(2.4).pairs.find((p) => p.key === 'N-N')
+  const max = inclusiveCutoff(pair.nearest)
+  assert.equal(pair.nearest.toFixed(3), '2.831')
+  assert.equal(max, 2.832)
+  const view = buildCrystal(pnma, true, 1, { settings: { ...defaultBonds, rules: { 'N-N': { max } } } })
+  assert.ok(view.pairs.find((p) => p.key === 'N-N').count > 0)
+  assert.deepEqual(bondSteps({ ...pair, enabled: false }), {})
+  assert.deepEqual(bondSteps({ ...pair, valid: false }), {})
+})
+
+test('Octahedra and sticks update together when pair filters change without cross-cell search', () => {
+  assert.equal(forPair({ max: 3.15 }).faces.length, 8)
+  assert.equal(forPair({ max: 3.14 }).faces.length, 0)
+  assert.equal(forPair({ enabled: false }).faces.length, 0)
+  assert.equal(pnmaBonds(2.4, 2).faces.length, 96)
+  assert.equal(pnmaBonds(2.02, 2).faces.length, 0)
+  assert.equal(pnmaBonds(1, 2).faces.length, 0)
+  assert.equal(pnmaBonds(2.4, 2).bonds.length, 192)
 })
