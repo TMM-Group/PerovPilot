@@ -4,7 +4,7 @@ import { Plot } from './visuals.jsx'
 import { usePP, save, curveCSV } from './util.js'
 import { LayerBar } from './DeviceStructures.jsx'
 
-export function DeviceCurves({ s, view }) {
+export function DeviceCurves({ s, view, standalone }) {
   const { t } = usePP()
   const tandem = !!s.subcells
   const [compare, setCompare] = useState(true)
@@ -109,6 +109,7 @@ export function DeviceCurves({ s, view }) {
       </div>
       <Plot
         key={view + compare}
+        tall={standalone && !tandem}
         yLabel={view === 'i' ? 'I (mA)' : view === 'p' ? 'P (mW)' : 'J (mA cm⁻²)'}
         mpp={s.curve && view === 'j' ? m : null}
         series={available.map((c) => ({

@@ -452,3 +452,250 @@
     white-space: nowrap;
   }
 }
+.sch-receipt {
+  display: grid;
+  gap: 6px;
+  padding: 10px 13px;
+  margin-top: 10px;
+  background: #f0faf7;
+  border-left: 3px solid #0f9482;
+  border-radius: 6px;
+  color: #165952;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sch-receipt.sch-error {
+  background: #fff6ef;
+  border-color: #c96023;
+  color: #963e11;
+}
+.sch-receipt div,
+.sch-receipt div span,
+.sch-picker,
+.sch-traces,
+.sch-modes {
+  display: flex;
+  align-items: center;
+  gap: 5px 11px;
+  flex-wrap: wrap;
+}
+.sch-receipt div span {
+  gap: 4px;
+}
+.sch-receipt div + div span {
+  border-left: 1px solid #a9cec4;
+  padding-left: 10px;
+}
+.sch-modes {
+  margin: 13px 0 0;
+  gap: 19px;
+  border-bottom: 1px solid var(--line);
+}
+.sch-modes button {
+  padding: 7px 1px;
+  min-height: 31px;
+  font-size: 14px;
+  background: transparent;
+  color: var(--dim);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-weight: 550;
+}
+.sch-modes button[aria-pressed='true'] {
+  border-color: var(--green);
+  color: var(--green);
+}
+.sch-groups {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+}
+.sch-conditions {
+  padding: 0 16px;
+}
+.sch-conditions + .sch-conditions {
+  border-left: 1px solid var(--line);
+}
+.sch-conditions:first-child {
+  padding-left: 0;
+}
+.sch-conditions:last-child {
+  padding-right: 0;
+}
+.sch-conditions h5 {
+  min-height: 28px;
+  flex-wrap: wrap;
+}
+.sch-schematic {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  margin: 0 5px 6px 0;
+}
+.sch-schematic .sch-band {
+  border: none;
+  border-radius: 3px 5px 3px 3px;
+  padding: 3px 8px;
+  min-height: 21px;
+  font-size: 12px;
+  color: #294966;
+  background: #dfecf9;
+}
+.sch-schematic .sch-band:nth-child(2n) {
+  background: #cfeee8;
+  color: #155c56;
+}
+.sch-schematic .sch-band:nth-child(3n) {
+  background: #f8e7cc;
+  color: #7d4a0d;
+}
+.sch-schematic .sch-band:first-child {
+  background: #edf1f4;
+  color: #435573;
+}
+.sch-schematic .sch-band:last-child {
+  background: #798a9e;
+  color: white;
+}
+.sch-schematic .sch-band.sch-absorber {
+  background: #e6def8;
+  color: #473877;
+  min-height: 31px;
+}
+.sch-schematic .sch-band:hover {
+  box-shadow: 0 0 0 1px #15806c inset;
+}
+.sch-stage {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  gap: 8px;
+  position: relative;
+  padding: 6px 0 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.sch-stage b {
+  display: block;
+  margin-bottom: 2px;
+  font-weight: 600;
+}
+.sch-stage div div {
+  color: #475c72;
+}
+.sch-stage .sch-op {
+  display: grid;
+  position: relative;
+  place-items: center;
+  background: #e6effb;
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  color: #42669a;
+}
+.sch-step .sch-op {
+  background: #dcf3ed;
+  color: var(--green);
+}
+.sch-step:has(+ .sch-step)::before {
+  display: block;
+  content: '';
+  border-left: 1.5px dashed #9bcfc4;
+  position: absolute;
+  left: 12px;
+  top: 32px;
+  bottom: -6px;
+}
+.sch-retain {
+  margin-top: 5px;
+  background: #eaf1f6;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.sch-retain span {
+  background: #4084ad;
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+}
+.sch-plot-layout {
+  display: grid;
+  grid-template-columns: minmax(270px, 0.78fr) minmax(0, 1.4fr);
+  gap: 15px;
+  align-items: start;
+}
+.sch-picker label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.sch-picker select {
+  width: auto;
+}
+.sch-traces {
+  gap: 6px;
+}
+.sch-traces button i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.sch-traces button[aria-pressed='true'] {
+  border-color: var(--green);
+  background: #eefaf6;
+  color: var(--green);
+}
+.sch-plot-controls {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.sch-plot-controls b {
+  font-weight: 500;
+  font-size: 13px;
+}
+.sch-plot-controls label {
+  font-size: 13px;
+}
+.sch-plot-controls .scholar-axes {
+  grid-template-columns: 1.35fr 1fr 1fr;
+  gap: 8px;
+}
+.scholar-doc input:not([type='checkbox']),
+.scholar-doc select {
+  padding: 6px 7px;
+  font-size: 13px;
+  min-height: 32px;
+}
+.scholar-viewport {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+@media (max-width: 1110px) {
+  .sch-conditions {
+    padding: 0 10px;
+  }
+  .sch-stage {
+    grid-template-columns: 23px 1fr auto;
+    gap: 4px;
+  }
+}
+@media (max-width: 970px) {
+  .sch-plot-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sch-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sch-conditions {
+    padding: 10px 0;
+  }
+  .sch-conditions + .sch-conditions {
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+}

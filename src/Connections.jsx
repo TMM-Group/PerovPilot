@@ -1,5 +1,13 @@
 import React, { useState, useRef } from 'react'
-import { configure, connection, removeConnection, isPersonal, destinations } from './personalModel.js'
+import {
+  configure,
+  endpoint,
+  chatURL,
+  connection,
+  removeConnection,
+  isPersonal,
+  destinations,
+} from './personalModel.js'
 import { KeyRound, Check, Trash2 } from 'lucide-react'
 import { hosted } from './conversation.js'
 import { ArrowUpRight, CircleCheck, CircleDashed, Cpu, Network, RefreshCw } from 'lucide-react'
@@ -10,6 +18,7 @@ export const providerNames = {
   auto: 'Auto · DeepSeek',
   'personal-deepseek': 'DeepSeek',
   'personal-kimi': 'Kimi',
+  'personal-compatible': 'OpenAI compatible',
   deepseek: 'DeepSeek',
   kimi: 'Kimi',
   custom: 'Custom',
@@ -23,10 +32,21 @@ function KeyForm({ provider }) {
   const [saved, setSaved] = useState(connection(id)),
     [error, setError] = useState('')
   const key = useRef()
+  const custom = provider === 'compatible'
+  const name = custom ? t('Custom API', '通用接口') : config.name
+  const [base, setBase] = useState(endpoint(id))
+  let preview
+  if (custom && base) {
+    try {
+      preview = chatURL(base)
+    } catch {
+      /* show guidance until the URL is complete */
+    }
+  }
   function apply(e) {
     e.preventDefault()
     try {
-      configure(id, key.current.value, selected)
+      configure(id, key.current.value, selected, base)
       key.current.value = ''
       setSaved(connection(id))
       setSelected(connection(id))
@@ -34,26 +54,53 @@ function KeyForm({ provider }) {
       setError('')
     } catch (e) {
       setError(
-        e.message === 'model'
-          ? t('Enter a valid model ID.', '请输入有效模型名。')
-          : t('Check the key format.', '请检查密钥格式。'),
+        e.message === 'url'
+          ? t(
+              'Use HTTPS or a local server URL. Remove credentials, query strings and fragments.',
+              '请填写 HTTPS 或本机服务地址，不要在地址里填写账号、密钥、查询参数或片段。',
+            )
+          : e.message === 'model'
+            ? t('Enter a valid model ID.', '请输入有效模型名。')
+            : t('Check the key format.', '请检查密钥格式。'),
       )
     }
   }
   return (
-    <form className="key-form" autoComplete="off" onSubmit={apply}>
+    <form className={'key-form' + (custom ? ' compatible-form' : '')} autoComplete="off" onSubmit={apply}>
       <div className="row">
-        <h4>{config.name}</h4>
+        <h4>
+          {name}
+          {custom && <small> · {t('OpenAI Chat Completions format', '兼容 OpenAI 对话格式')}</small>}
+        </h4>
         {saved && (
           <span className="badge">{model === id ? t('In use', '使用中') : t('Configured', '已配置')}</span>
         )}
       </div>
+      {custom && (
+        <label className="endpoint-field">
+          {t('API base URL or full chat endpoint', '接口地址（Base URL 或完整对话地址）')}
+          <input
+            type="url"
+            required
+            value={base}
+            placeholder="https://api.example.com/v1"
+            onChange={(e) => {
+              setBase(e.target.value)
+              setError('')
+              key.current.value = ''
+            }}
+            spellCheck="false"
+            autoComplete="off"
+          />
+        </label>
+      )}
       <label>
-        API Key
+        {t('API key', 'API 密钥')}
+        {custom && t(' (optional)', '（可选）')}
         <input
           ref={key}
           name={'key-' + provider}
-          aria-label={config.name + ' API Key'}
+          aria-label={name + t(' API Key', ' API 密钥')}
           type="password"
           placeholder={
             saved
@@ -61,23 +108,39 @@ function KeyForm({ provider }) {
               : t('Enter your API key', '输入个人 API 密钥')
           }
           autoComplete="new-password"
-          required
+          required={!custom}
           spellCheck="false"
         />
       </label>
       <label>
         {t('Model', '模型')}
         <input
-          aria-label={config.name + ' model'}
+          aria-label={name + t(' model', ' 模型名')}
           value={selected}
           onChange={(e) => setSelected(e.target.value)}
-          placeholder={config.model}
+          required={custom}
+          placeholder={custom ? t('Provider model ID', '服务商提供的模型 ID') : config.model}
           autoComplete="off"
           spellCheck="false"
         />
       </label>
-      <div className="row">
-        <small>{new URL(config.host).hostname}</small>
+      {custom && (
+        <small className="endpoint-note">
+          {t(
+            'Only connect to a trusted server that allows browser access (CORS). HTTP is allowed on localhost. A bare host uses /v1/chat/completions.',
+            '请确认地址可信且允许浏览器跨域访问（CORS）。本机可用 HTTP。只填域名时会补全 /v1/chat/completions。',
+          )}
+          {saved && (
+            <span>
+              {t('Active endpoint', '已配置地址')} · {endpoint(id)}
+            </span>
+          )}
+        </small>
+      )}
+      <div className="row key-actions">
+        <small>
+          {custom ? preview || t('No endpoint set', '待填写有效地址') : new URL(config.host).hostname}
+        </small>
         <div className="inline">
           {saved && (
             <button
@@ -88,6 +151,10 @@ function KeyForm({ provider }) {
               onClick={() => {
                 removeConnection(id)
                 setSaved('')
+                if (custom) {
+                  setBase('')
+                  setSelected('')
+                }
                 setError('')
                 key.current.value = ''
                 if (model === id) setModel('')
@@ -103,7 +170,11 @@ function KeyForm({ provider }) {
           )}
           <button className="primary" type="submit">
             <Check size={15} />
-            {saved ? t('Replace', '替换') : t('Use key', '应用密钥')}
+            {custom
+              ? t('Apply settings', '应用配置')
+              : saved
+                ? t('Replace', '替换')
+                : t('Use key', '应用密钥')}
           </button>
         </div>
       </div>
@@ -120,8 +191,14 @@ export function RuntimeSettings() {
         <h3>{t('Answers', '回答方式')}</h3>
         <span className="badge">
           {isPersonal(model)
-            ? providerNames[model] + ' · ' + t('Personal', '个人密钥')
-            : providerNames[model] || t('Local only', '仅本地')}
+            ? model === 'personal-compatible'
+              ? t('Custom', '自定义') + ' · ' + connection(model)
+              : providerNames[model] + ' · ' + t('Personal', '个人密钥')
+            : model === 'auto'
+              ? t('Auto', '自动') + ' · DeepSeek'
+              : model === 'custom'
+                ? t('Custom', '自定义模型')
+                : providerNames[model] || t('Local only', '仅本地')}
         </span>
       </div>
       <div className="engine-grid" role="group" aria-label={t('Select a model', '选择模型')}>
@@ -150,7 +227,7 @@ export function RuntimeSettings() {
           <button key={id} aria-pressed={id === model} onClick={() => setModel(id)}>
             <Network size={19} />
             <span>
-              <b>{providerNames[id]}</b>
+              <b>{id === 'custom' ? t('Custom', '自定义模型') : providerNames[id]}</b>
               <small>{vendor} · Python</small>
             </span>
           </button>
@@ -182,6 +259,7 @@ export function RuntimeSettings() {
       <div className="key-grid">
         <KeyForm provider="deepseek" />
         <KeyForm provider="kimi" />
+        <KeyForm provider="compatible" />
       </div>
       {api.shanhai && (
         <label className="inline">
@@ -192,7 +270,7 @@ export function RuntimeSettings() {
           />
           {t(
             'Allow Pilot to query ShanHai this session and send up to five matched titles, years and DOIs per search to the selected provider.',
-            '本次会话中允许 Pilot 查询山海，并将每次最多 5 条匹配题名、年份和 DOI 发给所选服务商。',
+            '本次会话中允许科研助手查询山海，并将每次最多 5 条匹配题名、年份和 DOI 发给所选服务商。',
           )}
         </label>
       )}
@@ -216,7 +294,7 @@ export function RuntimeSettings() {
             {[
               [t('Python solver', 'Python 求解器'), api.ok],
               ['PDF.js', true],
-              ['ShanHai', api.shanhai],
+              [t('ShanHai', '山海文献库'), api.shanhai],
               ['SimSS', api.simsalabim?.simss],
               ['ZimT', api.simsalabim?.zimt],
             ].map(([name, ready]) => (
@@ -233,8 +311,8 @@ export function RuntimeSettings() {
             )}
           </p>
           <div className="inline">
-            <a href={repo + '/releases/tag/v0.4.1'} target="_blank" rel="noreferrer">
-              {t('Download v0.4.1', '下载 v0.4.1')}
+            <a href={repo + '/releases/tag/v0.5.0'} target="_blank" rel="noreferrer">
+              {t('Download v0.5.0', '下载 v0.5.0')}
               <ArrowUpRight size={15} />
             </a>
             <a href={repo + '/blob/main/docs/quickstart.zh-CN.md'} target="_blank" rel="noreferrer">

@@ -82,7 +82,7 @@ def exercise(browser):
         assert turn.locator(".question").inner_text() == question
         assert turn.locator(".answer-label b").inner_text() == "Device"
         assert turn.locator(".provider-name").inner_text() == provider
-        assert page.locator('.recent-open[aria-current="true"] [data-agent="Device"]').is_visible()
+        assert page.locator('.recent-open[aria-current="true"] [data-agent="Pilot"]').is_visible()
         return turn
 
     def new_chat():
@@ -150,17 +150,41 @@ def exercise(browser):
     page.set_viewport_size({"width": 375, "height": 812})
     button("中文").click()
     check_layout()
-    button("Menu").click()
+    button("菜单").click()
     recents.first.click()
     assert turns.first.locator(".provider-name").inner_text() == "Kimi"
     check_layout()
     button("新对话").click()
     page.locator(".intro").wait_for()
     check_layout()
-    button("Menu").click()
+    button("菜单").click()
     button("设置").click()
     for name in ("DeepSeek", "Kimi"):
-        assert page.get_by_label(name + " API Key").is_visible()
+        assert page.get_by_label(name + " API 密钥").is_visible()
+    check_layout()
+    assert page.locator(".compatible-form").is_visible()
+    button("菜单").click()
+    button("版权与致谢").click()
+    contact = page.locator(".contact-row")
+    assert contact.locator('a[href="mailto:gtang@bit.edu.cn"]').is_visible()
+    assert contact.locator('a[href="https://tmm-group.github.io/"]').get_attribute("target") == "_blank"
+    check_layout()
+    page.set_viewport_size({"width": 1366, "height": 860})
+    button("晶体计算").click()
+    page.get_by_text("Pm-3m", exact=False).first.wait_for()
+    button("3 · 结果").click()
+    assert "SLME" in page.locator(".atom-results").inner_text()
+    assert "吸收谱 CSV" not in page.locator(".atom-results").inner_text()
+    button("数据分析").click()
+    button("EQE").click()
+    assert "外量子效率" in page.locator("main").inner_text()
+    button("器件寿命").click()
+    assert "T₈₀" in page.locator("main").inner_text()
+    button("文献数据").click()
+    assert page.locator(".data-subnav").get_by_text("本地文献").is_visible()
+    button("文献助手").click()
+    page.locator('.sch-controls input[type="file"]').wait_for(state="attached")
+    button("科研助手").click()
     check_layout()
     assert len(calls) == 10 and not errors, errors
     page.close()

@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Maximize2, Minimize2, Minus, Plus, RotateCcw, MousePointer2, Pencil } from 'lucide-react'
 import { usePP } from './util.js'
+import { symmetryInput, symmetryLimit } from './atomSymmetry.js'
 import { displayFormula } from './atomStructures.js'
 import { buildCrystal, initialView, orbit, pickSite, previewLimit, projectCrystal } from './atomView.js'
 
@@ -79,20 +80,73 @@ function paint(ctx, model, frame, size, selected, bonds) {
     ball(x, y, r, shadow)
   }
   // Show the actual lattice directions, including oblique cells.
-  const x = 42,
-    y = height - 43
+  const compact = width < 440
+  const arm = compact ? 15 : 24
+  const label = compact ? 22 : 34
+  const x = label + 8,
+    y = height - label - 9
   ctx.font = 'italic 600 13px system-ui'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   for (const [i, [dx, dy]] of axes.entries()) {
     const color = ['#bb443b', '#087362', '#3967b3'][i]
-    line(x, y, x + 24 * dx, y + 24 * dy, color, 2)
-    ball(x + 24 * dx, y + 24 * dy, 2.6, color)
-    ctx.fillText('abc'[i], x + 34 * dx, y + 34 * dy)
+    line(x, y, x + arm * dx, y + arm * dy, color, 2)
+    ball(x + arm * dx, y + arm * dy, 2.6, color)
+    ctx.fillText('abc'[i], x + label * dx, y + label * dy)
   }
 }
 
-export default function AtomCrystal({ cell, caption, editSite }) {
+function SpaceGroup({ cell, databaseGroup }) {
+  const { t } = usePP()
+  const [state, update] = useState(null)
+  useEffect(() => {
+    let ignore = false
+    const timer = setTimeout(async () => {
+      const data = symmetryInput(cell)
+      let group = null
+      if (data) {
+        try {
+          const { findGroup } = await import('./atomMoyo.js')
+          if (!ignore) group = await findGroup(data)
+        } catch {
+          // Never infer a group from lattice constants or the POSCAR title.
+        }
+      }
+      if (!ignore) update({ cell, group })
+    }, 150)
+    return () => {
+      ignore = true
+      clearTimeout(timer)
+    }
+  }, [cell])
+  const group = state?.cell === cell ? state.group : undefined
+  const db = Number.isInteger(databaseGroup) && databaseGroup >= 1 && databaseGroup <= 230 && databaseGroup
+  const title = group
+    ? t('Local symmetry via moyo, tolerance ', 'moyo 本地识别，容差 ') + group.tolerance + ' Å'
+    : undefined
+  return (
+    <div className="atom-group" title={title}>
+      <dt>{t('Space group', '空间群')}</dt>
+      <dd aria-live="polite">
+        {group
+          ? group.symbol + ' · ' + group.number
+          : group === undefined
+            ? '…'
+            : !db
+              ? cell.sites.length > symmetryLimit
+                ? t('Over ', '超过 ') + symmetryLimit + t(' sites', ' 个位点')
+                : t('Unresolved', '未识别')
+              : null}
+        {db && group !== undefined && db !== group?.number && (
+          <span>
+            {group && ' · '}Alexandria #{db}
+          </span>
+        )}
+      </dd>
+    </div>
+  )
+}
+export default function AtomCrystal({ cell, databaseGroup, editSite }) {
   const { t } = usePP()
   const canvas = useRef(null)
   const panel = useRef(null)
@@ -107,7 +161,7 @@ export default function AtomCrystal({ cell, caption, editSite }) {
   const [wide, setWide] = useState(false)
   const model = useMemo(() => buildCrystal(cell, periodic), [cell, periodic])
   const frame = useMemo(
-    () => projectCrystal(model, view, zoom, size.width, size.height),
+    () => projectCrystal(model, view, size.width < 440 ? zoom * 0.78 : zoom, size.width, size.height),
     [model, view, zoom, size],
   )
   const atom = cell.sites[selected - 1]
@@ -198,16 +252,18 @@ export default function AtomCrystal({ cell, caption, editSite }) {
   return (
     <>
       <div className="atom-view" ref={panel}>
-        <div className="row atom-viewhead">
-          <div>
-            <h3>
-              {displayFormula(cell.formula)}{' '}
-              <span>
-                {cell.sites.length} {t('sites', '个位点')}
-              </span>
-            </h3>
-            <small>{caption}</small>
-          </div>
+        <div className="row atom-parameters">
+          <dl className="atom-metrics">
+            <div>
+              <dt>a · b · c (Å)</dt>
+              <dd>{fmt(cell.lengths)}</dd>
+            </div>
+            <div>
+              <dt>α · β · γ (°)</dt>
+              <dd>{fmt(cell.angles)}</dd>
+            </div>
+            <SpaceGroup cell={cell} databaseGroup={databaseGroup} />
+          </dl>
           <div className="atom-tools">
             {action(t('Zoom out', '缩小'), Minus, () => scale((z) => clamp(z / 1.2)), zoom <= 0.45)}
             <output>{Math.round(zoom * 100)}%</output>
@@ -222,6 +278,14 @@ export default function AtomCrystal({ cell, caption, editSite }) {
           </div>
         </div>
         <div className="atom-scene">
+          <div className="atom-elements">
+            {[...model.colors].map(([symbol, color]) => (
+              <span key={symbol}>
+                <i style={{ background: color }} />
+                {symbol}
+              </span>
+            ))}
+          </div>
           <canvas
             ref={canvas}
             width={Math.round(size.width * size.dpr)}
@@ -273,14 +337,6 @@ export default function AtomCrystal({ cell, caption, editSite }) {
         </div>
         <div className="row atom-options">
           <div className="inline">
-            {[...model.colors].map(([symbol, color]) => (
-              <span key={symbol}>
-                <i style={{ background: color }} />
-                {symbol}
-              </span>
-            ))}
-          </div>
-          <div className="inline">
             <label
               className="inline"
               title={t('Approximate nearest-neighbor contacts within 4 Å', '4 Å 以内的近邻连线，仅作示意')}
@@ -293,7 +349,7 @@ export default function AtomCrystal({ cell, caption, editSite }) {
               title={t('Repeat sites on both opposite faces', '在晶胞相对的两个面上重复显示边界位点')}
             >
               <input type="checkbox" checked={periodic} onChange={(e) => togglePeriodic(e.target.checked)} />
-              {t('Boundary copies', '边界副本')}
+              {t('Boundary copies', '显示边界原子副本')}
             </label>
           </div>
         </div>
@@ -305,20 +361,6 @@ export default function AtomCrystal({ cell, caption, editSite }) {
           </small>
         )}
       </div>
-      <dl className="atom-metrics">
-        <div>
-          <dt>a · b · c (Å)</dt>
-          <dd>{fmt(cell.lengths)}</dd>
-        </div>
-        <div>
-          <dt>α · β · γ (°)</dt>
-          <dd>{fmt(cell.angles)}</dd>
-        </div>
-        <div>
-          <dt>{t('Volume', '体积')} (Å³)</dt>
-          <dd>{+cell.volume.toFixed(4)}</dd>
-        </div>
-      </dl>
     </>
   )
 }

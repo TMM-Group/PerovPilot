@@ -9,6 +9,25 @@ export const methods = {
   boost: ['Gradient boosting', '梯度提升树'],
 }
 
+export function fieldName(h, t) {
+  const labels = {
+    batch: '批次',
+    thickness_nm: '厚度 (nm)',
+    temperature_K: '温度 (K)',
+    Rs_ohm_cm2: '串联电阻 (Ω·cm²)',
+    lifetime_ns: '寿命 (ns)',
+    pin: 'p-i-n 结构',
+    doi: '论文 DOI',
+    TiO2_ETL: 'TiO₂ 电子传输层',
+    SnO2_ETL: 'SnO₂ 电子传输层',
+    PCBM_ETL: 'PCBM 电子传输层',
+    Spiro_HTL: 'Spiro 空穴传输层',
+    PTAA_HTL: 'PTAA 空穴传输层',
+    NiO_HTL: 'NiO 空穴传输层',
+  }
+  return t(h, Object.hasOwn(labels, h) ? labels[h] : h)
+}
+
 export function Compare({ fits, index, setIndex }) {
   const { t } = usePP()
   return (
@@ -114,7 +133,7 @@ export function Explain({ fit }) {
       {values.map(({ feature, value, x }) => (
         <div className="shap-row" key={feature}>
           <span>
-            {feature}
+            {fieldName(feature, t)}
             {sample && ' = ' + fmt(x)}
           </span>
           <div>
@@ -149,19 +168,24 @@ export function Explain({ fit }) {
 
 export function Residuals({ fit }) {
   const { t } = usePP()
-  const [open, setOpen] = useState(false)
   return (
-    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>{t('Residual plot', '残差图')}</summary>
-      {open && (
-        <Plot
-          scatter
-          residual
-          series={[{ curve: fit.predicted.map((v, i) => ({ v, j: fit.actual[i] - v })) }]}
-          xLabel={t('Predicted', '预测值')}
-          yLabel={t('Observed − predicted', '观测值 − 预测值')}
-        />
-      )}
-    </details>
+    <section className="card flow">
+      <h3>
+        {t('Residual plot', '残差图')} · {t(...methods[fit.method])}
+      </h3>
+      <Plot
+        scatter
+        residual
+        series={[{ curve: fit.predicted.map((v, i) => ({ v, j: fit.actual[i] - v })) }]}
+        xLabel={t('Predicted', '预测值')}
+        yLabel={t('Observed − predicted', '观测值 − 预测值')}
+      />
+      <small>
+        {t(
+          'Each point is a held-out prediction. Dashed line marks zero error.',
+          '每个点对应一次折外预测，虚线表示误差为零。',
+        )}
+      </small>
+    </section>
   )
 }

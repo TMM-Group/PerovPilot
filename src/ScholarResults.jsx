@@ -8,6 +8,11 @@ import {
   X,
   FileText,
   ChevronRight,
+  Thermometer,
+  Droplets,
+  Timer,
+  RotateCw,
+  FlaskRound,
 } from 'lucide-react'
 import { pdfFile } from './scholar.js'
 import { paperResults, shownValue, term, rowLabel, conditionLabel } from './paperSummary.js'
@@ -40,7 +45,7 @@ function Citation({ row, paper, close }) {
   return (
     <dialog ref={ref} className="sch-citation" onClose={close} aria-label={t('Source', '原文证据')}>
       <div className="row">
-        <b>{row.page ? 'PDF · p. ' + row.page : t('Abstract', '摘要')}</b>
+        <b>{row.page ? 'PDF · ' + t('p. ' + row.page, '第 ' + row.page + ' 页') : t('Abstract', '摘要')}</b>
         <button className="icon" aria-label={t('Close', '关闭')} onClick={() => ref.current.close()}>
           <X size={17} />
         </button>
@@ -63,7 +68,7 @@ function Source({ row, inspect }) {
   const { t } = usePP()
   return (
     <button className="link sch-source" title={t('View source', '查看原文')} onClick={() => inspect(row)}>
-      {row.page ? 'p. ' + row.page : t('Abstract', '摘要')}
+      {row.page ? t('p. ' + row.page, '第 ' + row.page + ' 页') : t('Abstract', '摘要')}
       <ArrowUpRight size={12} />
     </button>
   )
@@ -71,23 +76,47 @@ function Source({ row, inspect }) {
 function Conditions({ rows, inspect, process }) {
   const { t, lang } = usePP()
   const [more, show] = useState(false)
+  const ordered = process ? [...rows].sort((a, b) => a.page - b.page) : rows
   return (
     <section className="sch-conditions">
       <h5>
         {process ? <FlaskConical size={15} /> : <Activity size={15} />}
         {process ? t('Fabrication', '制备工艺') : t('Testing & stability', '测试与稳定性')}
       </h5>
-      {rows.slice(0, more ? rows.length : 3).map((row, i) => (
-        <div className="sch-line" key={i}>
-          <div>
-            <b>
-              {[term(row.operation, lang) || term(row.field, lang), row.sample].filter(Boolean).join(' · ')}
-            </b>
-            <div>{conditionLabel(row, lang)}</div>
+      {process && rows.length > 0 && <small>{t('In source page order', '按原文页码排列')}</small>}
+      {ordered.slice(0, more ? ordered.length : 3).map((row, i) => {
+        const name = row.operation || row.field
+        const retention = row.entries.find((e) => e.field === 'Retention' && e.unit === '%')
+        const Icon = /Anneal|Heat|Thermal|Temperature/i.test(name)
+          ? Thermometer
+          : /Spin/.test(name)
+            ? RotateCw
+            : /Solution|Formulation/.test(name)
+              ? Droplets
+              : process
+                ? FlaskRound
+                : Timer
+        return (
+          <div className={'sch-stage' + (process ? ' sch-step' : '')} key={i}>
+            <span className="sch-op">
+              <Icon size={15} />
+            </span>
+            <div>
+              <b>{[term(name, lang), row.sample].filter(Boolean).join(' · ')}</b>
+              <div>
+                {conditionLabel(row, lang) ||
+                  t('Method identified, no values reported here', '已识别方法，此处未提取到具体数值')}
+              </div>
+              {retention && retention.value >= 0 && retention.value <= 100 && (
+                <div aria-hidden="true" className="sch-retain">
+                  <span style={{ width: retention.value + '%' }} />
+                </div>
+              )}
+            </div>
+            <Source row={row} inspect={inspect} />
           </div>
-          <Source row={row} inspect={inspect} />
-        </div>
-      ))}
+        )
+      })}
       {!rows.length && (
         <small>
           {process
@@ -185,28 +214,56 @@ function Results({ paper }) {
           )}
         </small>
       )}
-      {(stacks.length > 0 || architectures.length > 0) && (
-        <div className="sch-stack">
-          <h5>
-            <Layers size={15} />
-            {t('Device stack', '器件结构')}
-          </h5>
-          {architectures.map((e, i) => (
-            <button key={i} className="link" onClick={() => inspect(e)}>
-              {e.value}
-            </button>
-          ))}
-          {stacks.slice(0, 1).map((row, i) => (
-            <div className="sch-chain" key={i}>
-              {row.layers.map((layer, n) => (
-                <React.Fragment key={n}>
-                  {n > 0 && <ChevronRight size={12} />}
-                  <span>{layer}</span>
-                </React.Fragment>
+      {(paper.documents?.length > 0 ||
+        stacks.length > 0 ||
+        architectures.length > 0 ||
+        tests.length > 0 ||
+        process.length > 0) && (
+        <div className="sch-groups">
+          <section className="sch-conditions">
+            <h5>
+              <Layers size={15} />
+              {t('Device stack', '器件结构')}
+              {architectures.map((e, i) => (
+                <button key={i} className="link" onClick={() => inspect(e)}>
+                  {e.value}
+                </button>
               ))}
-              <Source row={row} inspect={inspect} />
-            </div>
-          ))}
+            </h5>
+            {stacks.length ? (
+              <>
+                <div className="sch-schematic">
+                  {stacks[0].layers.map((layer, i) => {
+                    const name =
+                      lang === 'zh'
+                        ? { glass: '玻璃', perovskite: '钙钛矿', substrate: '衬底' }[layer.toLowerCase()] ||
+                          layer
+                        : layer
+                    return (
+                      <button
+                        key={i}
+                        className={
+                          'sch-band' + (/perovskite|钙钛矿|Pb[IB]/i.test(layer) ? ' sch-absorber' : '')
+                        }
+                        onClick={() => inspect(stacks[0])}
+                        title={layer}
+                      >
+                        {name}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="row">
+                  <small>{t('First layer at the bottom · not to scale', '首层在下，厚度仅示意')}</small>
+                  <Source row={stacks[0]} inspect={inspect} />
+                </div>
+              </>
+            ) : (
+              <small>{t('No explicit layer sequence found.', '未识别到明确的器件层序。')}</small>
+            )}
+          </section>
+          <Conditions rows={process} process inspect={inspect} />
+          <Conditions rows={tests} inspect={inspect} />
         </div>
       )}
       {(properties.length > 0 || stacks.length > 1) && (
@@ -223,13 +280,7 @@ function Results({ paper }) {
           ))}
         </details>
       )}
-      {(paper.documents?.length > 0 || tests.length > 0 || process.length > 0) && (
-        <div className="sch-groups">
-          <Conditions rows={process} process inspect={inspect} />
-          <Conditions rows={tests} inspect={inspect} />
-        </div>
-      )}
-      {!!paper.evidence.length && (
+      {!!paper.evidence?.length && (
         <details className="sch-extra">
           <summary>{t('Export supporting evidence', '导出原文证据')}</summary>
           <div className="inline">
@@ -264,6 +315,7 @@ function Results({ paper }) {
 
 function Publication({ paper: p }) {
   const { t } = usePP()
+  const [tools, setTools] = useState(null)
   const [authors, expand] = useState(false)
   return (
     <article className="sch-publication">
@@ -293,12 +345,36 @@ function Publication({ paper: p }) {
         </div>
       )}
       {!!p.locations?.length && (
-        <small>ShanHai · {p.locations.map((h) => (h.si ? 'SI ' : '') + 'p. ' + h.page).join(' · ')}</small>
+        <small>
+          {t('ShanHai', '山海')} ·{' '}
+          {p.locations
+            .map((h) => (h.si ? t('SI ', '补充材料 ') : '') + t('p. ' + h.page, '第 ' + h.page + ' 页'))
+            .join(' · ')}
+        </small>
       )}
-      {(!!p.evidence?.length || !!p.documents?.length) && <Results paper={p} />}
-      {p.documents?.map((doc) => (
-        <DocumentTools doc={doc} paper={p} key={doc.source} />
-      ))}
+      {p.documents?.some((doc) => doc.pdf || doc.tables.length > 0) && (
+        <div className="sch-modes">
+          <button aria-pressed={!tools} onClick={() => tools && setTools(false)}>
+            {t('Results', '解析结果')}
+          </button>
+          <button aria-pressed={!!tools} onClick={() => setTools(true)}>
+            {t('Digitize J–V / I–V', '提取 J–V / I–V 曲线')}
+          </button>
+        </div>
+      )}
+      {!tools && (!!p.evidence?.length || !!p.documents?.length) && <Results paper={p} />}
+      <div hidden={!tools}>
+        {tools !== null &&
+          p.documents?.map((doc, i) => (
+            <DocumentTools
+              doc={doc}
+              paper={p}
+              key={doc.source}
+              initial={i === 0}
+              single={p.documents.length === 1}
+            />
+          ))}
+      </div>
       {p.abstract && (
         <details className="sch-extra">
           <summary>{t('Abstract', '摘要')}</summary>

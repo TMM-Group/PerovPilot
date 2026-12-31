@@ -151,6 +151,7 @@ export function Plot({
   mpp,
   scatter = false,
   residual = false,
+  tall = false,
 }) {
   const [hover, show] = useState(null)
   const all = series.flatMap((s) => s.curve)
@@ -175,7 +176,9 @@ export function Plot({
   const xt = ticks(u, v, 6),
     yt = ticks(l, h, scatter ? 6 : 5)
   const x = (a) => 60 + (504 * (a - xt[0])) / (xt.at(-1) - xt[0])
-  const y = (a) => 221 - (201 * (a - yt[0])) / (yt.at(-1) - yt[0])
+  const plotHeight = tall ? 292 : 201,
+    floor = 20 + plotHeight
+  const y = (a) => floor - (plotHeight * (a - yt[0])) / (yt.at(-1) - yt[0])
   function move(e) {
     const loc = new DOMPoint(e.clientX, e.clientY).matrixTransform(e.currentTarget.getScreenCTM().inverse())
     let dist = Infinity,
@@ -193,7 +196,7 @@ export function Plot({
     <>
       <svg
         className="chart"
-        viewBox="0 0 590 275"
+        viewBox={'0 0 590 ' + (floor + 54)}
         role="img"
         aria-label={yLabel + ' vs ' + xLabel}
         onPointerMove={move}
@@ -202,8 +205,8 @@ export function Plot({
         <g fill="#27364b" fontSize="14">
           {xt.map((n) => (
             <g key={n}>
-              <path d={'M' + x(n) + ' 20v201'} stroke="#d9e0e6" />
-              <text x={x(n)} y="243" textAnchor="middle">
+              <path d={'M' + x(n) + ' 20v' + plotHeight} stroke="#d9e0e6" />
+              <text x={x(n)} y={floor + 22} textAnchor="middle">
                 {num(n)}
               </text>
             </g>
@@ -216,17 +219,21 @@ export function Plot({
               </text>
             </g>
           ))}
-          <path d="M60 20v201h504" fill="none" stroke="#243248" strokeWidth="1.25" />
-          <text x="310" y="267" textAnchor="middle" fontSize="15">
+          <path d={'M60 20v' + plotHeight + 'h504'} fill="none" stroke="#243248" strokeWidth="1.25" />
+          <text x="310" y={floor + 46} textAnchor="middle" fontSize="15">
             {xLabel}
           </text>
-          <text transform="translate(16 121) rotate(-90)" textAnchor="middle" fontSize="15">
+          <text
+            transform={'translate(16 ' + (20 + plotHeight / 2) + ') rotate(-90)'}
+            textAnchor="middle"
+            fontSize="15"
+          >
             {yLabel}
           </text>
         </g>
         {scatter && (
           <path
-            d={residual ? 'M60 ' + y(0) + 'h504' : 'M60 221L564 20'}
+            d={residual ? 'M60 ' + y(0) + 'h504' : 'M60 ' + floor + 'L564 20'}
             stroke="#8494a5"
             strokeDasharray="5 4"
           />

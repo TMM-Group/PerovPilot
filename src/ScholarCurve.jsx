@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react'
 import { ChartSpline, Undo2, RotateCcw } from 'lucide-react'
 import { usePP, curveCSV, save } from './util.js'
 import { pdfFile } from './scholar.js'
+import { rasterPanels, findSeries } from './scholarRaster.js'
 import { Plot } from './visuals.jsx'
 import {
   calibration,
@@ -15,7 +16,17 @@ import {
 } from './scholarCurve.js'
 import './scholar.css'
 
-function CurveReview({ paper, doc, scan }) {
+function explain(message, t) {
+  const zh = message.match(/[\u4e00-\u9fff].*$/)?.[0]
+  if (zh) return t(message.slice(0, message.indexOf(zh)).trim(), zh)
+  if (/bracket V/.test(message)) return t(message, '未覆盖 V = 0 或短路电流为零，请核对或补取端点。')
+  if (/single nonzero Voc/.test(message))
+    return t(message, '应有一个 J = 0 的交点。请核对曲线、标定或补取端点。')
+  if (/monotonic sweep/.test(message)) return t(message, '请分开正反扫并去除重复电压。')
+  if (/Incident power/.test(message)) return t(message, '入射功率需大于零。')
+  return t(message, '请检查数据、坐标和单位。')
+}
+function CurveReview({ paper, doc, scan, confirmed = true }) {
   const { t, record, setMeasured, setAnalysisTab, visit } = usePP()
   const [area, setArea] = useState('')
   const [power, setPower] = useState('100')
@@ -23,6 +34,14 @@ function CurveReview({ paper, doc, scan }) {
   try {
     points = convertSweep(scan, area)
     result = paperStudy(paper, doc, scan, power, area)
+    result.title = [
+      doc.source,
+      t('p. ' + scan.page, '第 ' + scan.page + ' 页'),
+      scan.panelIndex ? t('Plot ', '子图 ') + scan.panelIndex : null,
+      scan.traceIndex ? t('Trace ', '曲线 ') + scan.traceIndex : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
     result.description = t(
       'Source candidate. Check the device, scan direction, units and illumination before use.',
       '文献候选曲线，请核对器件、扫描方向、单位和光强。',
@@ -39,7 +58,9 @@ function CurveReview({ paper, doc, scan }) {
     <section className="flow scholar-review">
       <div className="inline">
         <b>
-          {scan.points.length} {t('points', '个点')} · {scan.xUnit} / {scan.yUnit}
+          {scan.points.length}{' '}
+          {scan.method === 'image trace' ? t('pixel samples', '个像素采样点') : t('points', '个点')} ·{' '}
+          {scan.xUnit} / {scan.yUnit}
         </b>
         {needsArea(scan.yUnit) && (
           <label>
@@ -77,7 +98,7 @@ function CurveReview({ paper, doc, scan }) {
       )}
       {error && (
         <small role="status">
-          {error}{' '}
+          {explain(error, t)}{' '}
           {t(
             'Use a single monotone sweep covering both crossings.',
             '请使用一条单调扫描，覆盖 V=0 和 J=0 两个交点。',
@@ -85,16 +106,17 @@ function CurveReview({ paper, doc, scan }) {
         </small>
       )}
       <div className="inline">
-        <button className="primary" onClick={send} disabled={!result}>
-          {t('Open in Analyst', '送至 Analyst')}
+        <button className="primary" onClick={send} disabled={!result || !confirmed}>
+          {t('Open in Analyst', '送至数据分析')}
         </button>
         <button
-          disabled={!points?.length}
+          disabled={!points?.length || !confirmed}
           onClick={() => save('Scholar-JV.csv', curveCSV(points), 'text/csv;charset=utf-8')}
         >
           J–V CSV
         </button>
         <button
+          disabled={!confirmed}
           onClick={() =>
             save(
               'Scholar-curve.json',
@@ -122,7 +144,7 @@ function CurveReview({ paper, doc, scan }) {
       <small>
         {t(
           'Power defaults to 100 mW/cm². CSV retains the source signs. Analyst normalizes polarity. Check the original before fitting.',
-          '默认光强 100 mW/cm²。CSV 保留原文正负号，Analyst 统一极性。拟合前请核实原文。',
+          '默认光强 100 mW/cm²。CSV 保留原文正负号，数据分析将统一极性。拟合前请核实原文。',
         )}
       </small>
     </section>
@@ -139,11 +161,27 @@ function Digitizer({ paper, doc, page, panel }) {
     [pixels, setPixels] = useState([])
   const [snap, setSnap] = useState(false),
     [mode, setMode] = useState(panel ? 'color' : 'manual')
-  const [zoom, setZoom] = useState(panel ? '3' : '1')
+  const [zoom, setZoom] = useState('1')
   const [extend, setExtend] = useState(false)
   const holder = useRef(null)
   const [canvas, setCanvas] = useState(null),
     [error, setError] = useState('')
+  const [original, setOriginal] = useState(null)
+  const [frames, setFrames] = useState([]),
+    [which, chooseFrame] = useState(-1)
+  const [series, setSeries] = useState([]),
+    [selected, selectSeries] = useState(null)
+  const [origin, setOrigin] = useState({ x: 0, y: 0 }),
+    [verified, verify] = useState(false)
+  const frame = frames[which]
+  function showSeries(item) {
+    setMode('color')
+    setPixels(item.points)
+    setError('')
+    setExtend(false)
+    selectSeries(item)
+    verify(false)
+  }
   useEffect(() => {
     const ctrl = new AbortController()
     async function render() {
@@ -151,17 +189,38 @@ function Digitizer({ paper, doc, page, panel }) {
         const { renderPage } = await import('./pdfReader.js')
         const image = await renderPage(doc[pdfFile], page, ctrl.signal)
         if (ctrl.signal.aborted) return
-        holder.current.replaceChildren(image)
-        setCanvas(image)
+        const data = image.getContext('2d').getImageData(0, 0, image.width, image.height)
+        let plots = []
         if (panel) {
-          const anchors = panel.anchors.map(({ x, y }) => ({ x: x * image.width, y: y * image.height }))
-          setAnchors(anchors)
-          const viewport = holder.current.parentElement.parentElement
-          viewport.scrollLeft =
-            ((panel.anchors[0].x + panel.anchors[1].x) / 2) * image.clientWidth - viewport.clientWidth / 2
-          viewport.scrollTop =
-            ((panel.anchors[0].y + panel.anchors[2].y) / 2) * image.clientHeight - viewport.clientHeight / 2
+          const anchors = panel.anchors.map(({ x, y }) => ({
+            x: Math.round(x * image.width),
+            y: Math.round(y * image.height),
+          }))
+          plots = [
+            {
+              anchors,
+              limits: panel.limits,
+              frame: {
+                x: anchors[0].x,
+                b: anchors[1].x,
+                top: Math.max(0, anchors[2].y - 0.12 * (anchors[0].y - anchors[2].y)),
+                bottom: anchors[0].y,
+              },
+            },
+          ]
+        } else {
+          try {
+            plots = rasterPanels(data)
+            // Typical voltage span is a ranking hint only, never an assignment of units.
+            const rank = (p) => (!p.anchors ? 0 : p.limits.x1 > 0 && p.limits.x1 <= 5 ? 2 : 1)
+            plots.sort((a, b) => rank(b) - rank(a))
+          } catch {
+            /* retain manual tools on unsupported bitmaps */
+          }
         }
+        setFrames(plots)
+        chooseFrame(plots.length ? 0 : -1)
+        setOriginal({ image, data })
       } catch (e) {
         if (!ctrl.signal.aborted) setError(e.message)
       }
@@ -169,6 +228,54 @@ function Digitizer({ paper, doc, page, panel }) {
     render()
     return () => ctrl.abort()
   }, [doc, page, panel])
+  useEffect(() => {
+    if (!original) return
+    const { image, data } = original
+    let source = image,
+      left = 0,
+      top = 0
+    setPixels([])
+    setError('')
+    setExtend(false)
+    selectSeries(null)
+    verify(false)
+    setAutomatic(!!frame)
+    setSnap(!!frame)
+    setZoom('1')
+    setX('V')
+    setY('mA/cm²')
+    setMode(frame ? 'color' : 'manual')
+    setSeries([])
+    setLimits(frame?.limits || { x0: '', x1: '', y0: '', y1: '' })
+    setAnchors([])
+    if (frame) {
+      const r = frame.frame
+      const pad = Math.round(Math.min(0.24 * (r.b - r.x), 120))
+      left = Math.max(0, Math.floor(r.x - pad))
+      top = Math.max(0, Math.floor(r.top - pad * 0.35))
+      source = document.createElement('canvas')
+      source.width = Math.min(image.width, Math.ceil(r.b + pad * 0.32)) - left
+      source.height = Math.min(image.height, Math.ceil(r.bottom + pad * 0.78)) - top
+      source.getContext('2d').drawImage(image, -left, -top)
+      const anchors = frame.anchors || [
+        { x: r.x, y: r.bottom },
+        { x: r.b, y: r.bottom },
+        { x: r.x, y: r.top },
+      ]
+      setAnchors(anchors.map((p) => ({ x: p.x - left, y: p.y - top })))
+      const traces = findSeries(data, r).map((row) => ({
+        ...row,
+        points: row.points.map((p) => ({ x: p.x - left, y: p.y - top })),
+      }))
+      setSeries(traces)
+      if (traces.length) showSeries(traces[0])
+    }
+    setOrigin({ x: left, y: top })
+    holder.current.replaceChildren(source)
+    setCanvas(source)
+    const viewport = holder.current.parentElement.parentElement
+    viewport.scrollLeft = viewport.scrollTop = 0
+  }, [original, frame])
   let axis, axisError
   if (anchors.length === 3) {
     try {
@@ -179,6 +286,7 @@ function Digitizer({ paper, doc, page, panel }) {
   }
   function mark(event) {
     if (!canvas) return
+    verify(false)
     const box = canvas.getBoundingClientRect()
     const point = {
       x: Math.round(((event.clientX - box.left) * canvas.width) / box.width),
@@ -187,6 +295,7 @@ function Digitizer({ paper, doc, page, panel }) {
     setError('')
     if (anchors.length < 3) return setAnchors([...anchors, point])
     if (!axis) return
+    selectSeries(null)
     if (mode === 'manual') return setPixels([...pixels, point])
     if (extend && pixels.length) {
       const left = point.x < pixels[0].x
@@ -208,6 +317,8 @@ function Digitizer({ paper, doc, page, panel }) {
     }
   }
   function undo() {
+    verify(false)
+    selectSeries(null)
     if (pixels[0]?.manual === pixels.length - 1) setPixels(pixels.slice(1))
     else if (pixels.length) setPixels(mode === 'manual' || pixels.at(-1).manual ? pixels.slice(0, -1) : [])
     else setAnchors(anchors.slice(0, -1))
@@ -229,138 +340,200 @@ function Digitizer({ paper, doc, page, panel }) {
   ][anchors.length]
   return (
     <div className="flow">
-      <small>
-        {automatic
-          ? t(
-              'Estimated from the printed ticks. Check all three markers before tracing.',
-              '已根据图中刻度预标定。请先核对三个标记点。',
-            )
-          : t(
-              'Linear axes only. Enter the printed limits and mark three corners on the page. Zoom in for precise selection.',
-              '仅支持线性坐标。输入图中轴的起止刻度，再在原图上标出三个角。可放大精确定位。',
-            )}
-      </small>
-      <div className="scholar-axes">
-        {['x', 'y'].map((axis, i) => (
-          <React.Fragment key={axis}>
-            <label>
-              {i ? 'J / I' : 'V'}
-              <select
-                value={i ? yUnit : xUnit}
-                onChange={(e) => (i ? setY(e.target.value) : setX(e.target.value))}
-              >
-                {(i ? currentUnits : Object.keys(voltageScale)).map((u) => (
-                  <option key={u}>{u}</option>
-                ))}
-              </select>
-            </label>
-            {[0, 1].map((n) => (
-              <label key={n}>
-                {axis.toUpperCase() + ['₀', '₁'][n]}
-                <input
-                  type="number"
-                  step="any"
-                  value={limits[axis + n]}
-                  onChange={(e) => setLimits({ ...limits, [axis + n]: e.target.value })}
-                />
-              </label>
+      {!!frames.length && (
+        <div className="sch-picker">
+          <label>
+            {t('Detected plots', '识别到的子图')}
+            <select value={which} onChange={(e) => chooseFrame(+e.target.value)}>
+              {frames.map((p, i) => (
+                <option key={i} value={i}>
+                  {t('Plot', '图')} {i + 1} ·{' '}
+                  {p.anchors
+                    ? 'X ' + p.limits.x0 + ' – ' + p.limits.x1 + ' / Y ' + p.limits.y0 + ' – ' + p.limits.y1
+                    : t('Check limits', '待填刻度')}
+                </option>
+              ))}
+              <option value="-1">{t('Whole page · manual', '整页手动标定')}</option>
+            </select>
+          </label>
+          <div className="sch-traces">
+            {series.map((row, i) => (
+              <button key={i} aria-pressed={row === selected} onClick={() => showSeries(row)}>
+                <i style={{ background: 'hsl(' + row.color + ' 72% 46%)' }} />
+                {t('Trace', '候选曲线')} {i + 1} · {row.points.length} {t('points', '点')}
+              </button>
             ))}
-          </React.Fragment>
-        ))}
-      </div>
-      <div className="inline">
-        <select aria-label={t('Zoom', '缩放')} value={zoom} onChange={(e) => setZoom(e.target.value)}>
-          {[1, 1.5, 2, 3, 4, 6].map((z) => (
-            <option key={z} value={z}>
-              {z * 100}%
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={t('Digitization', '取点模式')}
-          value={mode}
-          onChange={(e) => {
-            setMode(e.target.value)
-            setPixels([])
-            setError('')
-          }}
-        >
-          <option value="manual">{t('Pick points', '手动取点')}</option>
-          <option value="color">{t('Trace color', '按颜色追踪')}</option>
-        </select>
-        <button onClick={undo} disabled={!anchors.length}>
-          <Undo2 size={16} />
-          {t('Undo', '撤销')}
-        </button>
-        <button
-          onClick={() => {
-            setAutomatic(false)
-            setAnchors([])
-            setPixels([])
-            setError('')
-          }}
-        >
-          <RotateCcw size={16} />
-          {t('Recalibrate', '重新标定')}
-        </button>
-        {!!pixels.length && <button onClick={() => setPixels([])}>{t('Clear series', '清除曲线')}</button>}
-      </div>
-      {mode === 'color' && !!pixels.length && (
-        <label className="inline">
-          <input type="checkbox" checked={extend} onChange={(e) => setExtend(e.target.checked)} />
-          {t('Pick missing endpoints manually', '手动补取缺失的端点')}
-        </label>
+          </div>
+        </div>
       )}
-      <b role="status">
-        {axisError ||
-          (!canvas
-            ? t('Rendering page…', '正在渲染页面…')
-            : mode === 'color' && pixels.length && extend
-              ? t(
-                  'Click a visible point beyond either end of the trace.',
-                  '在轨迹左端或右端外点选原图中清晰可见的点。',
-                )
-              : prompt)}
-      </b>
-      {error && <small role="alert">{error}</small>}
-      <div className="scholar-viewport">
-        <div className="scholar-page" onClick={mark} style={{ width: +zoom * 100 + '%' }}>
-          <div ref={holder} />
-          {canvas && (
-            <svg aria-hidden="true" viewBox={'0 0 ' + canvas.width + ' ' + canvas.height}>
-              {anchors.length === 3 && (
-                <path
-                  d={`M${anchors[1].x} ${anchors[0].y}H${anchors[0].x}V${anchors[2].y}`}
-                  fill="none"
-                  stroke="#00877b"
-                  strokeWidth="3"
-                  strokeDasharray="8 6"
-                />
-              )}
-              {anchors.map((p, i) => (
-                <circle
-                  key={i}
-                  cx={p.x}
-                  cy={p.y}
-                  r={12 / Math.sqrt(+zoom)}
-                  fill="#077766"
-                  stroke="#fff"
-                  strokeWidth="2"
-                />
+      <div className="sch-plot-layout">
+        <section className="sch-plot-controls">
+          <small>
+            {automatic
+              ? frame?.anchors
+                ? t(
+                    'Estimated ticks. Verify plot, axis values and units against the original.',
+                    '已识别刻度。请核对原图类型、标记点、刻度及单位。',
+                  )
+                : t(
+                    'Frame detected. Enter the values at the three markers.',
+                    '已定位图框，请按三个标记点填写横纵轴刻度。',
+                  )
+              : t(
+                  'For linear axes, enter the printed limits and mark three corners.',
+                  '仅支持线性坐标。输入图中起止刻度，再标出三个角。',
+                )}
+          </small>
+          <div className="scholar-axes">
+            {['x', 'y'].map((axis, i) => (
+              <React.Fragment key={axis}>
+                <label>
+                  {i ? 'J / I' : 'V'}
+                  <select
+                    value={i ? yUnit : xUnit}
+                    onChange={(e) => {
+                      verify(false)
+                      i ? setY(e.target.value) : setX(e.target.value)
+                    }}
+                  >
+                    {(i ? currentUnits : Object.keys(voltageScale)).map((u) => (
+                      <option key={u}>{u}</option>
+                    ))}
+                  </select>
+                </label>
+                {[0, 1].map((n) => (
+                  <label key={n}>
+                    {axis.toUpperCase() + ['₀', '₁'][n]}
+                    <input
+                      type="number"
+                      step="any"
+                      value={limits[axis + n]}
+                      onChange={(e) => {
+                        verify(false)
+                        setLimits({ ...limits, [axis + n]: e.target.value })
+                      }}
+                    />
+                  </label>
+                ))}
+              </React.Fragment>
+            ))}
+          </div>
+          <div className="inline">
+            <select aria-label={t('Zoom', '缩放')} value={zoom} onChange={(e) => setZoom(e.target.value)}>
+              {[1, 1.5, 2, 3, 4, 6].map((z) => (
+                <option key={z} value={z}>
+                  {z * 100}%
+                </option>
               ))}
-              {pixels.map((p, i) => (
-                <circle
-                  key={i}
-                  cx={p.x}
-                  cy={p.y}
-                  r={mode === 'manual' || p.manual ? 9 / Math.sqrt(+zoom) : 2.5}
-                  fill="#d10078"
-                  stroke={mode === 'manual' ? '#fff' : 'none'}
-                  strokeWidth="1.5"
-                />
-              ))}
-            </svg>
+            </select>
+            <select
+              aria-label={t('Digitization', '取点模式')}
+              value={mode}
+              onChange={(e) => {
+                selectSeries(null)
+                verify(false)
+                setMode(e.target.value)
+                setPixels([])
+                setError('')
+              }}
+            >
+              <option value="manual">{t('Pick points', '手动取点')}</option>
+              <option value="color">{t('Trace color', '按颜色追踪')}</option>
+            </select>
+            <button onClick={undo} disabled={!anchors.length}>
+              <Undo2 size={16} />
+              {t('Undo', '撤销')}
+            </button>
+            <button
+              onClick={() => {
+                setAutomatic(false)
+                setSeries([])
+                selectSeries(null)
+                verify(false)
+                setSnap(false)
+                setAnchors([])
+                setPixels([])
+                setError('')
+              }}
+            >
+              <RotateCcw size={16} />
+              {t('Recalibrate', '重新标定')}
+            </button>
+            {!!pixels.length && (
+              <button
+                onClick={() => {
+                  setPixels([])
+                  selectSeries(null)
+                  verify(false)
+                }}
+              >
+                {t('Clear series', '清除曲线')}
+              </button>
+            )}
+          </div>
+          {mode === 'color' && !!pixels.length && (
+            <label className="inline">
+              <input type="checkbox" checked={extend} onChange={(e) => setExtend(e.target.checked)} />
+              {t('Pick missing endpoints manually', '手动补取缺失的端点')}
+            </label>
           )}
+          <b role="status">
+            {(axisError && explain(axisError, t)) ||
+              (!canvas
+                ? t('Rendering page…', '正在渲染页面…')
+                : mode === 'color' && pixels.length && extend
+                  ? t(
+                      'Click a visible point beyond either end of the trace.',
+                      '在轨迹左端或右端外点选原图中清晰可见的点。',
+                    )
+                  : selected
+                    ? t(
+                        'Traced in magenta. Curves of similar color may overlap. Check for gaps.',
+                        '洋红色为提取轨迹。请检查断点、重叠和同色曲线。',
+                      )
+                    : prompt)}
+          </b>
+          {error && <small role="alert">{explain(error, t)}</small>}
+        </section>
+        <div className="scholar-viewport">
+          <div className="scholar-page" onClick={mark} style={{ width: +zoom * 100 + '%' }}>
+            <div ref={holder} />
+            {canvas && (
+              <svg aria-hidden="true" viewBox={'0 0 ' + canvas.width + ' ' + canvas.height}>
+                {anchors.length === 3 && (
+                  <path
+                    d={`M${anchors[1].x} ${anchors[0].y}H${anchors[0].x}V${anchors[2].y}`}
+                    fill="none"
+                    stroke="#00877b"
+                    strokeWidth="3"
+                    strokeDasharray="8 6"
+                  />
+                )}
+                {anchors.map((p, i) => (
+                  <circle
+                    key={i}
+                    cx={p.x}
+                    cy={p.y}
+                    r={12 / Math.sqrt(+zoom)}
+                    fill="#077766"
+                    stroke="#fff"
+                    strokeWidth="2"
+                  />
+                ))}
+                {pixels.map((p, i) => (
+                  <circle
+                    key={i}
+                    cx={p.x}
+                    cy={p.y}
+                    r={mode === 'manual' || p.manual ? 9 / Math.sqrt(+zoom) : 2.5}
+                    fill="#d10078"
+                    stroke={mode === 'manual' ? '#fff' : 'none'}
+                    strokeWidth="1.5"
+                  />
+                ))}
+              </svg>
+            )}
+          </div>
         </div>
       </div>
       {axis && (
@@ -374,19 +547,45 @@ function Digitizer({ paper, doc, page, panel }) {
             )}
           </small>
           <label className="inline">
-            <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={snap}
+              onChange={(e) => {
+                setSnap(e.target.checked)
+                verify(false)
+              }}
+            />
             {t(
               'Snap the nearest point per axis to zero within 2 rendered pixels',
               '每轴仅最近点在 2 个渲染像素内时吸附到零',
             )}
           </label>
+          {!!pixels.length && automatic && (
+            <label className="inline">
+              <input type="checkbox" checked={verified} onChange={(e) => verify(e.target.checked)} />
+              {t(
+                'I checked this J–V / I–V trace, calibration and units. Enable transfer and export.',
+                '已核对 J–V / I–V 曲线、标定和单位，允许导出和送至数据分析。',
+              )}
+            </label>
+          )}
           {!!pixels.length && (
             <CurveReview
+              key={which}
+              confirmed={!automatic || verified}
               paper={paper}
               doc={doc}
               scan={{
                 page,
-                method: pixels.some((p) => p.manual) ? 'color + picked endpoints' : mode,
+                panelIndex: which < 0 ? undefined : which + 1,
+                traceHue: selected?.color,
+                traceIndex: selected ? series.indexOf(selected) + 1 : undefined,
+                confirmed: automatic ? verified : undefined,
+                method: selected
+                  ? 'image trace'
+                  : pixels.some((p) => p.manual)
+                    ? 'color + picked endpoints'
+                    : mode,
                 xUnit,
                 yUnit,
                 points: digitize(pixels, axis, snap),
@@ -396,6 +595,9 @@ function Digitizer({ paper, doc, page, panel }) {
                   anchors,
                   snap,
                   pixels,
+                  origin,
+                  pageWidth: original.image.width,
+                  pageHeight: original.image.height,
                   width: canvas.width,
                   height: canvas.height,
                 },
@@ -408,9 +610,9 @@ function Digitizer({ paper, doc, page, panel }) {
   )
 }
 
-export function DocumentTools({ doc, paper }) {
+export function DocumentTools({ doc, paper, initial = false, single = false }) {
   const { t } = usePP()
-  const [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(initial && !!doc[pdfFile]),
     [page, setPage] = useState(doc.panels?.[0]?.page || doc.figurePages[0] || 1)
   const [panelIndex, setPanelIndex] = useState(0)
   const panels = doc.panels?.filter((p) => p.page === page) || []
@@ -425,7 +627,7 @@ export function DocumentTools({ doc, paper }) {
           {doc.panels?.length > 0 &&
             ' · ' + doc.panels.length + ' ' + t('J–V (axes detected)', '张图可预标定')}
         </small>
-        {doc[pdfFile] && (
+        {!single && doc[pdfFile] && (
           <button className="outline" onClick={() => setOpen(!open)}>
             <ChartSpline size={16} />
             {open ? t('Close figure', '关闭原图') : t('Digitize J–V / I–V', '提取 J–V / I–V 曲线')}
@@ -466,7 +668,7 @@ export function DocumentTools({ doc, paper }) {
                     {doc.panels?.some((p) => p.page === i + 1)
                       ? ' · ' + t('Axes', '刻度')
                       : doc.figurePages.includes(i + 1)
-                        ? ' · J–V ?'
+                        ? ' · ' + t('J–V mention', '提及 J–V')
                         : ''}
                   </option>
                 ))}
@@ -486,8 +688,8 @@ export function DocumentTools({ doc, paper }) {
             )}
             <small>
               {t(
-                '“?” marks a page mentioning J–V or I–V. Check the actual panel. Changing pages clears selections.',
-                '“?” 表示本页提到了 J–V 或 I–V，请核对原图。切换页面将清除选点。',
+                'Switching pages resets the trace. Check the original axes.',
+                '切换页面或子图会重置选点。请核对坐标轴，避免选中其他类型的图。',
               )}
             </small>
           </div>

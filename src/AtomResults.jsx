@@ -1,16 +1,19 @@
+import { atomMessage } from './atomMessages.js'
 import React, { useState, useRef } from 'react'
 import {
   ArrowUpRight,
   Upload,
   Download,
-  ChartSpline,
+  Sun,
+  CheckCircle2,
+  CircleDashed,
   FileText,
   ChevronRight,
   ShieldCheck,
 } from 'lucide-react'
 import { Plot } from './visuals.jsx'
 import { usePP, save } from './util.js'
-import { parseResult, slme } from './atomResults.js'
+import { parseVaspOutput, slme } from './atomResults.js'
 import { spectrumNotice } from './am15g.js'
 
 function Chart({ title, xLabel, yLabel, labels, rows, header, file, mpp, csvRows = rows }) {
@@ -129,10 +132,10 @@ function Bands({ bands: b }) {
       <small>
         {valid
           ? t('Transfer the Kohn–Sham gap as an uncalibrated input.', '可将 Kohn–Sham 带隙作为待校准输入。')
-          : t('Outside Device range (1–2.3 eV).', '超出 Device 范围（1–2.3 eV）。')}
+          : t('Outside Device range (1–2.3 eV).', '超出器件仿真范围（1–2.3 eV）。')}
       </small>
       <button className="outline" disabled={!valid} onClick={() => sendGap(b.gap)}>
-        {t('Use gap in Device', '将带隙传给 Device')}
+        {t('Use gap in Device', '将带隙传给器件仿真')}
         <ArrowUpRight size={15} />
       </button>
     </section>
@@ -183,7 +186,7 @@ function Efficiency({ spectrum, filename, gapSource, remembered, remember }) {
       })
     } catch (e) {
       setEstimate(null)
-      setError(e.message)
+      setError(atomMessage(e.message, t))
     }
   }
   return (
@@ -217,7 +220,8 @@ function Efficiency({ spectrum, filename, gapSource, remembered, remember }) {
                 })
               }
             >
-              {t('Assume direct gap is allowed', '假定最小直接跃迁允许')} · {gapSource.name}
+              {t('Assume direct gap is allowed', '采用文件中的带隙，假定最小直接跃迁为偶极允许')} ·{' '}
+              {gapSource.name}
             </button>
           )}
           <div className="formgrid atom-slme-grid">
@@ -373,12 +377,78 @@ function sections(r, t) {
   ].filter(Boolean)
 }
 
-function Analysis({ result: r, gapSource, cache }) {
+function SlmeGuide({ onOptics, withGap, spectra, showSpectrum }) {
+  const { t } = usePP()
+  const files = spectra?.length > 0
+  return (
+    <section className="atom-guide flow">
+      <div className="inline">
+        <Sun size={21} />
+        <h3>{t('SLME · spectroscopic efficiency limit', 'SLME · 光谱效率上限')}</h3>
+      </div>
+      <p>
+        {files
+          ? t('Choose an optical calculation from this batch.', '请选择本批次中包含光学数据的文件。')
+          : t(
+              'To predict the efficiency limit and its thickness dependence, provide optical data and two transition energies.',
+              '估算材料的效率上限与厚度依赖性，需要光学响应和两项跃迁能量。',
+            )}
+      </p>
+      <div className="atom-check">
+        {files ? <CheckCircle2 /> : <CircleDashed />}
+        <div>
+          <b>{t('Optical response', '光学响应')}</b>
+          {files ? (
+            spectra.map((row, i) => (
+              <button key={i} className="link" onClick={() => showSpectrum(row)}>
+                {row.name}
+                <ArrowUpRight size={15} />
+              </button>
+            ))
+          ) : (
+            <small>
+              {t(
+                'Upload vasprun.xml or OUTCAR with the frequency-dependent dielectric tensor (LOPTICS = .TRUE.).',
+                '上传含频率相关介电张量的 vasprun.xml 或 OUTCAR。计算时需开启 LOPTICS = .TRUE.。',
+              )}
+            </small>
+          )}
+        </div>
+      </div>
+      <div className="atom-check">
+        {withGap ? <CheckCircle2 /> : <CircleDashed />}
+        <div>
+          <b>{t('Fundamental gap and allowed transition', '基本带隙与允许跃迁能')}</b>
+          <small>
+            {withGap
+              ? t(
+                  'A sampled gap was found. Check whether the lowest direct transition is dipole allowed.',
+                  '已读取采样带隙。请核实最低直接跃迁是否为偶极允许。',
+                )
+              : t(
+                  'Enter Eg and Eda after loading the optical data. A matching EIGENVAL or vasprun.xml can supply sampled gaps.',
+                  '读取光学数据后填写 Eg 和 Eda。可同时上传同一材料的 EIGENVAL 或 vasprun.xml 辅助取值。',
+                )}
+          </small>
+        </div>
+      </div>
+      {!files && (
+        <button className="outline" onClick={onOptics}>
+          {t('Prepare optical inputs', '设置 VASP 光学计算')}
+          <ArrowUpRight size={15} />
+        </button>
+      )}
+    </section>
+  )
+}
+function Analysis({ result: r, gapSource, cache, guide }) {
   const { t } = usePP()
   const fermi = r.dos?.fermi ?? r.fermi
   const energy = r.energies?.at(-1)
   const twoSpin = r.dos?.rows[0].length === 3
   const options = sections(r, t)
+  if (!options.length) options.push(['summary', t('Summary', '计算摘要')])
+  if (!r.spectrum) options.push(['slme', 'SLME'])
   const [view, setView] = useState(cache.get(r)?.view || options[0]?.[0])
   const metrics = [
     energy != null && [t('Final F', '末步自由能'), energy.toFixed(6) + ' eV'],
@@ -400,11 +470,7 @@ function Analysis({ result: r, gapSource, cache }) {
     <section className="card flow atom-analysis">
       <div className="row">
         <h3>{r.name}</h3>
-        {r.format !== r.name && (
-          <span className="badge">
-            {r.format === 'spectrum' ? t('Absorption data', '吸收谱数据') : r.format}
-          </span>
-        )}
+        {r.format !== r.name && <span className="badge">{r.format}</span>}
       </div>
       <dl className="atom-metrics">
         {metrics.map(([key, value]) => (
@@ -424,7 +490,7 @@ function Analysis({ result: r, gapSource, cache }) {
       )}
       {r.warnings?.map((w) => (
         <small key={w} role="alert">
-          {w}
+          {atomMessage(w, t)}
         </small>
       ))}
       {options.length > 1 && (
@@ -489,7 +555,16 @@ function Analysis({ result: r, gapSource, cache }) {
           file="dielectric"
         />
       )}
-      {view === 'slme' && (
+      {view === 'summary' && (
+        <small>
+          {t(
+            'The file contains a single result. A trend plot needs at least two steps.',
+            '文件只有单点结果。绘制变化趋势至少需要两个计算步。',
+          )}
+        </small>
+      )}
+      {view === 'slme' && !r.spectrum && <SlmeGuide {...guide} />}
+      {view === 'slme' && !!r.spectrum && (
         <Efficiency
           spectrum={r.spectrum}
           filename={r.name}
@@ -513,7 +588,7 @@ function Analysis({ result: r, gapSource, cache }) {
   )
 }
 
-export default function AtomResults() {
+export default function AtomResults({ onOptics }) {
   const { t, record } = usePP()
   const input = useRef(null)
   const [busy, setBusy] = useState(false)
@@ -537,10 +612,10 @@ export default function AtomResults() {
         try {
           if (file.size > (/eigenval/i.test(file.name) ? 40e6 : 80e6))
             throw Error(t('File too large.', '文件过大。'))
-          const row = parseResult(file.name, await file.text())
+          const row = parseVaspOutput(file.name, await file.text())
           read.push({ ...row, name: file.name, size: file.size })
         } catch (e) {
-          failed.push(file.name + ' · ' + e.message)
+          failed.push(file.name + ' · ' + atomMessage(e.message, t))
         }
       }
       if (!read.length) return
@@ -573,13 +648,22 @@ export default function AtomResults() {
         ),
       })
     } catch (e) {
-      failed.push(e.message)
+      failed.push(atomMessage(e.message, t))
     } finally {
       setErrors(failed)
       setBusy(false)
     }
   }
   const gaps = results.filter((r) => r.bands)
+  const guide = {
+    onOptics,
+    withGap: !!results[index]?.bands || gaps.length === 1,
+    spectra: results.filter((r) => r.spectrum),
+    showSpectrum: (row) => {
+      cache.set(row, { ...cache.get(row), view: 'slme' })
+      select(results.indexOf(row))
+    },
+  }
   return (
     <div className="split atom-results">
       <section className="card flow">
@@ -659,9 +743,21 @@ export default function AtomResults() {
           </div>
         )}
         {!results.length && (
-          <small className="atom-formats">
-            vasprun.xml · OUTCAR · EIGENVAL · DOSCAR · OSZICAR · {t('Absorption CSV', '吸收谱 CSV')}
-          </small>
+          <div className="atom-formats">
+            <b>{t('Supported VASP output files', '目前支持的 VASP 输出文件')}</b>
+            {[
+              ['vasprun.xml', t('Bands, DOS, energy, optics', '能带、态密度、能量、光学响应')],
+              ['OUTCAR', t('Energy, Fermi level, optics', '能量、费米能、光学响应')],
+              ['EIGENVAL', t('Band edges and gaps', '带边与带隙')],
+              ['DOSCAR', t('Total DOS', '总态密度')],
+              ['OSZICAR', t('Ionic energies', '离子步能量')],
+            ].map(([file, content]) => (
+              <div key={file}>
+                <span>{file}</span>
+                <small>{content}</small>
+              </div>
+            ))}
+          </div>
         )}
         <small className="atom-local">
           <ShieldCheck size={15} />
@@ -671,8 +767,8 @@ export default function AtomResults() {
           <summary>{t('File limits and units', '文件限制与单位')}</summary>
           <small>
             {t(
-              'Choose related files together. Uncompressed text only. EIGENVAL ≤ 40 MB, others ≤ 80 MB each. Use eV and cm⁻¹ for absorption CSV. Verify run identity and convergence.',
-              '请同时选择同一体系的未压缩文本文件。EIGENVAL ≤ 40 MB，其他文件各 ≤ 80 MB。吸收谱 CSV 两列单位为 eV 和 cm⁻¹。请核对计算体系和收敛性。',
+              'Choose related files together. Uncompressed text only. EIGENVAL ≤ 40 MB, others ≤ 80 MB each. Verify run identity and convergence.',
+              '请同时选择同一体系的未压缩文本文件。EIGENVAL ≤ 40 MB，其他文件各 ≤ 80 MB。请核对计算体系和收敛性。',
             )}
           </small>
         </details>
@@ -682,18 +778,19 @@ export default function AtomResults() {
           key={batch + '-' + index}
           result={results[index]}
           cache={cache}
+          guide={guide}
           gapSource={gaps.length === 1 ? gaps[0] : null}
         />
       ) : (
         <section className="card atom-empty" aria-live="polite">
-          <ChartSpline size={33} />
           <h3>{busy ? t('Reading results…', '正在读取结果…') : t('Result preview', '结果预览')}</h3>
           <small>
             {t(
-              'Available plots and values appear here automatically.',
-              '导入后将自动识别文件，显示对应的图表与数值。',
+              'After upload, plots and values appear automatically for recognized files.',
+              '上传后自动识别文件，显示可用图表和数值。',
             )}
           </small>
+          <SlmeGuide {...guide} />
         </section>
       )}
     </div>

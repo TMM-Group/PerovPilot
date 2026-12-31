@@ -1,8 +1,18 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { X, Trash2, ArrowUpRight } from 'lucide-react'
+import { X, Trash2, ArrowUpRight, Copy, Check, Mail, Globe2 } from 'lucide-react'
 import Navigation from './Navigation.jsx'
-import { agents, getChats, saveChat, dropChat, appendTurn, listRecent, studyAgent } from './dialogs.js'
+import {
+  agents,
+  agentName,
+  displayTitle,
+  getChats,
+  saveChat,
+  dropChat,
+  appendTurn,
+  listRecent,
+  studyAgent,
+} from './dialogs.js'
 import { isPersonal } from './personalModel.js'
 import { paperSummary } from './paperSummary.js'
 import { JV, Stack, Plot } from './visuals.jsx'
@@ -12,7 +22,7 @@ import { parseJV, metrics, csvHeaders } from './analyst.js'
 import { analyzePOSCAR } from './atom.js'
 import { mergePapers, findPapers } from './scholar.js'
 import Device, { DeviceDetails, sweep, simulate } from './Device.jsx'
-import Analysis from './Analysis.jsx'
+import Analysis, { AnalysisPlot } from './Analysis.jsx'
 import Atom from './Atom.jsx'
 import Scholar, { Papers, readDocs } from './Scholar.jsx'
 import { RuntimeSettings, Activity } from './Connections.jsx'
@@ -36,35 +46,35 @@ function Help() {
   const { t } = usePP()
   return (
     <section className="card flow">
-      <h3>{t('How Pilot works', 'Pilot 如何工作')}</h3>
+      <h3>{t('How Pilot works', '如何使用科研助手')}</h3>
       <p>
         {t(
           'Run a supported task with keywords or a file. Try “Compare 300, 500 and 700 nm” or “Search papers about stability”. Pilot searches Atlas, the local library and method notes. Auto mode sends harder questions and selected evidence to DeepSeek. Connect the optional Python service for model planning, tool calls and iterative review.',
-          '通过关键词或附件执行任务，例如“比较 300、500 和 700 nm”或“检索 stability 论文”。优先检索 Atlas、本地文献和方法说明，自动模式将复杂问题及相关依据交给 DeepSeek。接入本机 Python 服务并选择服务商后，智能体将分解任务、调用工具，并根据复核意见迭代。',
+          '通过关键词或附件执行任务，例如“比较 300、500 和 700 nm”或“检索稳定性论文”。优先检索 Atlas、本地文献和方法说明，自动模式将复杂问题及相关依据交给 DeepSeek。接入本机 Python 服务并选择服务商后，智能体将分解任务、调用工具，并根据复核意见迭代。',
         )}
       </p>
-      <h3>Scholar</h3>
+      <h3>{agentName('Scholar', t)}</h3>
       <p>
         {t(
           'Import a ShanHai RIS export, text, or a text-layer PDF directly in the browser. Candidate values are unverified matches with source context. Search a connected ShanHai index or query Crossref online.',
           '导入山海 RIS、文本，或在浏览器读取文字版 PDF。自动匹配的数值是带原文上下文的候选信息，需人工核对。可以搜索已连接的山海索引，或按需联网检索 Crossref。',
         )}
       </p>
-      <h3>Analyst</h3>
+      <h3>{agentName('Analyst', t)}</h3>
       <p>
         {t(
           'Enter one scan in volts and mA/cm². Sign is normalized. Voc and Jsc use linear interpolation. MPP maximizes the piecewise quadratic VJ product. FF and PCE are percentages. Ridge regression scales features within each training fold. Keep related cells in the same group. Compare models with out-of-fold errors. SHAP attributes predictions to input features without establishing causality.',
           '每次导入一条扫描曲线，单位 V 和 mA/cm²，自动统一正负号。Voc 和 Jsc 用线性插值，MPP 由分段二次功率求极值。FF 和 PCE 以百分数表示。岭回归在各折训练集内标准化，同一论文或批次建议分组验证。用折外预测误差比较模型。SHAP 衡量特征对预测的贡献，不代表因果关系。',
         )}
       </p>
-      <h3>Atom</h3>
+      <h3>{agentName('Atom', t)}</h3>
       <p>
         {t(
           'Prepare VASP inputs and inspect sampled gaps. Check POTCAR, convergence, exchange-correlation and spin–orbit effects independently. No jobs are submitted.',
           '生成 VASP 输入草稿并检查采样带隙。请另行核对 POTCAR、收敛性、交换关联泛函与 SOC。平台不会提交计算任务。',
         )}
       </p>
-      <h3>Device</h3>
+      <h3>{agentName('Device', t)}</h3>
       <p>
         {t(
           'The demo uses an illustrative single diode. The stack drawing is a schematic. The independent 1D solver couples Poisson and carrier continuity with Scharfetter–Gummel fluxes under ideal selective contacts. Assumptions include a homogeneous absorber, uniform generation, equal mobilities and midgap SRH recombination. For transport layers and interface traps, switch to the heterojunction solver. Sweep both directions to explore mobile ions. Experimental J–V fitting uses an equivalent circuit. Local SimSS and ZimT require separate installation. Compare results with multiple measured light intensities before interpreting material parameters.',
@@ -73,7 +83,7 @@ function Help() {
       </p>
       <div className="inline">
         <a target="_blank" rel="noreferrer" href="https://github.com/TMM-Group/ShanHai-Library">
-          ShanHai Library ↗
+          {t('ShanHai Library', '山海文献库')} ↗
         </a>
         <a target="_blank" rel="noreferrer" href="https://tmm-group.github.io/Perovskite-Atlas/">
           Perovskite Atlas ↗
@@ -82,13 +92,187 @@ function Help() {
           {t('Validation dataset', '验证数据集')} ↗
         </a>
       </div>
-      <details>
-        <summary>{t('License and software notices', '许可与第三方软件声明')}</summary>
-        <pre>{license + '\n' + notices}</pre>
-      </details>
     </section>
   )
 }
+function Credits() {
+  const { t } = usePP()
+  const repo = 'https://github.com/TMM-Group/PerovPilot'
+  const groups = [
+    [
+      t('Device data & experiments', '器件与实验数据'),
+      [
+        [
+          'Perovskite Atlas',
+          'https://tmm-group.github.io/Perovskite-Atlas/',
+          t('Device tables and curves', '器件数据与实验曲线索引'),
+        ],
+        ['Perovskite Database Project', 'https://doi.org/10.1038/s41560-021-00941-3', 'Nature Energy · 2022'],
+        [
+          'NOMAD · PERLA',
+          repo + '/blob/main/docs/data.md',
+          t('Device data and stability series', '器件参数与稳定性记录'),
+        ],
+        [
+          t('Cambridge J–V & EQE', '剑桥大学 J–V 与 EQE'),
+          'https://doi.org/10.17863/CAM.120938',
+          t(
+            'D. Kim et al. · CC BY-NC 4.0 · Non-commercial only',
+            'D. Kim 等 · CC BY-NC 4.0 · 仅限非商业用途',
+          ),
+        ],
+        [
+          t('Ageing dataset', '老化测试数据集'),
+          'https://doi.org/10.5281/zenodo.8185883',
+          t('N. T. P. Hartono et al. · CC BY 4.0', 'N. T. P. Hartono 等 · CC BY 4.0'),
+        ],
+      ],
+    ],
+    [
+      t('Structures, computation & literature', '结构、计算与文献工具'),
+      [
+        [
+          'Alexandria PBE',
+          'https://alexandria.icams.rub.de/',
+          t('Reference crystal structures · CC BY 4.0', '参考晶体结构 · CC BY 4.0'),
+        ],
+        ['moyo', 'https://github.com/spglib/moyo', t('Crystal symmetry analysis', '晶体对称性与空间群分析')],
+        [
+          'SIMsalabim',
+          'https://github.com/kostergroup/SIMsalabim',
+          t('Optional local SimSS and ZimT solvers', '可选本地求解器 SimSS 和 ZimT'),
+        ],
+        [
+          t('ShanHai Library', '山海文献库'),
+          'https://github.com/TMM-Group/ShanHai-Library',
+          t('Local literature index', '本地文献索引'),
+        ],
+        [
+          'PDF.js · Crossref · Europe PMC',
+          repo + '/blob/main/docs/agents.md',
+          t('PDF reading, metadata and literature search', 'PDF 解析、文献元数据与在线检索'),
+        ],
+      ],
+    ],
+  ]
+  const [copied, setCopied] = useState('')
+  const [oops, setOops] = useState(false)
+  const email = 'gtang@bit.edu.cn'
+  const platform = 'https://tmm-group.github.io/PerovPilot-Web/'
+  const acknowledgement = t(
+    'We acknowledge the use of PerovPilot (v0.5.0), an open-source research platform for perovskite photovoltaics developed by TMM Group (' +
+      platform +
+      ').',
+    '本研究使用了 TMM Group 开发的开源钙钛矿光伏研究平台 PerovPilot（v0.5.0，' + platform + '）。特此致谢。',
+  )
+  function copyButton(key, value, label) {
+    return (
+      <button
+        className="link"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value)
+            setOops(false)
+            setCopied(key)
+            setTimeout(() => setCopied((current) => (current === key ? '' : current)), 2000)
+          } catch {
+            setOops(true)
+          }
+        }}
+      >
+        {copied === key ? <Check size={15} /> : <Copy size={15} />}
+        {copied === key ? t('Copied', '已复制') : label}
+      </button>
+    )
+  }
+  return (
+    <div className="flow credit-page">
+      <section className="card flow">
+        <div className="row">
+          <h2>PerovPilot</h2>
+          <a href={repo} target="_blank" rel="noreferrer">
+            GitHub <ArrowUpRight size={14} />
+          </a>
+        </div>
+        <b>© 2026 TMM Group · MIT</b>
+        <p>
+          {t(
+            'You may use, modify and redistribute the code, including commercially. Keep the copyright and MIT notice. Papers, datasets, external software and model services retain their own terms.',
+            '项目代码采用 MIT 许可，允许使用、修改、商用与再分发，请保留版权和许可声明。论文、数据集、第三方软件及模型服务适用各自的使用条款。',
+          )}
+        </p>
+        <p>
+          {t(
+            'We thank the contributors below. When publishing results, cite the original sources and document your processing steps.',
+            '感谢以下项目的作者、数据提供者和开源社区。发表研究成果时，请引用实际使用的原始数据、论文与软件，并说明数据处理方法。',
+          )}
+        </p>
+      </section>
+      <section className="card flow platform-credit">
+        <div className="row">
+          <h3>{t('Acknowledging PerovPilot', '平台致谢')}</h3>
+          {copyButton('text', acknowledgement, t('Copy text', '复制致谢语'))}
+        </div>
+        <small>
+          {t(
+            'Suggested wording for papers and presentations. Update the version to match your work.',
+            '论文或报告可参考以下写法，请按实际使用的版本调整。',
+          )}
+        </small>
+        <blockquote>{acknowledgement}</blockquote>
+        <div className="row contact-row">
+          <h3>{t('Contact', '联系方式')}</h3>
+          <a href={'mailto:' + email}>
+            <Mail size={16} />
+            {email}
+          </a>
+          {copyButton('email', email, t('Copy email', '复制邮箱'))}
+          <a
+            className="team-home"
+            href="https://tmm-group.github.io/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Globe2 size={16} />
+            {t('TMM Group homepage', 'TMM Group 主页')}
+            <ArrowUpRight size={14} />
+          </a>
+        </div>
+        {oops && (
+          <small role="alert">
+            {t('Please select and copy the text manually.', '剪贴板不可用，请选中文字复制。')}
+          </small>
+        )}
+      </section>
+      <div className="credit-grid">
+        {groups.map(([name, links]) => (
+          <section className="card" key={name}>
+            <h3>{name}</h3>
+            {links.map(([title, url, detail]) => (
+              <a key={title} href={url} target="_blank" rel="noreferrer">
+                <span>
+                  {title} <ArrowUpRight size={13} />
+                </span>
+                <small>{detail}</small>
+              </a>
+            ))}
+          </section>
+        ))}
+      </div>
+      <section className="card flow">
+        <details>
+          <summary>{t('MIT license', 'MIT 许可全文')}</summary>
+          <pre>{license}</pre>
+        </details>
+        <details>
+          <summary>{t('Third-party notices', '第三方软件、字体与参考数据声明')}</summary>
+          <pre>{notices}</pre>
+        </details>
+      </section>
+    </div>
+  )
+}
+
 function Options() {
   const { api, t, python, setPython, clear, lang, setLang } = usePP()
   return (
@@ -148,19 +332,22 @@ function Result({ s }) {
     sweep: t('SIMULATED', '模拟'),
     diode: t('SIMULATED', '模拟'),
     jv: t('IMPORTED', '导入'),
-    scholar: 'Scholar',
-    ml: 'Analyst',
-    atom: 'Atom',
-    plan: 'Pilot',
+    eqe: 'EQE',
+    age: t('Stability', '寿命测试'),
+    scholar: agentName('Scholar', t),
+    ml: agentName('Analyst', t),
+    atom: agentName('Atom', t),
+    plan: agentName('Pilot', t),
   }
   return (
     <section className="result">
       <div className="inline title">
-        <h2>{demo ? t('Baseline cell', '基准器件') : s.title}</h2>
+        <h2>{demo ? t('Baseline cell', '基准器件') : displayTitle({ ...s, study: true }, t('en', 'zh'))}</h2>
         <span className="badge">{badges[s.kind]}</span>
       </div>
       {!demo && <p className="muted resultnote">{s.description || s.model}</p>}
       <Activity events={s.trace} verified={s.verified} provider={s.provider} />
+      {s.analysis && <AnalysisPlot s={s} />}
       {(s.curve || s.kind === 'tandem') && (
         <div className={demo ? 'charts' : 'flow'}>
           {demo && <JV s={s} />}
@@ -182,7 +369,7 @@ function Result({ s }) {
             <p>
               {t(
                 'No local match. Search Crossref from Scholar.',
-                '本地无匹配，可在 Scholar 中使用 Crossref。',
+                '本地无匹配，可在「文献助手」中使用 Crossref。',
               )}
             </p>
           )}
@@ -321,6 +508,14 @@ function Pilot() {
       simulation,
     })
   }
+  async function readPaper(file) {
+    setStatus(t('File received · Parsing…', '文件导入成功 · 开始解析…'))
+    const records = await readDocs(file, api.ok, (n, total) =>
+      setStatus(t('Parsing PDF', '正在解析 PDF') + ' · ' + n + '/' + total),
+    )
+    setStatus(t('Parsed · ', '解析成功 · ') + records.length + t(' papers', ' 篇文献'))
+    return records
+  }
   const localAgent = model && model !== 'auto' && !isPersonal(model)
 
   const [text, setText] = useState(''),
@@ -376,7 +571,7 @@ function Pilot() {
             /\.(ris|pdf)$/i.test(name) ||
             (/\.txt$/i.test(name) && !/poscar|\bj[–-]?v\b/i.test(name + ' ' + prompt))
           ) {
-            context.papers = mergePapers(await readDocs(file, api.ok), papers)
+            context.papers = mergePapers(await readPaper(file), papers)
             task.signal.throwIfAborted()
             setPapers(context.papers)
           } else {
@@ -432,7 +627,7 @@ function Pilot() {
           /\.(ris|pdf)$/i.test(name) ||
           (/\.txt$/i.test(name) && !/poscar|\bj[–-]?v\b/i.test(name + ' ' + prompt))
         ) {
-          const records = await readDocs(file, api.ok)
+          const records = await readPaper(file)
           task.signal.throwIfAborted()
           setPapers((old) => mergePapers(records, old))
           const question =
@@ -503,9 +698,10 @@ function Pilot() {
               prompt,
               description: t(
                 'Assumed 100 mW/cm². Adjust input power in Analyst.',
-                '假定入射功率为 100 mW/cm²，可在 Analyst 中修改。',
+                '假定入射功率为 100 mW/cm²，可在「数据分析」中修改。',
               ),
             })
+            setAnalysisTab(0)
             setMeasured(imported)
             note(imported, prompt || name)
           }
@@ -543,11 +739,11 @@ function Pilot() {
             simulation
               ? t(
                   'Device simulation with illustrative stack parameters. Check the input details below.',
-                  'Device 示范参数仿真。请核对下方输入参数。',
+                  '「器件仿真」示范参数仿真。请核对下方输入参数。',
                 )
               : t(
                   '1D simulation with Device inputs. Only thicknesses in nm override the form.',
-                  '采用 Device 表单参数的一维仿真，仅以 nm 指定的厚度覆盖表单。',
+                  '采用「器件仿真」表单参数的一维仿真，仅以 nm 指定的厚度覆盖表单。',
                 ),
             gapHint,
           ]
@@ -617,7 +813,16 @@ function Pilot() {
     </>
   )
 }
-const pages = { Pilot, Scholar, Analyst: Analysis, Atom, Device, Methodology: Help, Settings: Options }
+const pages = {
+  Pilot,
+  Scholar,
+  Analyst: Analysis,
+  Atom,
+  Device,
+  Methodology: Help,
+  Settings: Options,
+  Credits,
+}
 function App() {
   const [lang, langChange] = useState(() => readStore('lang', 'en')),
     t = (a, b) => (lang === 'zh' ? b : a)
@@ -648,6 +853,7 @@ function App() {
     changeModel(value)
   }
   // A response can finish after a rename or deletion in the sidebar.
+  const jumpTo = useRef(null)
   const currentChats = useRef(chats)
   currentChats.current = chats
   const recents = listRecent(chats, history)
@@ -679,7 +885,8 @@ function App() {
     const items = appendTurn(currentChats.current, active, m, lang, undefined, origin)
     persist(items, items[0])
   }
-  function select(item) {
+  function select(item, index) {
+    jumpTo.current = index
     setActive(item.id)
     setStudy(history.find((x) => x.time === item.id || x.thread === item.id) || baseline)
     setSession((n) => n + 1)
@@ -693,7 +900,7 @@ function App() {
         changed,
       )
     if (item.study || history.some((x) => x.time === item.id))
-      historyChange((old) => old.map((s) => (s.time === item.id ? { ...s, title } : s)))
+      historyChange((old) => old.map((s) => (s.time === item.id ? { ...s, title, manual: true } : s)))
   }
   function remove(item) {
     dropChat(item.id)
@@ -738,13 +945,10 @@ function App() {
       )
   }, [history, papers])
   const titles = {
-    Pilot: 'Pilot',
-    Scholar: t('Scholar', '文献与知识'),
-    Analyst: t('Analyst', '数据与机器学习'),
-    Atom: t('Atom', '原子尺度计算'),
-    Device: t('Device', '器件仿真'),
+    ...Object.fromEntries(agents.map((name) => [name, agentName(name, t)])),
+    Credits: t('Credits & license', '版权与致谢'),
     Settings: t('Settings', '设置'),
-    Methodology: t('Methodology', '方法与边界'),
+    Methodology: t('Methods & guide', '方法说明'),
   }
   function visit(p) {
     setPage(p)
@@ -848,6 +1052,7 @@ function App() {
     visit,
     record,
     active,
+    jumpTo,
     study: page === 'Pilot' ? linked : study,
     turns,
     append,

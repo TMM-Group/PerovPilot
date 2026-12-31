@@ -18,15 +18,17 @@ import {
 } from 'lucide-react'
 import { Logo } from './visuals.jsx'
 import { usePP } from './util.js'
-import { messageAgent } from './dialogs.js'
+import { messageAgent, agentName } from './dialogs.js'
 import './messages.css'
 
 function format(text) {
   return text
-    .split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g)
+    .split(/(\*\*[^*\n]+\*\*|\*[^* \n][^*\n]*\*|`[^`\n]+`)/g)
     .map((s, i) =>
       s.startsWith('**') && s.endsWith('**') ? (
         <strong key={i}>{s.slice(2, -2)}</strong>
+      ) : s.startsWith('*') && s.endsWith('*') && s.length > 2 ? (
+        <em key={i}>{s.slice(1, -1)}</em>
       ) : s.startsWith('`') && s.endsWith('`') ? (
         <code key={i}>{s.slice(1, -1)}</code>
       ) : (
@@ -153,7 +155,7 @@ function Source({ msg }) {
   return (
     <div className="answer-label">
       <Logo />
-      <b>{messageAgent(msg)}</b>
+      <b>{agentName(messageAgent(msg), t)}</b>
       <span className="provider-name" title={msg.source}>
         {engine}
       </span>
@@ -242,7 +244,7 @@ function Evidence({ msg }) {
         <details className="grounding">
           <summary>
             <ChevronRight size={14} />
-            {t('Sources', '来源')} · {links.length ? 'Atlas' : list[0]?.page || list[0]?.title}
+            {t('Sources', '来源')} · {links.length ? 'Atlas' : agentName(list[0]?.page, t) || list[0]?.title}
           </summary>
           {links.map((l, i) => (
             <a key={i} href={l.url} target="_blank" rel="noreferrer">
@@ -263,7 +265,7 @@ function Evidence({ msg }) {
                     visit(d.page)
                   }}
                 >
-                  {d.page}
+                  {agentName(d.page, t)}
                   <ArrowUpRight size={14} />
                 </button>
               )}
@@ -289,7 +291,7 @@ function Evidence({ msg }) {
   )
 }
 export function Messages({ busy, pending, status, retry, children, run, Result }) {
-  const { turns, history, origin, t, visit, setQuery, active } = usePP()
+  const { turns, history, origin, t, visit, setQuery, active, jumpTo } = usePP()
   const scroll = useRef(),
     prompt = useRef()
   const [away, setAway] = useState(false)
@@ -301,7 +303,10 @@ export function Messages({ busy, pending, status, retry, children, run, Result }
   useLayoutEffect(() => {
     if (!scroll.current) return
     if (!prompt.current) {
-      if (!origin || turns.length) bottom()
+      const target = scroll.current.querySelectorAll('.chat-turn')[jumpTo.current]
+      jumpTo.current = null
+      if (target) target.scrollIntoView({ block: 'start' })
+      else if (!origin || turns.length) bottom()
       else scroll.current.scrollTop = 0
       prompt.current = true
       return
@@ -390,7 +395,7 @@ export function Messages({ busy, pending, status, retry, children, run, Result }
                           visit('Scholar')
                         }}
                       >
-                        {t('View in Scholar', '在 Scholar 中查看')} <ArrowUpRight size={14} />
+                        {t('View in Scholar', '在文献助手中查看')} <ArrowUpRight size={14} />
                       </button>
                     )}
                     <Evidence msg={m} />
@@ -481,7 +486,7 @@ export function Composer({ text, setText, file, setFile, busy, run, stop }) {
             ref={input}
             rows={1}
             maxLength={1800}
-            aria-label="Pilot"
+            aria-label={t('Pilot', '科研助手')}
             readOnly={busy}
             value={busy ? '' : text}
             onChange={(e) => setText(e.target.value)}

@@ -1,6 +1,6 @@
 # PerovPilot
 
-[Open the web app](https://tmm-group.github.io/PerovPilot-Web/) · [Download v0.4.1](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.4.1) · [中文快速入门](docs/quickstart.zh-CN.md) · [MIT license](LICENSE)
+[Open the web app](https://tmm-group.github.io/PerovPilot-Web/) · [Download v0.5.0](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.5.0) · [中文快速入门](docs/quickstart.zh-CN.md) · [MIT license](LICENSE)
 
 PerovPilot is a bilingual research workspace for perovskite solar cells. Compare device stacks, fit measured J–V curves, train models on experimental records and look up the papers behind them. Open the site without an account. Most data processing and plotting run on your device. The hosted Pilot uses a separate, rate-limited DeepSeek service for harder questions. The optional local Python service adds multi-agent review with DeepSeek or Kimi, SIMsalabim integration and ShanHai full-text search.
 
@@ -8,9 +8,11 @@ PerovPilot is a bilingual research workspace for perovskite solar cells. Compare
 
 Try **“Compare the median PCE of p-i-n and n-i-p in Atlas”**, then **“Only 2020”** and **“Why might they differ?”**. Inspect the sample counts, measurement conditions and DOI links before interpreting the comparison. Pilot reuses the filters, calculates statistics locally and asks DeepSeek for an interpretation when needed. The **Sources** panel shows retrieved evidence. Use **Settings → Local only** to turn model requests off.
 
-**New chat** starts a separate conversation. Pilot derives its title locally and labels each recent item with its agent. Search by title or agent, select a chat to continue it, or use the menu to rename or delete it. Answers show **Local knowledge**, **DeepSeek** or **Kimi**. Collapse the sidebar to keep the agent icons and make room for the results.
+**New chat** starts a separate conversation. Pilot groups chats by where they started and shows the latest online question underneath. Each answer still names the contributing agent and source. Search by question, answer, title, provider or agent, select a chat to continue it, or use the menu to rename or delete it. Answers show **Local knowledge**, **DeepSeek** or **Kimi**. Collapse the sidebar to keep the agent icons and make room for the results.
 
 In **Settings → Personal API keys**, enter your own DeepSeek or Kimi key and model ID to use your provider account for complex questions. These keys stay in tab memory until removal or reload. Requests go from the browser to the selected provider and use your own balance. Do not paste a key in chat.
+
+**Custom API** accepts an OpenAI-compatible Chat Completions endpoint, model ID and optional bearer key. Check the destination before use. It must accept browser requests from your origin. See [connection details](docs/agents.md).
 
 Ask **“What are the latest reports in 2026?”** after comparing p-i-n and n-i-p PCE in Atlas. Pilot carries the architecture and metric into an online query. DeepSeek Flash can search the web for new or unfamiliar topics. Open **Online sources** to check the publications and dates. For perovskite solar cell questions, Europe PMC can provide literature results when native citations are unavailable. Use **Local only** to disable automatic online Q&A. Explicit Atlas statistics stay scoped to the database.
 
@@ -20,9 +22,9 @@ The shared service allows 10 model requests per browser per day, within a site b
 
 **How much does ion motion change the apparent efficiency?** Open **Device → Ion migration & hysteresis**, set cation density to 5e16 cm⁻³ and scan rate to 0.01 V/s, and run. Inspect both J–V branches and the ion profile at the turning point. Repeat with zero cation density. The example gives a simulated hysteresis index near 5.10% in the first case and near zero in the control. Check scan conditions before comparing to experiment.
 
-**Can composition and stack labels predict PCE across publications?** In **Analyst → Perovskite Atlas**, sync devices, filter by material or stack and select **Use for PCE training → Train 3 models**. Compare out-of-fold scores grouped by DOI. Select a model to inspect residuals and SHAP contributions. Open a device's DOI in Scholar to look for the source paper.
+**Can composition and stack labels predict PCE across publications?** In **Analyst → Literature data → Devices**, sync devices, filter by material or stack and select **Use for PCE training → Train 3 models**. Compare out-of-fold scores grouped by DOI. Select a model to inspect residuals and SHAP contributions. Open a device's DOI in Scholar to look for the source paper.
 
-**How well does a diode model describe a measured curve?** In the Atlas tab choose **Get curves**, select a Cambridge scan and open **Fit this scan in Device**. Check the power density and temperature. Inspect the measured curve, fit, held-out error and residuals. Holding out points of the same scan tests interpolation. Use separate devices and illumination conditions to test generalization.
+**How well does a diode model describe a measured curve?** In **Analyst → Literature data → J–V analysis** choose **Get curves**, select a Cambridge scan and open **Fit this scan in Device**. Check the power density and temperature. Inspect the measured curve, fit, held-out error and residuals. Holding out points of the same scan tests interpolation. Use separate devices and illumination conditions to test generalization.
 
 **What can be recovered from a paper?** Drop a text PDF into **Scholar**, verify extracted process conditions, stack and metrics by page, then transfer a table, calibrated figure trace or explicitly approximate reconstruction to **Analyst**. Review sample identity and incident power.
 
@@ -32,15 +34,15 @@ The shared service allows 10 model requests per browser per day, within a site b
 
 | Workspace | In the browser | With the local service |
 | --- | --- | --- |
-| [Pilot](docs/agents.md) | Multi-turn Q&A, Atlas statistics, paper and method retrieval, hosted DeepSeek, optional personal DeepSeek or Kimi keys and report export | DeepSeek, Kimi or a compatible endpoint. Planner, specialist calls, tool evidence and iterative review |
+| [Pilot](docs/agents.md) | Multi-turn Q&A, Atlas statistics, paper and method retrieval, hosted DeepSeek, optional personal DeepSeek, Kimi or compatible API settings and report export | DeepSeek, Kimi or a compatible endpoint. Planner, specialist calls, tool evidence and iterative review |
 | [Device](docs/drift.md) | p-i-n and n-i-p stacks, additional layers, 2T and 4T tandems, drift–diffusion, interface traps, mobile ions, hysteresis, five-parameter diode fit, single absorber and thickness sweeps | SimSS, ZimT and a Python reference solver for the single absorber |
-| [Analyst](docs/data.md) | Atlas sync, J–V, EQE, MPPT and stability series, ridge, random forest, gradient boosting, grouped validation and interventional SHAP | The same browser computations are available to Pilot |
+| [Analyst](docs/data.md) | J–V, EQE and stability file imports, Atlas sync, MPPT series, ridge, random forest, gradient boosting, grouped validation and interventional SHAP | The same browser computations are available to Pilot |
 | [Scholar](docs/scholar.md) | PDF evidence, curve digitization, transfer to Analyst, RIS, ShanHai catalog, metadata merging, DOI matching, local search and opt-in Crossref lookup | Read-only ShanHai MCP search with article and SI page hits, text-layer PDFs |
-| [Atom](docs/atom.md) | Alexandria search, structure editor, VASP input ZIP, local result plots and SLME | Pilot can inspect loaded POSCAR geometry |
+| [Atom](docs/atom.md) | Alexandria search, local space group analysis with moyo, structure editor, VASP input ZIP, local result plots and SLME | Pilot can inspect loaded POSCAR geometry |
 
 ## Run locally
 
-Download **PerovPilot-v0.4.1.zip** from [Releases](https://github.com/TMM-Group/PerovPilot/releases). Extract it before opening files. The portable package includes the built app. GitHub's automatic source archive requires the Node build below.
+Download **PerovPilot-v0.5.0.zip** from [Releases](https://github.com/TMM-Group/PerovPilot/releases). Extract it before opening files. The portable package includes the built app. GitHub's automatic source archive requires the Node build below.
 
 - **Browser only** — open `dist/index.html` or the standalone HTML release. Fetching Atlas snapshots or Crossref records requires internet access.
 - **Windows** — install Python 3.11 or later and run `start-local.cmd`. It creates a virtual environment and installs dependencies. At the terminal prompt choose 1 for DeepSeek, 2 for Kimi, 3 for both, or Enter to skip.
@@ -80,8 +82,16 @@ The browser check runs the production bundle and local API with simulated provid
 - Validation holds out groups where specified. SHAP explains a refitted model relative to an empirical background. It does not establish the physical mechanism. The synthetic examples in `examples/` are provided for testing.
 - The browser keeps up to 100 turns per conversation, the plots from twelve recent studies, imported references and an Atlas cache when space allows. Export important data before clearing storage. Use a trusted local installation for confidential research. Never commit credentials, unpublished files or POTCARs.
 
+## Platform acknowledgement and contact
+
+If PerovPilot contributed to your research, the following wording can be adapted to your publication.
+
+> We acknowledge the use of PerovPilot (v0.5.0), an open-source research platform for perovskite photovoltaics developed by TMM Group (https://tmm-group.github.io/PerovPilot-Web/).
+
+[Contact the team](mailto:gtang@bit.edu.cn) · [TMM Group homepage](https://tmm-group.github.io/)
+
 ## Acknowledgements and license
 
-Thanks to the teams behind [Perovskite Atlas](https://github.com/TMM-Group/Perovskite-Atlas), the [Perovskite Database Project](https://doi.org/10.1038/s41560-021-00941-3), NOMAD, PERLA, the [Cambridge experimental curves](https://doi.org/10.17863/CAM.120938), [ShanHai Library](https://github.com/TMM-Group/ShanHai-Library) and [SIMsalabim](https://github.com/kostergroup/SIMsalabim). See [data provenance](docs/data.md#acknowledgements) for source-specific terms.
+Thanks to the teams behind [Perovskite Atlas](https://github.com/TMM-Group/Perovskite-Atlas), the [Perovskite Database Project](https://doi.org/10.1038/s41560-021-00941-3), NOMAD, PERLA, the [Cambridge experimental curves](https://doi.org/10.17863/CAM.120938), [ShanHai Library](https://github.com/TMM-Group/ShanHai-Library), [moyo](https://github.com/spglib/moyo) and [SIMsalabim](https://github.com/kostergroup/SIMsalabim). See [data provenance](docs/data.md#acknowledgements) for source-specific terms.
 
 PerovPilot code is distributed under the [MIT license](LICENSE). The license covers this project's code. External datasets, papers, executables and dependencies retain their own terms. Cambridge curves are retrieved on demand under CC BY-NC 4.0. No experimental datasets, PDF files, external simulator binaries or model credentials are bundled. [Front-end dependency notices](THIRD_PARTY.md).

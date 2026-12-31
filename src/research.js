@@ -109,7 +109,11 @@ export async function onlineReply({
   const t = (en, zh) => (lang === 'zh' ? zh : en)
   const previous = turns.at(-1)
   const research = researchScope(question, previous, filter)
-  const label = model.endsWith('kimi') ? 'Kimi' : model === 'custom' ? 'Custom' : 'DeepSeek'
+  const label = model.endsWith('kimi')
+    ? 'Kimi'
+    : model === 'custom' || model === 'personal-compatible'
+      ? t('Custom', '自定义模型')
+      : 'DeepSeek'
   const native =
     label === 'DeepSeek' && (model !== 'personal-deepseek' || connection(model) === 'deepseek-flash')
   const readPapers = async () => {
@@ -224,19 +228,24 @@ export async function onlineReply({
 export function providerError(e, model, t) {
   return e.message === 'key'
     ? t('The provider rejected your key. Check Settings.', '服务商拒绝了密钥，请在设置中检查。')
-    : e.message === 'balance'
-      ? t('Check your account balance.', '请检查模型账户余额。')
-      : e.message === 'rate'
-        ? t('The provider is rate limiting requests.', '服务商限制了调用频率，请稍后重试。')
-        : isPersonal(model)
-          ? t(
-              'Provider unavailable. Check the model ID, connection and key in Settings.',
-              '个人接口不可用，请检查设置中的模型名、网络与密钥。',
-            )
-          : e.message === 'limit'
+    : model === 'personal-compatible' && e.message !== 'rate' && e.message !== 'balance'
+      ? t(
+          'Could not reach this model. Check the endpoint, model ID, key and whether the server allows cross-origin browser requests (CORS).',
+          '自定义模型请求失败。请核对接口地址、模型名和密钥，并确认服务端允许浏览器跨域访问（CORS）。',
+        )
+      : e.message === 'balance'
+        ? t('Check your account balance.', '请检查模型账户余额。')
+        : e.message === 'rate'
+          ? t('The provider is rate limiting requests.', '服务商限制了调用频率，请稍后重试。')
+          : isPersonal(model)
             ? t(
-                'Request limit reached. Try later or after midnight in Beijing.',
-                '请求过快或今日额度已用完。请稍后或北京时间次日再试。',
+                'Provider unavailable. Check the model ID, connection and key in Settings.',
+                '个人接口不可用，请检查设置中的模型名、网络与密钥。',
               )
-            : t('Model unavailable. Showing only local evidence.', '模型暂时不可用，仅显示本地检索依据。')
+            : e.message === 'limit'
+              ? t(
+                  'Request limit reached. Try later or after midnight in Beijing.',
+                  '请求过快或今日额度已用完。请稍后或北京时间次日再试。',
+                )
+              : t('Model unavailable. Showing only local evidence.', '模型暂时不可用，仅显示本地检索依据。')
 }

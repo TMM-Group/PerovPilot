@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { DeviceCurves, OpticalBalance, Profile } from './DeviceCurves.jsx'
 import { DeviceExtras } from './DeviceExtras.jsx'
+import { displayTitle } from './dialogs.js'
 import { JV } from './visuals.jsx'
 import { usePP } from './util.js'
 
@@ -28,7 +29,7 @@ function ResultPane({ s, standalone }) {
       case 'j':
       case 'i':
       case 'p':
-        return s.series ? <JV s={s} /> : <DeviceCurves s={s} view={view} />
+        return s.series ? <JV s={s} /> : <DeviceCurves s={s} view={view} standalone={standalone} />
       case 'profile':
         return <Profile result={s} />
       case 'optics':
@@ -53,7 +54,11 @@ function ResultPane({ s, standalone }) {
     <section className="card flow device-results">
       {standalone && (
         <div className="row device-result-title" role="status">
-          <h3>{s.kind === 'demo' ? t('Baseline cell', '基准器件') : s.title}</h3>
+          <h3>
+            {s.kind === 'demo'
+              ? t('Baseline cell', '基准器件')
+              : displayTitle({ ...s, study: true }, t('en', 'zh'))}
+          </h3>
           <span className="badge">
             {s.kind === 'jvfit'
               ? t('Last fit', '上次拟合')
@@ -71,6 +76,14 @@ function ResultPane({ s, standalone }) {
         ))}
       </div>
       {content()}
+      {standalone && s.kind === 'demo' && view === 'j' && (
+        <small className="demo-guide">
+          {t(
+            'Single-diode example at 100 mW/cm². Run a simulation to see the result for your selected device.',
+            '图中是 100 mW/cm² 下的单二极管示例。运行仿真后，这里将显示所选器件的计算结果。',
+          )}
+        </small>
+      )}
     </section>
   )
 }

@@ -4,6 +4,8 @@ import {
   appendTurn,
   dialogTitle,
   listRecent,
+  recentMatch,
+  displayTitle,
   shortTitle,
   messageAgent,
   studyAgent,
@@ -53,10 +55,12 @@ test('titles reflect the first substantive question, stay short and respect a ma
   let chats = appendTurn([], 'a', { question: '你好' }, 'zh')
   chats = appendTurn(chats, 'a', a, 'zh')
   assert.equal(chats[0].title, '正倒置 PCE 对比')
-  assert.equal(chats[0].agent, 'Analyst')
+  assert.equal(chats[0].agent, 'Pilot')
+  assert.equal(chats[0].turns.at(-1).agent, 'Analyst')
   chats = appendTurn(chats, 'b', { question: '什么是 SLME？', evidence: [{ page: 'Atom' }] }, 'zh')
   assert.match(chats[0].title, /SLME/)
-  assert.equal(chats[0].agent, 'Atom')
+  assert.equal(chats[0].agent, 'Pilot')
+  assert.equal(chats[0].turns.at(-1).agent, 'Atom')
   chats = appendTurn(chats, 'a', { question: '为什么？' }, 'zh')
   assert.equal(chats[0].title, '正倒置 PCE 对比')
   assert.equal(chats[1].turns.length, 1)
@@ -84,7 +88,8 @@ test('legacy chat migration and restricted storage fallback keep chats distinct'
   try {
     const data = await getChats('en')
     assert.equal(data[0].id, 'legacy')
-    assert.equal(data[0].agent, 'Atom')
+    assert.equal(data[0].agent, 'Pilot')
+    assert.equal(data[0].turns[0].agent, 'Atom')
     assert.equal(await saveChat(data[0]), true)
     const next = appendTurn(data, 'b', { question: 'Next' }, 'en')
     await saveChat(next[0])
@@ -149,4 +154,36 @@ test('personal mode restricts credentials to the selected host and blocks echoed
   } finally {
     globalThis.fetch = original
   }
+})
+
+test('a web follow-up is visible and searchable without changing the originating agent', () => {
+  let c = appendTurn([], 'id', { question: '什么是 SLME？', source: 'Atom' }, 'zh')
+  const q = '最高报道的单结钙钛矿太阳能电池效率'
+  c = appendTurn(
+    c,
+    'id',
+    {
+      question: q,
+      answer: '实测效率',
+      agent: 'Scholar',
+      provider: 'auto',
+      webProvider: 'DeepSeek',
+      webSources: [{ title: 'Solar cell efficiency tables', url: 'https://example.org' }],
+    },
+    'zh',
+  )
+  c = appendTurn(c, 'id', { question: '接下来呢', source: 'Device' }, 'zh')
+  const [r] = listRecent(c, [])
+  assert.equal(r.agent, 'Pilot')
+  assert.equal(r.title, 'SLME 效率预测')
+  assert.equal(recentMatch(r, '', 'zh').preview, q)
+  assert.equal(recentMatch(r, '', 'zh').engine, 'DeepSeek')
+  for (const word of ['联网', 'deepseek', '单结', '最高报道', '实测效率', 'efficiency tables', '文献助手'])
+    assert.equal(recentMatch(r, word, 'zh').index, 1)
+  assert.equal(recentMatch(r, '接下来', 'zh').index, 2)
+  assert.equal(recentMatch(r, 'not-present', 'zh'), null)
+  assert.equal(listRecent([{ ...r, owner: undefined, agent: 'Atom' }], [])[0].agent, 'Pilot')
+  assert.equal(displayTitle({ study: true, title: 'Thickness study', manual: true }, 'zh'), 'Thickness study')
+  assert.equal(studyAgent({ kind: 'age' }), 'Analyst')
+  assert.equal(studyAgent({ kind: 'eqe' }), 'Analyst')
 })

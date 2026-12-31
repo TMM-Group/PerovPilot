@@ -2,18 +2,22 @@
 
 ## 从论文到曲线
 
-1. 在 **Scholar → 导入** 中选择本地 PDF。网页版只在首次需要时加载随应用发布的 PDF.js 和解析进程。无需账号、模型密钥或 Python。离线单文件版内含解析器。
+1. 在 **文献助手 → 导入 PDF / 文件** 中选择本地 PDF。网页版只在首次需要时加载随应用发布的 PDF.js 和解析进程。无需账号、模型密钥或 Python。离线单文件版内含解析器。
 2. 导入后自动打开该文献。先看 **器件性能** 表，再看层序、制备工艺和测试条件。点击页码查看原文摘录和 PDF 原页。表格按单行或同一句中的数据分组，缺项以「—」显示。**器件 CSV** 导出每组参数，**导出原文证据** 可分组导出带页码的摘录。文献库 JSON 保留完整记录。
 3. 如果识别出带单位的两列电压和电流密度或电流扫描表，可直接查看曲线。只有 Voc、Jsc、FF 和 PCE 汇总值时，无法唯一确定曲线。请使用原图取点。
 4. 选择 **提取 J–V / I–V 曲线**。若检测到可识别的线性刻度，会自动打开对应图页、预填轴范围并显示三个标记点。请核对单位、标记点与原图刻度，必要时点击 **重新标定**。页码旁的问号仅表示本页提及关键词。图片型坐标图需手动输入横纵轴刻度及单位，再按左下、右下、左上顺序点击三个对应点。可放大并滚动到目标图。
 5. 按扫描顺序点选同一条曲线，覆盖短路和开路两个交点，在拐点附近多取点。也可使用 **按颜色追踪** 点击清晰的彩色曲线。检查叠加的洋红色点，必要时在轨迹两端补取图中可见的点。灰黑、重叠或断续曲线宜手动取点。切换取点方式、页面或关闭原图会清除未导出的选点。
-6. I–V 电流必须填写正的有效面积（cm²），再转换为电流密度。确认入射功率，默认值为 100 mW/cm²。**送至 Analyst** 仅接受电压严格单调、包含或跨过 V = 0、且电流只有一个非零电压过零点的扫描。可继续在 Device 拟合。导出的曲线 JSON 含原始点、单位、来源和标定信息，CSV 保留原始电压与电流方向，转换至 V 和 mA/cm²。
+6. I–V 电流必须填写正的有效面积（cm²），再转换为电流密度。确认入射功率，默认值为 100 mW/cm²。**送至数据分析** 仅接受电压严格单调、包含或跨过 V = 0、且电流只有一个非零电压过零点的扫描。可继续在 Device 拟合。导出的曲线 JSON 含原始点、单位、来源和标定信息，CSV 保留原始电压与电流方向，转换至 V 和 mA/cm²。
+
+打开文献后，解析汇总中会显示器件、工艺和测试数据的数量。层序图只表示材料顺序，厚度不按比例绘制。保持率条形图来自原文终点数据，不能用于推断中间时刻的变化。
+
+在曲线页可选择自动检测到的子图和彩色曲线。请对照原图核实坐标、曲线与样品的对应关系，确认后再导出或传给数据分析。坐标无法识别、曲线重叠或灰度图应改用人工标定和取点。
 
 ## Data and privacy
 
 Open **Scholar → Import** and select a trusted local PDF. The Pages build loads the PDF reader and worker from the same site on demand. The single-file build includes both. Reading and rendering run in the browser without sending PDF bytes to the server. Extracted bibliographic records, snippets, table values and study history can persist in browser storage. Reimport the original file after reloading to view figures again. Use Settings to clear local records. Crossref searches send the typed query. For optional Pilot model requests, see [agent data boundaries](agents.md).
 
-Limits are 10 MiB, 100 pages and 500,000 extracted characters per PDF. Password-protected documents must be unlocked first. There is no OCR. Pages without selectable text can still be viewed and digitized if the renderer supports their images and fonts. Very large embedded images, unusual font encodings and some codecs may not render correctly. The reader caps individual images at 16 million pixels and fits the page within 2400 × 3400 pixels. Check the original document for missing content.
+Limits are 10 MiB, 100 pages and 500,000 extracted characters per PDF. Password-protected documents must be unlocked first. There is no general-purpose text OCR. Pages without selectable text can still be viewed and digitized if the renderer supports their images and fonts. Very large embedded images, unusual font encodings and some codecs may not render correctly. The reader caps individual images at 16 million pixels and fits the page within 2400 × 3400 pixels. Check the original document for missing content.
 
 ## Evidence and provenance
 
@@ -27,7 +31,9 @@ Limits are 10 MiB, 100 pages and 500,000 extracted characters per PDF. Password-
 
 Choose **Digitize J–V / I–V**. On unrotated pages with readable voltage (V) and current density (mA/cm²) labels and at least four equally spaced numeric ticks on each linear axis, the reader may detect the plot, zoom to it and prefill the tick limits. The outer labelled ticks can fall inside the frame. Verify the three markers against the printed ticks, then click a colored series to trace it. Change panels with **Plot**. Use **Recalibrate** if any marker is misplaced.
 
-For image-only figures or unrecognized axes, select the page manually. A question mark indicates a keyword hit. Use level, linear axes only. Enter axis units and printed limits. Mark the lower left, lower right and upper left corners in that order. Zoom and scroll to inspect a small panel. For a plotted pixel at (x, y), the horizontal value is X₀ + (x − x₀)(X₁ − X₀)/(x₁ − x₀). The vertical value follows the same rule, accounting for downward image coordinates.
+For embedded raster panels, the local reader searches for plot frames and checks the spacing of numeric tick labels. Color tracking proposes candidate traces. Inspect the overlay, units and sample identity and confirm the trace before export. Curves with overlapping colors or low contrast may need manual correction.
+
+For unrecognized axes, select the page manually. A question mark indicates a keyword hit. Use level, linear axes only. Enter axis units and printed limits. Mark the lower left, lower right and upper left corners in that order. Zoom and scroll to inspect a small panel. For a plotted pixel at (x, y), the horizontal value is X₀ + (x − x₀)(X₁ − X₀)/(x₁ − x₀). The vertical value follows the same rule, accounting for downward image coordinates.
 
 Pick points in one scan direction, including both intercepts and several points around the knee. **Trace color** searches in both horizontal directions from a selected colored pixel, following nearby matching pixels column by column. It skips gaps without filling them and stops after seven consecutive missing columns. Markers, nearby series, line widths and antialiasing can shift or interrupt a trace. Check the magenta overlay. Add visible missing endpoints manually or use manual selection for gray or overlapping curves. Switching mode, page or closing the figure clears unsaved selections.
 

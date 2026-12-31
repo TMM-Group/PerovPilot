@@ -43,7 +43,7 @@ def search(goal: Query):
     messages = [
         {"id": 1, "method": "initialize", "params": {
             "protocolVersion": "2025-06-18", "capabilities": {},
-            "clientInfo": {"name": "PerovPilot", "version": "0.4.1"}}},
+            "clientInfo": {"name": "PerovPilot", "version": "0.5.0"}}},
         {"method": "notifications/initialized"},
         {"id": 2, "method": "tools/call", "params": {"name": "shanhai_search", "arguments": {
             "query": goal.query, "limit": 25, "offset": goal.offset, "hit_limit": 5}}},

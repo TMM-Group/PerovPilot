@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react'
 import {
   SquarePen,
+  Globe2,
+  Copyright,
   MessageCircle,
   GraduationCap,
   ChartColumn,
@@ -20,7 +22,7 @@ import {
 } from 'lucide-react'
 import { Logo } from './visuals.jsx'
 import { usePP, readStore, writeStore } from './util.js'
-import { agents } from './dialogs.js'
+import { agents, recentMatch, displayTitle, agentName } from './dialogs.js'
 
 export const icons = {
   Pilot: MessageCircle,
@@ -30,9 +32,10 @@ export const icons = {
   Device: Layers3,
   Settings,
   Methodology: FlaskConical,
+  Credits: Copyright,
 }
 
-function RecentItem({ item, active, select, rename, remove }) {
+function RecentItem({ item, match, active, select, rename, remove }) {
   const { t } = usePP()
   const [menu, setMenu] = useState(false)
   const ref = useRef(null)
@@ -49,19 +52,32 @@ function RecentItem({ item, active, select, rename, remove }) {
     }
   }, [menu])
   const Icon = icons[item.agent] || MessageCircle
+  const name = agentName(item.agent, t)
+  const fullTitle = [name, match.title, match.engine, match.preview].filter(Boolean).join(' · ')
   return (
     <div className={'recent-item' + (active ? ' current' : '')} ref={ref}>
       <button
         className="recent-open"
         aria-current={active ? 'true' : undefined}
-        title={item.agent + ' · ' + item.title}
-        onClick={() => select(item)}
+        title={fullTitle}
+        onClick={() => select(item, match.index)}
       >
         <span data-agent={item.agent}>
           <Icon size={16} />
-          {item.agent}
+          {name}
         </span>
-        <span className="recent-text">{item.title}</span>
+        <span className="recent-text">{match.title}</span>
+        {match.preview && (
+          <span className="recent-preview">
+            {match.engine && (
+              <span className="recent-web">
+                <Globe2 size={13} />
+                {match.engine}
+              </span>
+            )}
+            <span>{match.preview}</span>
+          </span>
+        )}
       </button>
       <button
         className="more"
@@ -124,6 +140,7 @@ export default function Navigation({
   const [searching, search] = useState(false),
     [query, set] = useState('')
   const current = recents.find((x) => x.id === active)
+  const heading = current && displayTitle(current, lang)
   const [edit, choose] = useState(null)
   const dialog = useRef(null)
   const pin = page === 'Pilot'
@@ -143,8 +160,8 @@ export default function Navigation({
     return () => document.removeEventListener('keydown', close)
   }, [open])
   useEffect(() => {
-    document.title = (pin ? current?.title || 'Pilot' : titles[page]) + ' · PerovPilot'
-  }, [page, lang, current?.title])
+    document.title = (pin ? heading || titles.Pilot : titles[page]) + ' · PerovPilot'
+  }, [page, lang, heading])
   function toggle() {
     if (matchMedia('(max-width:960px)').matches) {
       setOpen(false)
@@ -176,13 +193,17 @@ export default function Navigation({
         aria-current={page === name ? 'page' : undefined}
       >
         <Icon size={19} />
-        <span>{agents.includes(name) ? name : titles[name]}</span>
+        <span>{titles[name]}</span>
       </button>
     )
   }
-  const list = recents.filter((item) =>
-    (item.agent + ' ' + item.title).toLowerCase().includes(query.trim().toLowerCase()),
-  )
+  const list = recents
+    .map((item) => ({ item, match: recentMatch(item, query, lang) }))
+    .filter(({ match }) => match)
+  const historyBox = useRef(null)
+  useEffect(() => {
+    if (historyBox.current) historyBox.current.scrollTop = 0
+  }, [recents[0]?.updated, query])
   return (
     <div className={'shell' + (compact ? ' compact' : '') + (pin ? ' chatting' : '')}>
       {open && <div className="overlay" onClick={() => setOpen(false)} />}
@@ -236,20 +257,21 @@ export default function Navigation({
             {searching ? <X size={15} /> : <Search size={15} />}
           </button>
         </div>
-        <div className="history">
+        <div className="history" ref={historyBox}>
           {!list.length && (
             <small>{query ? t('No matching chats', '没有匹配的对话') : t('No chats yet', '暂无对话')}</small>
           )}
-          {list.map((item) => (
+          {list.map(({ item, match }) => (
             <RecentItem
               key={item.id}
               item={item}
+              match={match}
               active={pin && item.id === active}
-              select={(item) => {
+              select={(item, index) => {
                 setOpen(false)
-                select(item)
+                select(item, index)
               }}
-              rename={(item) => choose({ item, title: item.title })}
+              rename={(item) => choose({ item, title: match.title })}
               remove={(item) => choose({ item, remove: true })}
             />
           ))}
@@ -257,22 +279,23 @@ export default function Navigation({
         <footer>
           {row('Settings')}
           {row('Methodology')}
+          {row('Credits')}
         </footer>
       </aside>
       <main>
         <header className="app-header">
-          <button className="icon mobile" aria-label="Menu" onClick={() => setOpen(true)}>
+          <button className="icon mobile" aria-label={t('Menu', '菜单')} onClick={() => setOpen(true)}>
             <Menu size={20} />
           </button>
-          <h1>{pin ? 'Pilot' : titles[page]}</h1>
+          <h1>{titles[page]}</h1>
           {pin && current && (
             <button
               className="chat-title"
-              title={current.title}
-              aria-label={t('Rename', '重命名') + ' ' + current.title}
-              onClick={() => choose({ item: current, title: current.title })}
+              title={heading}
+              aria-label={t('Rename', '重命名') + ' ' + heading}
+              onClick={() => choose({ item: current, title: heading })}
             >
-              <span>{current.title}</span>
+              <span>{heading}</span>
               <Pencil size={13} />
             </button>
           )}

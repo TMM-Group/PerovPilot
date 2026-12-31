@@ -336,3 +336,39 @@
     padding-inline: 5px;
   }
 }
+
+@media (min-width: 816px) {
+  .split.device-workbench {
+    align-items: stretch;
+    --panel-limit: clamp(548px, calc(100dvh - var(--header) - 48px), 750px);
+  }
+  .device-workbench .device-controls {
+    max-height: var(--panel-limit);
+    height: 100%;
+  }
+  .device-workbench .device-submit {
+    margin-top: auto;
+  }
+  .device-output > .device-results {
+    flex: 1;
+    max-height: var(--panel-limit);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #b5c5d0 transparent;
+  }
+  .device-output > .device-results > * {
+    flex-shrink: 0;
+  }
+  .device-output > .device-results > .chart {
+    max-height: min(460px, calc(var(--panel-limit) - 295px));
+    margin-block: auto;
+  }
+  .device-workbench .device-result-title,
+  .device-workbench .device-views {
+    position: relative;
+  }
+}
+.demo-guide {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}

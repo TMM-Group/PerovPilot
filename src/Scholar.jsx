@@ -1,7 +1,18 @@
 import React, { useState } from 'react'
-import { BookOpen, Globe2, Upload, Search, Download } from 'lucide-react'
+import {
+  BookOpen,
+  Globe2,
+  Upload,
+  Search,
+  Download,
+  CheckCircle2,
+  LoaderCircle,
+  ArrowRight,
+  FileCheck2,
+} from 'lucide-react'
 import { usePP, save, post } from './util.js'
 import { shanHaiPapers, crossref, parseRIS, extractPaper, findPapers, mergePapers } from './scholar.js'
+import { paperResults } from './paperSummary.js'
 import { Papers } from './ScholarResults.jsx'
 export { Papers }
 
@@ -15,8 +26,69 @@ export async function readDocs(file, _api, progress) {
   return /\.ris$/i.test(file.name) ? parseRIS(text) : [extractPaper(text.split('\f'), file.name)]
 }
 
+function Receipt({ state }) {
+  const { t } = usePP()
+  if (!state) return null
+  const { file, step, page, pages, count, details, error } = state
+  const stages = [t('Imported', '导入成功'), t('Parsing', '开始解析'), t('Parsed', '解析成功')]
+  return (
+    <section className={'sch-receipt' + (error ? ' sch-error' : '')} role="status" aria-live="polite">
+      <div>
+        {!error && <FileCheck2 size={16} />}
+        <b>{file}</b>
+        {stages.map(
+          (name, i) =>
+            i <= step && (
+              <React.Fragment key={i}>
+                <ArrowRight size={13} />
+                <span>
+                  {i === step && step < 2 && !error ? <LoaderCircle size={15} /> : <CheckCircle2 size={14} />}{' '}
+                  {name}
+                  {i === 1 && page > 0 && ' · ' + page + '/' + pages + t(' pages', ' 页')}
+                </span>
+              </React.Fragment>
+            ),
+        )}
+      </div>
+      {error ? (
+        <span>
+          {t('Could not parse', '解析失败')} · {error}
+        </span>
+      ) : (
+        step === 2 && (
+          <div>
+            <b>{t('Results', '解析结果')}</b>
+            <span>
+              {count} {t('records', '篇文献')}
+            </span>
+            {details && (
+              <>
+                {[
+                  [details.rows, t('samples', '组器件数据')],
+                  [details.stacks, t('stacks', '组层序')],
+                  [details.process, t('processes', '条工艺信息')],
+                  [details.tests, t('tests', '组测试条件')],
+                ].map(([items, label]) => (
+                  <span key={label}>
+                    {items.length} {label}
+                  </span>
+                ))}
+                {details.mentions > 0 && (
+                  <span>
+                    {details.mentions} {t('pages mention J–V / I–V', '页提及 J–V / I–V')}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+        )
+      )}
+    </section>
+  )
+}
 export default function Scholar() {
   const { t, papers, setPapers, api, notify, record, query, setQuery } = usePP()
+  const [receipt, setReceipt] = useState(null)
   const fileInput = React.useRef(null)
   const [revision, setRevision] = useState(0)
   const [enableShanhai, setEnableShanhai] = useState(true)
@@ -77,31 +149,56 @@ export default function Scholar() {
     if (!file) return
     if (!/\.(pdf|txt|ris|json)$/i.test(file.name))
       return notify(t('Choose PDF, TXT, RIS or JSON.', '请选择 PDF、TXT、RIS 或 JSON。'))
+    const pdf = /\.pdf$/i.test(file.name)
+    const json = /\.json$/i.test(file.name)
     setBusy(true)
+    setStatus('')
+    setReceipt(null)
+    let step = -1
     try {
-      if (/\.json$/i.test(file.name)) {
-        if (file.size > 64000000) throw Error('Use a ShanHai catalogue under 64 MB.')
-        const data = shanHaiPapers(JSON.parse((await file.text()).replace(/^\uFEFF/, '')))
-        if (!data.length) throw Error('No ShanHai catalogue records found.')
-        setCatalog(data)
-        setOnline(null)
-        setStatus('')
-        setOffset(0)
-      } else {
-        const isPDF = /\.pdf$/i.test(file.name)
-        if (isPDF) setStatus(t('Opening PDF…', '正在打开 PDF…'))
-        const items = await readDocs(file, api.ok, (n, total) =>
-          setStatus(t('Reading PDF', '正在读取 PDF') + ' · ' + n + ' / ' + total),
+      if (file.size > (json ? 64000000 : 10 * 1024 ** 2))
+        throw Error(
+          json ? t('Catalogue limit 64 MB', '目录文件上限 64 MB') : t('File limit 10 MiB', '文件上限 10 MiB'),
         )
+      // Fail early on missing / unreadable file handles, keep all reads local.
+      await file.slice(0, 32).arrayBuffer()
+      const stage = (n, props = {}) => {
+        step = n
+        setReceipt({ file: file.name, step, ...props })
+      }
+      stage(0)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      stage(1)
+      let items, details
+      if (json) {
+        items = shanHaiPapers(JSON.parse((await file.text()).replace(/^\uFEFF/, '')))
+        if (!items.length) throw Error(t('No ShanHai catalogue records found.', '未找到山海文献目录。'))
+        setCatalog(items)
+        setStatus(t('Catalogue preview · Merge a page to save it.', '目录预览 · 点击“合并本页”即可保存。'))
+      } else {
+        items = await readDocs(file, api.ok, (page, pages) => stage(1, { page, pages }))
+        if (!items.length) throw Error(t('No records identified.', '未识别到文献记录。'))
+        if (items[0].documents?.length)
+          details = { ...paperResults(items[0]), mentions: items[0].documents[0].figurePages.length }
         add(items)
         setCatalog(null)
-        setOnline(null)
-        setQuery('')
-        setOffset(0)
       }
+      const pages = pdf ? items[0].documents[0].pages : 0
+      stage(2, { page: pages, pages, count: items.length, details })
+      setOnline(null)
+      setQuery('')
+      setOffset(0)
     } catch (e) {
+      const msg =
+        e instanceof SyntaxError
+          ? t('Invalid catalogue JSON.', '目录 JSON 格式无效。')
+          : /No RIS/.test(e.message)
+            ? t(e.message, 'RIS 中缺少题名或 DOI，请检查导出格式。')
+            : /No selectable text/.test(e.message)
+              ? t(e.message, '未识别到可读文本。')
+              : e.message
+      setReceipt({ file: file.name, step, error: msg })
       setStatus('')
-      notify(e.message)
     } finally {
       setBusy(false)
     }
@@ -156,13 +253,14 @@ export default function Scholar() {
                 setQuery(e.target.value)
                 setOnline(null)
                 setOffset(0)
+                setReceipt(null)
                 setStatus('')
               }}
             />
           </div>
           <button disabled={!query.trim() || busy} onClick={remote}>
             <Globe2 size={15} />
-            Crossref
+            {t('Crossref', '检索 Crossref')}
           </button>
           <button type="button" className="primary" disabled={busy} onClick={() => fileInput.current.click()}>
             <Upload size={15} />
@@ -180,12 +278,13 @@ export default function Scholar() {
             }}
           />
         </div>
+        <Receipt state={receipt} />
         <div className="row sch-hint">
           <small role="status">
             {status ||
               t(
                 'Drop a PDF, RIS, TXT or ShanHai JSON here. PDFs stay in this browser.',
-                '拖入 PDF、RIS、TXT 或山海 JSON。PDF 在本机浏览器内解析。',
+                '将 PDF、RIS、TXT 或山海 JSON 拖到这里，文件在本机解析。',
               )}
           </small>
           <details>
@@ -208,7 +307,7 @@ export default function Scholar() {
                 />
                 {t(
                   'Search the local ShanHai index and SI as I type. Pilot access is separate in Settings.',
-                  '输入时自动检索本机山海索引与补充材料。可在设置中单独授权 Pilot 检索。',
+                  '输入时自动检索本机山海索引与补充材料。可在设置中单独授权科研助手检索。',
                 )}
               </label>
             ) : (
@@ -226,7 +325,9 @@ export default function Scholar() {
       {search && (
         <section className="card flow sch-library">
           <div className="row">
-            <h3>ShanHai · {hits?.count ?? '…'}</h3>
+            <h3>
+              {t('ShanHai', '山海文献库')} · {hits?.count ?? '…'}
+            </h3>
             {hits?.items?.length > 0 && (
               <button className="outline" onClick={() => add(hits.items)}>
                 <BookOpen size={16} />

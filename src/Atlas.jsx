@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { ArrowUpRight, RefreshCw, Search, BookOpen, ChartLine } from 'lucide-react'
-import { usePP } from './util.js'
+import { paperResults, rowLabel, shownValue } from './paperSummary.js'
+import { deviceCSV } from './scholarEvidence.js'
+import { save, usePP } from './util.js'
 import {
   atlasURL,
   cachedAtlas,
@@ -83,11 +85,28 @@ export default function Atlas({ onCurve }) {
       setLoading(false)
     }
   }
+  const [panel, showPanel] = useState('devices')
+  const sections = [
+    ['devices', t('Devices', '器件数据')],
+    ['papers', t('Imported papers', '本地文献')],
+    ['jv', t('J–V analysis', 'J–V 分析')],
+    ['raw', t('Raw J–V', '原始 J–V')],
+    ['eqe', 'EQE'],
+    ['perla', t('Stability', '稳定性')],
+    ['age', t('Ageing', '寿命与老化')],
+  ]
   const size = 10
   const current = Math.min(page, Math.max(0, Math.ceil(rows.length / size) - 1))
   return (
-    <div className="flow">
-      <section className="card flow">
+    <div className="flow data-library">
+      <div className="data-subnav">
+        {sections.map(([key, label]) => (
+          <button key={key} onClick={() => showPanel(key)} aria-pressed={panel === key}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <section hidden={panel !== 'devices'} className="card flow atlas-devices">
         <div className="row">
           <div className="inline">
             <h3>Perovskite Atlas</h3>
@@ -134,7 +153,7 @@ export default function Atlas({ onCurve }) {
         {data && (
           <>
             {data.added !== undefined && (
-              <small role="status">
+              <small role="status" hidden={!data.added && !data.updated && !data.removed && !data.temporary}>
                 {t('Added', '新增')} {data.added} · {t('Changed', '更新')} {data.updated} ·{' '}
                 {t('Removed', '移除')} {data.removed}
                 {data.temporary &&
@@ -200,23 +219,32 @@ export default function Atlas({ onCurve }) {
                 {t('Use for PCE training', '用于 PCE 训练')} · {available.length.toLocaleString()}
               </button>
             </div>
-            <small>
-              {t(
-                'Training uses single cells at AM 1.5, 100 mW/cm² with PCE, DOI, composition, both transport layers and a known p–i–n or n–i–p stack. DOI links identify publications only.',
-                '训练仅使用 AM 1.5、100 mW/cm² 下，含 PCE、DOI、组分、双侧传输层且结构为 p–i–n 或 n–i–p 的单电池。DOI 仅表示同一论文。',
-              )}
-            </small>
+            <details>
+              <summary>{t('Training criteria', '训练数据筛选条件')}</summary>
+              <small>
+                {t(
+                  'Training uses single cells at AM 1.5, 100 mW/cm² with PCE, DOI, composition, both transport layers and a known p–i–n or n–i–p stack. DOI links identify publications only.',
+                  '训练仅使用 AM 1.5、100 mW/cm² 下，含 PCE、DOI、组分、双侧传输层且结构为 p–i–n 或 n–i–p 的单电池。DOI 仅表示同一论文。',
+                )}
+              </small>
+            </details>
             {rows.length > 0 && (
               <>
                 <div className="tablewrap">
                   <table className="atlas-table">
                     <thead>
                       <tr>
-                        <th>ID · {t('Details', '详情')}</th>
-                        <th>{t('Absorber', '吸收层')}</th>
+                        <th>{t('ID · details', '编号 · 详情')}</th>
+                        <th>{t('Absorber formula', '吸收层化学式')}</th>
                         <th>{t('Stack', '结构')}</th>
                         <th>PCE (%)</th>
-                        <th>Voc (V)</th>
+                        <th>
+                          V<sub>oc</sub> (V)
+                        </th>
+                        <th>
+                          J<sub>sc</sub> (mA/cm²)
+                        </th>
+                        <th>FF (%)</th>
                         <th>{t('Paper', '论文')}</th>
                       </tr>
                     </thead>
@@ -234,10 +262,18 @@ export default function Atlas({ onCurve }) {
                                 {expanded === r.id ? '▾' : '▸'} {r.id}
                               </button>
                             </td>
-                            <td>{r.composition || '—'}</td>
+                            <td title={r.composition || undefined}>
+                              {r.composition
+                                ? r.composition
+                                    .split(/(\d+(?:\.\d+)?)/)
+                                    .map((part, i) => (i % 2 ? <sub key={i}>{part}</sub> : part))
+                                : r.short || '—'}
+                            </td>
                             <td title={[r.etl, r.htl].join(' / ')}>{r.architecture}</td>
-                            <td>{r.pce ?? '—'}</td>
-                            <td>{r.voc ?? '—'}</td>
+                            <td data-label="PCE (%)">{r.pce ?? '—'}</td>
+                            <td data-label="Voc (V)">{r.voc ?? '—'}</td>
+                            <td data-label="Jsc (mA/cm²)">{r.jsc ?? '—'}</td>
+                            <td data-label="FF (%)">{r.ff ?? '—'}</td>
                             <td>
                               {r.doi ? (
                                 <button
@@ -258,7 +294,7 @@ export default function Atlas({ onCurve }) {
                           </tr>
                           {expanded === r.id && (
                             <tr className="atlas-expanded">
-                              <td colSpan={6}>
+                              <td colSpan={8}>
                                 <div className="atlas-device-detail">
                                   <b>
                                     {r.dataset} · {r.id}
@@ -324,7 +360,7 @@ export default function Atlas({ onCurve }) {
           </>
         )}
       </section>
-      <section className="card flow">
+      <section hidden={panel !== 'jv'} className="card flow">
         <div className="row">
           <h3>{t('Cambridge experimental J–V', '剑桥实验 J–V 曲线')}</h3>
           {!curves.length && (
@@ -338,7 +374,7 @@ export default function Atlas({ onCurve }) {
           <a href="https://doi.org/10.17863/CAM.120938" target="_blank" rel="noreferrer">
             Apollo
           </a>{' '}
-          via Atlas ·{' '}
+          {t('via Atlas', '来自 Atlas')} ·{' '}
           <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noreferrer">
             CC BY-NC 4.0
           </a>{' '}
@@ -358,7 +394,99 @@ export default function Atlas({ onCurve }) {
           </div>
         )}
       </section>
-      <AtlasCurves />
+      {panel === 'papers' && <PaperData />}
+      {!['jv', 'devices', 'papers'].includes(panel) && (
+        <AtlasCurves key={panel} kind={panel === 'raw' ? 'jv' : panel} />
+      )}
     </div>
+  )
+}
+
+function PaperData() {
+  const { papers, setQuery, visit, t, lang } = usePP()
+  const [idx, select] = useState(0)
+  const docs = useMemo(
+    () => papers.filter((p) => p.evidence?.some((e) => ['PCE', 'Voc', 'Jsc', 'FF'].includes(e.field))),
+    [papers],
+  )
+  const paper = docs[idx] || docs[0]
+  const rows = useMemo(() => (paper ? paperResults(paper).rows : []), [paper])
+  return (
+    <section className="card flow">
+      <div className="row">
+        <h3>{t('Device data from local papers', '本地文献器件数据')}</h3>
+        <button
+          className="link"
+          onClick={() => {
+            setQuery(paper?.doi || paper?.title || '')
+            visit('Scholar')
+          }}
+        >
+          {paper ? t('Review in Scholar', '在文献助手中核对') : t('Import a paper', '去导入文献')} →
+        </button>
+      </div>
+      {paper ? (
+        <>
+          <label>
+            {t('Paper', '文献')} · {docs.length}
+            <select value={idx} onChange={(e) => select(Number(e.target.value))}>
+              {docs.map((p, i) => (
+                <option value={i} key={i}>
+                  {p.title || p.source}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t('Sample / condition', '样品 / 条件')}</th>
+                  <th>PCE (%)</th>
+                  <th>Voc (V)</th>
+                  <th>Jsc (mA/cm²)</th>
+                  <th>FF (%)</th>
+                  <th>{t('Page', '页码')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, i) => (
+                  <tr key={i}>
+                    <td>{rowLabel(row, lang)}</td>
+                    {['PCE', 'Voc', 'Jsc', 'FF'].map((k) => (
+                      <td key={k}>{shownValue(row.metrics[k], false)}</td>
+                    ))}
+                    <td>{row.page || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="row">
+            <small>
+              {t(
+                'Check extracted values against the original paper. Missing cells are left blank in CSV.',
+                '请核对原文。未提取到的数值显示为「—」，导出时留空。',
+              )}
+            </small>
+            <button
+              className="outline"
+              onClick={() =>
+                save('Scholar-devices.csv', '\uFEFF' + deviceCSV(paper, rows), 'text/csv;charset=utf-8')
+              }
+            >
+              {t('Export CSV', '导出 CSV')}
+            </button>
+          </div>
+        </>
+      ) : (
+        <p>
+          {t(
+            'After importing a paper in Scholar, any identified device metrics appear here.',
+            '在文献助手中导入论文后，识别到的器件性能参数将自动显示在这里。',
+          )}
+        </p>
+      )}
+    </section>
   )
 }

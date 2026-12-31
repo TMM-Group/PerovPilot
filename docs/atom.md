@@ -5,10 +5,14 @@
 1. 在「晶体结构」中在线查询化学式，选定条目后点「载入结构」。也可选离线条目、导入 POSCAR 或 CONTCAR，或在「建模」里新建立方 ABX₃。检索 MAPbI₃ 用 CH3NH3PbI3，检索 FAPbI₃ 用 CH5N2PbI3。
 2. 拖动晶胞可旋转，滚轮或双指可缩放，双击可复位。点选原子查看 POSCAR 序号和分数坐标，点「编辑位点」可将序号带入建模页。边界副本不增加原子数，近邻连线仅供参考。设置 a、b、c 的重复次数可扩胞。要在整个超胞中仅替换一个原子，请先扩胞，重复次数自动恢复为 1 后按新 POSCAR 的 1 起始序号编辑。空位和应变模型需要另行检查化学合理性、电荷及结构弛豫。
 3. 在「VASP 输入」选择静态、固定晶胞弛豫、态密度或光学响应。生成后按文件名切换预览，可复制、单独下载或下载 ZIP，在本地按屏幕显示的顺序准备授权 POTCAR。选择 KSPACING 时请确认目录中没有旧 KPOINTS。完成弛豫后可重新导入 CONTCAR。
-4. 在本地运行 VASP 并核对收敛。将同一体系的文件一起拖入「结果与 SLME」左侧上传区。右侧自动展示能量、能带、态密度或光谱。按文件名和图表标签切换，导出 SVG 或完整 CSV。成功导入新批次后会替换原有结果。
-5. 导入吸收系数谱后，右侧才会出现「SLME」标签。估算需要两项带隙数据。可用 LOPTICS 输出的 vasprun.xml 或 OUTCAR，或导入两列吸收谱。请确认直接跃迁是否允许，再使用候选值。SLME 是理论筛选上限，无法由单一带隙推断实测效率。估算后可下载 J–V、25–2000 nm 的厚度扫描表及参数。请在离开本页前导出。
+4. 在本地运行 VASP 并核对收敛。将同一体系的文件一起拖入「结果」左侧上传区。右侧自动展示能量、能带、态密度或光谱。按文件名和图表标签切换，导出 SVG 或完整 CSV。成功导入新批次后会替换原有结果。
+5. 「结果」页可直接查看 SLME 要求并进入光学计算设置。估算需要含 LOPTICS 介电函数的 vasprun.xml 或 OUTCAR，以及基本带隙和最低允许直接跃迁能。请确认直接跃迁是否允许，再使用候选值。SLME 是理论筛选上限，无法由单一带隙推断实测效率。估算后可下载 J–V、25–2000 nm 的厚度扫描表及参数。请在离开本页前导出。
+
+结构图上方显示空间群。晶体计算在本机使用 moyo 分析最多 512 个位点，默认位置容差为 0.0001 Å。结构库的原始标注可能与当前结构分析不同，可对照查看。
 
 ## Structure sources and geometry
+
+[moyo](https://github.com/spglib/moyo) evaluates symmetry locally on the current cell, up to 512 sites at a position tolerance of 0.0001 Å. The viewer distinguishes a database assignment from symmetry identified for the displayed coordinates.
 
 Search uses the [Alexandria PBE OPTIMADE API](https://alexandria.icams.rub.de/pbe/v1/structures). Only the reduced chemical formula and fixed query options are sent on search. The request omits credentials. Use element symbols and positive integer counts. Repeated symbols are summed and the formula is reduced in lexicographic order. The app screens the first 12 records for ordered 3D cells, checks the stoichiometry and converts Cartesian sites to a grouped Direct POSCAR. Disordered structures and incomplete records are skipped. A matching composition alone does not establish a perovskite phase or stability.
 
@@ -48,7 +52,6 @@ The [local text readers](../src/atomResults.js) handle uncompressed files. Drop 
 | OUTCAR | Ionic TOTEN from free-energy blocks, last Fermi energy, NBANDS and first density or unlabelled optical tensor pair. Missing final timing triggers a warning. |
 | OSZICAR | Ionic F values from relaxation or static steps. Curves show the change relative to the last value. CSV gives absolute values. |
 | vasprun.xml | Standard complete VASP text XML. Reads ionic free energies and the last calculation's total DOS, eigenvalues and first unlabelled or density-density dielectric array. Checks spin settings and limits XML eigenvalue conversion to one million band entries. Unsupported band or DOS channels produce warnings. |
-| Absorption CSV, TSV, DAT, TXT | Two columns, ascending photon energy in eV and α in cm⁻¹. Optional header `energy_eV,alpha_cm^-1`. An absorption coefficient differs from absorbance. Use a fine energy grid around the onset. |
 
 The sampled fundamental gap is CBM minus VBM. The smallest vertical gap uses a common k point. They are classed as direct when they agree within 10⁻⁶ eV. A sparse mesh can miss extrema. A direct transition can be symmetry forbidden. Validate any transfer of a Kohn–Sham gap to Device experimentally.
 

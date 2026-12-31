@@ -1,3 +1,4 @@
+import { atomMessage } from './atomMessages.js'
 import React, { useState } from 'react'
 import { ArrowRight, Download, Copy, Upload, Search, Undo2 } from 'lucide-react'
 import { usePP, save } from './util.js'
@@ -38,7 +39,10 @@ function Database({ load }) {
       if (!results.length) setError(t('No supported ordered structures found.', '未找到可用的有序晶体结构。'))
     } catch (e) {
       setRows(null)
-      setError(t('Lookup failed. Offline records below. ', '查询失败，下方可选离线条目。') + e.message)
+      setError(
+        t('Lookup failed. Offline records below. ', '查询失败，下方可选离线条目。') +
+          atomMessage(e.message, t),
+      )
     } finally {
       setBusy(false)
     }
@@ -78,8 +82,8 @@ function Database({ load }) {
         <select value={selected} disabled={busy} onChange={(e) => select(+e.target.value)}>
           {options.map((row, i) => (
             <option key={row.id} value={i}>
-              {displayFormula(row.formula)} · SG {row.group || '—'} · {row.nsites} {t('sites', '原子')} ·{' '}
-              {row.id}
+              {displayFormula(row.formula)} · {t('SG', '空间群')} {row.group || '—'} · {row.nsites}{' '}
+              {t('sites', '原子')} · {row.id}
             </option>
           ))}
         </select>
@@ -88,7 +92,9 @@ function Database({ load }) {
         <button
           className="primary"
           disabled={busy}
-          onClick={() => load({ text: current.text, name: current.id, source: current.id })}
+          onClick={() =>
+            load({ text: current.text, name: current.id, source: current.id, databaseGroup: current.group })
+          }
         >
           {t('Load structure', '载入结构')}
           <ArrowRight size={15} />
@@ -148,7 +154,7 @@ function Modeling({ text, cell, load, source, site, setSite }) {
       setRemove(false)
       setError('')
     } catch (e) {
-      setError(e.message)
+      setError(atomMessage(e.message, t))
     }
   }
   return (
@@ -309,7 +315,7 @@ function InputFiles({ files }) {
   )
 }
 
-function Inputs({ cell, text, source, next, active }) {
+function Inputs({ cell, text, source, next, active, optics }) {
   const { t, record } = usePP()
   const [settings, change] = useState({
     mode: 'static',
@@ -320,6 +326,12 @@ function Inputs({ cell, text, source, next, active }) {
   })
   const [draft, setDraft] = useState(null)
   const [error, setError] = useState('')
+  React.useEffect(() => {
+    if (!optics) return
+    change((old) => ({ ...old, mode: 'optics' }))
+    setDraft(null)
+    setError('')
+  }, [optics])
   const field = (name) => ({
     value: settings[name],
     onChange: (e) => {
@@ -335,7 +347,13 @@ function Inputs({ cell, text, source, next, active }) {
       const grid = files.KPOINTS?.split('\n')[3]
       record({
         kind: 'atom',
-        title: displayFormula(cell.formula) + ' · ' + settings.mode,
+        title:
+          displayFormula(cell.formula) +
+          ' · ' +
+          t(
+            settings.mode,
+            { static: '静态能量', relax: '结构弛豫', dos: '态密度', optics: '光学响应' }[settings.mode],
+          ),
         model: 'VASP input draft',
         parameters: {
           ...settings,
@@ -353,13 +371,13 @@ function Inputs({ cell, text, source, next, active }) {
         ),
       })
     } catch (e) {
-      setError(e.message)
+      setError(atomMessage(e.message, t))
     }
   }
   const files = draft?.text === text && draft.files
   const preview = React.useMemo(() => active && cell && { POSCAR: directPOSCAR(cell) }, [active, cell])
   return (
-    <div className="split">
+    <div className="split atom-inputs">
       <section className="card flow">
         <h3>{t('VASP inputs', 'VASP 输入文件')}</h3>
         <label>
@@ -478,6 +496,7 @@ function Inputs({ cell, text, source, next, active }) {
 export default function Atom() {
   const { t, atomFile, setAtomFile, notify } = usePP()
   const [site, setSite] = useState('')
+  const [optics, setup] = useState(0)
   const [stage, setStage] = useState(0)
   const [tab, setTab] = useState(0)
   const [previous, setPrevious] = useState(undefined)
@@ -509,7 +528,7 @@ export default function Atom() {
           t('Imported CONTCAR geometry only. Velocities omitted.', '仅导入 CONTCAR 几何结构，已略去速度。'),
         )
     } catch (e) {
-      notify(e.message)
+      notify(atomMessage(e.message, t))
     }
   }
   const tabs = (labels, active, select) => (
@@ -532,93 +551,110 @@ export default function Atom() {
         [
           t('1 · Structure', '1 · 晶体结构'),
           t('2 · VASP inputs', '2 · VASP 输入'),
-          t('3 · Results & SLME', '3 · 结果与 SLME'),
+          t('3 · Results', '3 · 结果'),
         ],
         stage,
         setStage,
       )}
-      <div hidden={stage !== 0} className="split">
-        <section className="card flow">
+      <div hidden={stage !== 0} className="split atom-structure">
+        <div className="atom-column">
           {tabs([t('Database', '结构库'), t('Model', '建模'), t('Edit POSCAR', '编辑 POSCAR')], tab, (i) => {
             setSite('')
             setTab(i)
           })}
-          {tab === 0 && <Database load={load} />}
-          {tab === 1 && <Modeling {...{ text, cell, load, site, setSite }} source={atomFile?.source} />}
-          {tab === 2 && (
-            <label>
-              {atomFile?.name || t('Illustrative cubic CsPbI₃ · unrelaxed', '理想立方 CsPbI₃ 示例 · 未弛豫')}
-              <textarea
-                className="atom-editor"
-                rows={14}
-                spellCheck={false}
-                value={text}
-                aria-label={t('POSCAR text', 'POSCAR 文本')}
-                onChange={(e) =>
-                  setAtomFile({ text: e.target.value, name: 'POSCAR', source: atomFile?.source })
-                }
-              />
-            </label>
-          )}
-          <div className="row atom-import">
-            <button className="outline" onClick={() => input.current.click()}>
-              <Upload size={16} />
-              {t('Open POSCAR / CONTCAR', '导入 POSCAR / CONTCAR')}
-            </button>
-            <input hidden ref={input} type="file" aria-label="POSCAR" onChange={upload} />
-            <button className="link" onClick={() => load(null)}>
-              {t('Load example', '载入示例')}
-            </button>
-            {previous !== undefined && (
-              <button
-                className="link"
-                onClick={() => {
-                  setSite('')
-                  setAtomFile(previous)
-                  setPrevious(undefined)
-                }}
-              >
-                <Undo2 size={16} />
-                {t('Undo load', '撤销载入')}
-              </button>
+          <section className="card flow">
+            {tab === 0 && <Database load={load} />}
+            {tab === 1 && <Modeling {...{ text, cell, load, site, setSite }} source={atomFile?.source} />}
+            {tab === 2 && (
+              <label>
+                {atomFile?.name ||
+                  t('Illustrative cubic CsPbI₃ · unrelaxed', '理想立方 CsPbI₃ 示例 · 未弛豫')}
+                <textarea
+                  className="atom-editor"
+                  rows={14}
+                  spellCheck={false}
+                  value={text}
+                  aria-label={t('POSCAR text', 'POSCAR 文本')}
+                  onChange={(e) =>
+                    setAtomFile({ text: e.target.value, name: 'POSCAR', source: atomFile?.source })
+                  }
+                />
+              </label>
             )}
+            <div className="row atom-import">
+              <button className="outline" onClick={() => input.current.click()}>
+                <Upload size={16} />
+                {t('Open POSCAR / CONTCAR', '导入 POSCAR / CONTCAR')}
+              </button>
+              <input hidden ref={input} type="file" aria-label="POSCAR" onChange={upload} />
+              <button className="link" onClick={() => load(null)}>
+                {t('Load example', '载入示例')}
+              </button>
+              {previous !== undefined && (
+                <button
+                  className="link"
+                  onClick={() => {
+                    setSite('')
+                    setAtomFile(previous)
+                    setPrevious(undefined)
+                  }}
+                >
+                  <Undo2 size={16} />
+                  {t('Undo load', '撤销载入')}
+                </button>
+              )}
+            </div>
+          </section>
+        </div>
+        <div className="atom-column">
+          <div className="row atom-viewhead">
+            <h3>
+              {cell ? displayFormula(cell.formula) : 'POSCAR'}{' '}
+              {cell && (
+                <span>
+                  {cell.sites.length} {t('sites', '个位点')}
+                </span>
+              )}
+            </h3>
+            <small>
+              {atomFile?.name || t('Cubic example · unrelaxed', '理想立方示例 · 未弛豫')}
+              {atomFile?.source && atomFile.name !== atomFile.source ? ' · ' + atomFile.source : ''}
+            </small>
           </div>
-        </section>
-        <section className="card flow">
-          {cell ? (
-            <>
-              <AtomCrystal
-                cell={cell}
-                editSite={(id) => {
-                  setSite(id)
-                  setTab(1)
-                }}
-                caption={
-                  (atomFile?.name || t('Cubic example · unrelaxed', '理想立方示例 · 未弛豫')) +
-                  (atomFile?.source && atomFile.name !== atomFile.source ? ' · ' + atomFile.source : '')
-                }
-              />
-              <div className="row">
-                <button className="outline" onClick={() => save('POSCAR', directPOSCAR(cell))}>
-                  <Download size={15} />
-                  POSCAR
-                </button>
-                <button className="primary" onClick={() => setStage(1)}>
-                  {t('Set up VASP', '设置 VASP')}
-                  <ArrowRight size={16} />
-                </button>
-              </div>
-            </>
-          ) : (
-            <p role="alert">
-              {t('Check the POSCAR format.', '请检查 POSCAR 格式。')} {error}
-            </p>
-          )}
-        </section>
+          <section className="card flow">
+            {cell ? (
+              <>
+                <AtomCrystal
+                  cell={cell}
+                  editSite={(id) => {
+                    setSite(id)
+                    setTab(1)
+                  }}
+                  databaseGroup={atomFile?.databaseGroup}
+                />
+                <div className="row">
+                  <button className="outline" onClick={() => save('POSCAR', directPOSCAR(cell))}>
+                    <Download size={15} />
+                    POSCAR
+                  </button>
+                  <button className="primary" onClick={() => setStage(1)}>
+                    {t('Set up VASP', '设置 VASP')}
+                    <ArrowRight size={16} />
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p role="alert">
+                {t('Check the POSCAR format.', '请检查 POSCAR 格式。')} {atomMessage(error, t)}
+              </p>
+            )}
+          </section>
+        </div>
       </div>
       <div hidden={stage !== 1}>
         <Inputs
           active={stage === 1}
+          optics={optics}
           cell={cell}
           text={text}
           source={atomFile?.source}
@@ -626,7 +662,12 @@ export default function Atom() {
         />
       </div>
       <div hidden={stage !== 2}>
-        <AtomResults />
+        <AtomResults
+          onOptics={() => {
+            setup((v) => v + 1)
+            setStage(1)
+          }}
+        />
       </div>
     </div>
   )

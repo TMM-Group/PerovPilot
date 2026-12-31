@@ -2,9 +2,9 @@ import React from 'react'
 import { Download, Play, Upload } from 'lucide-react'
 import { usePP, save } from './util.js'
 import { Plot } from './visuals.jsx'
-import { trainingDefaults, demoCSV, compareCSV } from './analyst.js'
+import { trainingDefaults, demoCSV, compareCSV, analysisError } from './analyst.js'
 import MLWorker from './ml.worker.js?worker&inline'
-import { Compare, Explain, Residuals, methods } from './Models.jsx'
+import { Compare, Explain, Residuals, methods, fieldName } from './Models.jsx'
 import './data.css'
 
 const demo = { text: demoCSV(), name: 'PerovPilot-synthetic.csv' }
@@ -41,6 +41,7 @@ function exportPredictions(fit, ids) {
 }
 
 function FitResult({ fit, ids }) {
+  const [panel, select] = React.useState(0)
   const { t } = usePP()
   const zhWarnings = {
     'Row-wise validation. Group related devices by study or batch to avoid leakage.':
@@ -63,52 +64,68 @@ function FitResult({ fit, ids }) {
       </section>
     )
   return (
-    <div className="flow">
-      <section className="card flow">
-        <div className="row">
-          <h3>
-            {t('Held-out predictions', '折外预测')} · {fit.target} · {t(...methods[fit.method])}
-          </h3>
-          <button type="button" className="outline" onClick={() => exportPredictions(fit, ids)}>
-            <Download size={16} /> CSV
+    <div className="flow data-ml-results">
+      <div className="data-subnav">
+        {[
+          t('Predictions', '预测结果'),
+          t('Residuals', '残差图'),
+          'SHAP',
+          ...(fit.coefficients ? [t('Coefficients', '拟合系数')] : []),
+        ].map((name, i) => (
+          <button type="button" key={i} aria-pressed={panel === i} onClick={() => select(i)}>
+            {name}
           </button>
-        </div>
-        <div className="stats">
-          <span>
-            <b>R²</b> {displayNumber(fit.r2)}
-          </span>
-          <span>
-            <b>MAE</b> {displayNumber(fit.mae)}
-          </span>
-          <span>
-            <b>RMSE</b> {displayNumber(fit.rmse)}
-          </span>
-          <span>
-            <b>n</b> {fit.n}
-          </span>
-        </div>
-        <Plot
-          scatter
-          series={[{ curve: fit.actual.map((v, i) => ({ v, j: fit.predicted[i] })) }]}
-          xLabel={t('Observed', '观测值')}
-          yLabel={t('Predicted', '预测值')}
-        />
-        <small className="muted">
-          {fit.folds}
-          {t('-fold validation', ' 折交叉验证')}
-          {fit.group && t(' grouped by ', '，分组列为 ') + fit.group}
-          {fit.method === 'ridge'
-            ? t('. Scaling is fitted on each training fold.', '。仅用各折训练集拟合标准化参数。')
-            : t('.', '。')}
-          {fit.n > 2500 && t(' Only a subset is plotted.', ' 图中仅展示部分样本。')}
-        </small>
-        <Residuals fit={fit} />
-        {fit.warnings.map((w) => (
-          <small key={w}>{t(w, zhWarnings[w] || w)}</small>
         ))}
-      </section>
-      <Explain key={fit.method} fit={fit} />
-      {fit.coefficients && (
+      </div>
+      {panel === 0 && (
+        <section className="card flow">
+          <div className="row">
+            <h3>
+              {t('Held-out predictions', '折外预测')} · {fieldName(fit.target, t)} ·{' '}
+              {t(...methods[fit.method])}
+            </h3>
+            <button type="button" className="outline" onClick={() => exportPredictions(fit, ids)}>
+              <Download size={16} /> CSV
+            </button>
+          </div>
+          <div className="stats">
+            <span>
+              <b>R²</b> {displayNumber(fit.r2)}
+            </span>
+            <span>
+              <b>MAE</b> {displayNumber(fit.mae)}
+            </span>
+            <span>
+              <b>RMSE</b> {displayNumber(fit.rmse)}
+            </span>
+            <span>
+              <b>n</b> {fit.n}
+            </span>
+          </div>
+          <Plot
+            scatter
+            series={[{ curve: fit.actual.map((v, i) => ({ v, j: fit.predicted[i] })) }]}
+            xLabel={t('Observed', '观测值')}
+            yLabel={t('Predicted', '预测值')}
+          />
+          <small className="muted">
+            {fit.folds}
+            {t('-fold validation', ' 折交叉验证')}
+            {fit.group && t(' grouped by ', '，分组列为 ') + fieldName(fit.group, t)}
+            {fit.method === 'ridge'
+              ? t('. Scaling is fitted on each training fold.', '。仅用各折训练集拟合标准化参数。')
+              : t('.', '。')}
+            {fit.n > 2500 && t(' Only a subset is plotted.', ' 图中仅展示部分样本。')}
+          </small>
+
+          {fit.warnings.map((w) => (
+            <small key={w}>{t(w, zhWarnings[w] || w)}</small>
+          ))}
+        </section>
+      )}
+      {panel === 1 && <Residuals fit={fit} />}
+      {panel === 2 && <Explain key={fit.method} fit={fit} />}
+      {panel === 3 && fit.coefficients && (
         <section className="card flow">
           <div className="row">
             <h3>{t('Full-data coefficients', '全数据拟合系数')}</h3>
@@ -126,7 +143,7 @@ function FitResult({ fit, ids }) {
               <tbody>
                 {fit.coefficients.map((c) => (
                   <tr key={c.feature}>
-                    <td>{c.feature}</td>
+                    <td title={c.feature}>{fieldName(c.feature, t)}</td>
                     <td>{displayNumber(c.value)}</td>
                     <td>{displayNumber(c.standardized)}</td>
                   </tr>
@@ -190,7 +207,7 @@ export default function Analyst() {
       setConfig(null)
       setResult(null)
     } catch (e) {
-      notify(e.message)
+      notify(analysisError(e.message, t))
     } finally {
       setBusy(false)
     }
@@ -213,7 +230,7 @@ export default function Analyst() {
       worker.current.onmessage = ({ data }) => {
         done()
         if (data.error) {
-          notify(data.error)
+          notify(analysisError(data.error, t))
           return
         }
         const [best] = data.fits
@@ -259,12 +276,12 @@ export default function Analyst() {
       worker.current.postMessage({ text: file.text, settings: { ...s, lambda: Number(s.lambda) } })
     } catch (e) {
       done()
-      notify(e.message)
+      notify(analysisError(e.message, t))
     }
   }
   const candidates = s?.headers.filter((h) => h !== s.target && h !== s.group) || []
   return (
-    <div className="split">
+    <div className="split data-split ml-split">
       <form className="card flow" onSubmit={train}>
         <fieldset className="ml-fields flow" disabled={busy}>
           <div className="row">
@@ -294,46 +311,52 @@ export default function Analyst() {
             </small>
           )}
           {initial.error ? (
-            <p role="alert">{initial.error}</p>
+            <p role="alert">{analysisError(initial.error, t)}</p>
           ) : (
             <>
-              <label>
-                {t('Target', '目标列')}
-                <select
-                  value={s.target}
-                  onChange={(e) =>
-                    update({
-                      target: e.target.value,
-                      features: s.features.filter((h) => h !== e.target.value),
-                    })
-                  }
-                >
-                  {s.headers
-                    .filter((h) => h !== s.group)
-                    .map((h) => (
-                      <option key={h}>{h}</option>
-                    ))}
-                </select>
-              </label>
-              <label>
-                {t('Group by', '分组列')}
-                <select
-                  value={s.group}
-                  onChange={(e) =>
-                    update({
-                      group: e.target.value,
-                      features: s.features.filter((h) => h !== e.target.value),
-                    })
-                  }
-                >
-                  <option value="">{t('None · split rows', '不分组 · 按行拆分')}</option>
-                  {s.headers
-                    .filter((h) => h !== s.target)
-                    .map((h) => (
-                      <option key={h}>{h}</option>
-                    ))}
-                </select>
-              </label>
+              <div className="formgrid">
+                <label>
+                  {t('Target', '目标列')}
+                  <select
+                    value={s.target}
+                    onChange={(e) =>
+                      update({
+                        target: e.target.value,
+                        features: s.features.filter((h) => h !== e.target.value),
+                      })
+                    }
+                  >
+                    {s.headers
+                      .filter((h) => h !== s.group)
+                      .map((h) => (
+                        <option key={h} value={h}>
+                          {fieldName(h, t)}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  {t('Group by', '分组列')}
+                  <select
+                    value={s.group}
+                    onChange={(e) =>
+                      update({
+                        group: e.target.value,
+                        features: s.features.filter((h) => h !== e.target.value),
+                      })
+                    }
+                  >
+                    <option value="">{t('None · split rows', '不分组 · 按行拆分')}</option>
+                    {s.headers
+                      .filter((h) => h !== s.target)
+                      .map((h) => (
+                        <option key={h} value={h}>
+                          {fieldName(h, t)}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              </div>
               <div className="row">
                 <strong>
                   {t('Features', '输入特征')} · {s.features.length}
@@ -363,11 +386,11 @@ export default function Analyst() {
                         })
                       }
                     />
-                    {h}
+                    <span title={h}>{fieldName(h, t)}</span>
                   </label>
                 ))}
               </div>
-              <div className="row">
+              <div className="formgrid">
                 <label>
                   {t('Folds', '折数')}
                   <select value={s.folds} onChange={(e) => update({ folds: Number(e.target.value) })}>
@@ -410,7 +433,7 @@ export default function Analyst() {
           </button>
         )}
       </form>
-      <div className="flow">
+      <div className="flow card ml-preview">
         {fits && <Compare fits={fits} index={index} setIndex={setIndex} />}
         <FitResult key={file.name + fit?.method} fit={fit} ids={file.ids} />
       </div>

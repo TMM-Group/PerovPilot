@@ -11,12 +11,11 @@ import {
 } from './atlasCurves.js'
 import './atlasCurves.css'
 
-export default function AtlasCurves() {
+export default function AtlasCurves({ kind }) {
   const { t } = usePP()
-  const [kind, setKind] = useState('eqe'),
-    [dataset, setDataset] = useState(null),
+  const [dataset, setDataset] = useState(null),
     [choice, setChoice] = useState(0)
-  const [field, setField] = useState('eqe'),
+  const [field, setField] = useState(Object.keys(atlasSources[kind].axes)[0]),
     [ageId, setAgeId] = useState('0')
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('')
@@ -40,28 +39,17 @@ export default function AtlasCurves() {
   const cam = kind === 'eqe' || kind === 'jv'
   return (
     <section className="card flow atlas-curves">
-      <h3>{t('Experimental curves and ageing', '实验曲线与老化')}</h3>
       <div className="row">
-        <label>
-          {t('Curve collection', '曲线数据集')}
-          <select
-            value={kind}
-            disabled={busy}
-            onChange={(e) => {
-              const next = e.target.value
-              setDataset(null)
-              setKind(next)
-              setField(Object.keys(atlasSources[next].axes)[0])
-              setAgeId('0')
-              setError('')
-            }}
-          >
-            <option value="eqe">{t('Cambridge · EQE', '剑桥 · 外量子效率 EQE')}</option>
-            <option value="jv">{t('Cambridge · raw J–V', '剑桥 · 原始 J–V')}</option>
-            <option value="perla">{t('PERLA · stability', 'PERLA · 稳定性')}</option>
-            <option value="age">{t('Hartono · ageing', 'Hartono · 老化')}</option>
-          </select>
-        </label>
+        <h3>
+          {
+            {
+              eqe: t('Cambridge · EQE', '剑桥 · 外量子效率 EQE'),
+              jv: t('Cambridge · raw J–V', '剑桥 · 原始 J–V'),
+              perla: t('PERLA · stability', 'PERLA · 稳定性'),
+              age: t('Hartono · ageing', 'Hartono · 寿命与老化'),
+            }[kind]
+          }
+        </h3>
         {!dataset && (
           <button className="outline" disabled={busy} onClick={load}>
             {busy ? t('Loading…', '加载中…') : t('Load series', '加载序列')}
@@ -95,7 +83,7 @@ export default function AtlasCurves() {
         {kind === 'jv' &&
           t(
             ' Raw current polarity. Use the Cambridge analysis section for sign-normalized fitting.',
-            ' 保留原始电流符号。拟合请使用剑桥实验 J–V 分区的极性归一化数据。',
+            ' 保留原始电流符号。拟合请使用J–V 分析分区的极性归一化数据。',
           )}
         {kind === 'age' &&
           t(

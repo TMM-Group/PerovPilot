@@ -1,5 +1,6 @@
 // PerovPilot local analysis. No network access.
 import { ensemble, explain } from './ensembles.js'
+import { am15g } from './am15g.js'
 function splitRow(line, delimiter, rowNumber) {
   if (!delimiter) return line.trim().split(/\s+/)
   let quoted = false,
@@ -427,4 +428,165 @@ export function trainCSV(text, target, features, options = {}) {
     intercept: model.intercept,
     warnings,
   }
+}
+
+// Interpret explicit physical headers first. Numeric-only files use the units shown in the import form.
+function traceHeaders(row, kind, mode, hours) {
+  const header = columnNames(row).map((s) =>
+    s
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[\s_()\[\]{}·]/gu, ''),
+  )
+  const eqe = kind === 'eqe'
+  const re = eqe
+    ? /^(?:wavelength|λ|wl|波长|nm)(nm)?$/
+    : /^(?:(?:time|elapsedtime|elapsed|duration|时间|时长|t)(?=h|min|s|d|小时|秒|分钟|天|$))?(hours?|h|hrs?|minutes?|min|s|seconds?|sec|d|days?|小时|秒|分钟|天)?$/
+  const x = header.map((h, i) => (re.test(h) ? i : -1)).filter((i) => i >= 0)
+  if (x.length !== 1)
+    throw Error(eqe ? 'Use one wavelength column in nm.' : 'Use one time column in h, min, s or days.')
+  const xunit = re.exec(header[x[0]])[1]
+  if (!eqe && xunit)
+    hours = /^s|秒/.test(xunit) ? 1 / 3600 : /^m|分钟/.test(xunit) ? 1 / 60 : /^d|天/.test(xunit) ? 24 : 1
+  const choices = []
+  for (const [i, h] of header.entries()) {
+    const match = eqe
+      ? /^(?:eqe|externalquantumefficiency|外量子效率)(%|fraction|0[-–]1|1)?$/.exec(h)
+      : /^(pce|efficiency|效率|转换效率|光电转换效率|retention|保持率|pce保持率|normalizedpce|pceretention|归一化效率|pce\/pce0)(%|fraction|0[-–]1|1)?$/.exec(
+          h,
+        )
+    if (!match) continue
+    const unit = match.at(-1)
+    const field = eqe
+      ? 'eqe'
+      : /^(pce|efficiency|效率|转换效率|光电转换效率)$/.test(match[1])
+        ? 'pce'
+        : 'retention'
+    const scale = unit ? (unit === '%' ? 1 : 100) : mode.endsWith('-fraction') ? 100 : 1
+    choices.push({ field, scale, i })
+  }
+  const options = choices.length > 1 ? choices.filter((c) => c.field === mode.split('-')[0]) : choices
+  if (options.length !== 1) throw Error(eqe ? 'Use one EQE column.' : 'Use one PCE or retention column.')
+  return { ix: x[0], iy: options[0].i, hours, field: options[0].field, scale: options[0].scale }
+}
+
+// Jsc in mA/cm² over measured wavelengths only. Split at both sets of knots and
+// apply Simpson's rule to the cubic λ × irradiance × EQE on each interval.
+export function integratedEQE(curve, spectrum = am15g) {
+  const hc = 1239.8419843320026 // eV nm
+  let current = 0,
+    first = null,
+    last = null
+  for (let i = 1, k = 1; i < curve.length && k < spectrum.length; ) {
+    const a = curve[i - 1],
+      b = curve[i],
+      [l, p] = spectrum[k - 1],
+      [r, q] = spectrum[k]
+    const lo = Math.max(a.v, l),
+      hi = Math.min(b.v, r)
+    if (lo < hi) {
+      first ??= lo
+      last = hi
+      const value = (nm) =>
+        nm * (p + ((q - p) * (nm - l)) / (r - l)) * (a.j + ((b.j - a.j) * (nm - a.v)) / (b.v - a.v))
+      current += ((hi - lo) * (value(lo) + 4 * value((lo + hi) / 2) + value(hi))) / 6
+    }
+    if (b.v <= r) i++
+    if (b.v >= r) k++
+  }
+  return { jsc: first === null ? null : current / (1000 * hc), first, last }
+}
+
+export function analyzeTrace(text, kind, mode = kind === 'eqe' ? 'eqe' : 'pce', hours = 1) {
+  const eqe = kind === 'eqe'
+  if (
+    !['age', 'eqe'].includes(kind) ||
+    !(eqe ? /^eqe(-fraction)?$/ : /^(pce|retention)(-fraction)?$/).test(mode) ||
+    ![1, 24, 1 / 60, 1 / 3600].includes(hours)
+  )
+    throw Error('Invalid curve type or unit.')
+  const rows = tableRows(text)
+  const numeric = rows[0].every(numericField)
+  if (numeric && rows[0].length !== 2) throw Error('Headerless data must have exactly two columns.')
+  const spec = numeric
+    ? { ix: 0, iy: 1, hours, field: mode.split('-')[0], scale: mode.endsWith('-fraction') ? 100 : 1 }
+    : traceHeaders(rows.shift(), kind, mode, hours)
+  if (rows.length < 2) throw Error('Provide at least two samples.')
+  const curve = rows.map((row, i) => {
+    const v =
+      readNumber(row[spec.ix], i + (numeric ? 1 : 2), eqe ? 'wavelength' : 'time') * (eqe ? 1 : spec.hours)
+    const j = readNumber(row[spec.iy], i + (numeric ? 1 : 2), spec.field) * spec.scale
+    if (
+      !Number.isFinite(v) ||
+      !Number.isFinite(j) ||
+      v < 0 ||
+      (eqe && v === 0) ||
+      j < 0 ||
+      (spec.field !== 'retention' && j > 100)
+    )
+      throw Error('Check the range and units of both columns.')
+    return { v, j }
+  })
+  if (curve[0].v > curve.at(-1).v) curve.reverse()
+  if (curve.some((p, i) => i > 0 && p.v <= curve[i - 1].v))
+    throw Error('Use a single monotonic scan without duplicate coordinates.')
+  const peak = curve.reduce((a, b) => (b.j > a.j ? b : a))
+  const common = {
+    curve,
+    field: spec.field,
+    count: curve.length,
+    peak,
+    start: curve[0].v,
+    end: curve.at(-1).v,
+    scale: spec.scale,
+  }
+  if (eqe) return { ...common, ...integratedEQE(curve) }
+  const initial = curve[0].j
+  if (!initial) throw Error('Initial efficiency or retention must be positive.')
+  const relative = curve.map(({ v, j }) => ({ v, j: (100 * j) / initial }))
+  if (!relative.every((p) => Number.isFinite(p.j))) throw Error('Check the range and units of both columns.')
+  const at = (value) => {
+    const k = relative.findIndex((p) => p.j <= value)
+    if (k < 1) return null
+    const p = relative[k - 1],
+      q = relative[k]
+    return p.v - common.start + (q.v - p.v) * ((p.j - value) / (p.j - q.j))
+  }
+  return { ...common, initial, final: curve.at(-1).j, retention: relative.at(-1).j, t80: at(80), t90: at(90) }
+}
+
+export function analysisError(text, t) {
+  const errors = [
+    [/Sparse sweep/, '采样点较少，最大功率点依赖插值结果。'],
+    [/FF or PCE exceeds/, 'FF 或 PCE 超过 100%，请检查单位、光照与扫描质量。'],
+    [/under 8 MB/, '请选择小于 8 MB 的 CSV 或 TSV 文件。'],
+    [/Unclosed quote/, '存在未闭合的引号，请检查数据行。'],
+    [/at most 50,000/, '数据至少两行，最多 50,000 条。'],
+    [/Expected 2–256/, '需要 2 到 256 列数据。'],
+    [/Inconsistent column/, '各行列数不一致，请检查分隔符。'],
+    [/nonempty name/, '列名不能重复或为空。'],
+    [/Missing or invalid/, '存在缺失值或非数值，请检查数据和小数点。'],
+    [/Use one voltage/, '请提供电压和电流密度两列，例如 V,J。'],
+    [/Headerless/, '无表头时仅允许两列数据。'],
+    [/monotonic/, '请将正反扫描分开，确保横坐标严格单调且无重复。'],
+    [/at least two/, '至少需要两个有效数据点。'],
+    [/nonzero Jsc/, '扫描须覆盖 0 V，且短路电流非零。'],
+    [/nonzero Voc/, '扫描须覆盖唯一的非零开路电压。'],
+    [/Incident power/, '入射功率须大于零，单位为 mW/cm²。'],
+    [/Invalid power/, '请检查电压和电流密度单位。'],
+    [/wavelength column/, '请提供波长列，单位为 nm。'],
+    [/time column/, '请提供时间列，支持小时、分钟、秒或天。'],
+    [/EQE column/, '请提供一列 EQE 数据。'],
+    [/one PCE or/, '请提供 PCE 或保持率列。'],
+    [/range and units/, '请检查坐标和单位。波长须为正，时间和数据须非负，EQE 与 PCE 不超过 100%。'],
+    [/Initial efficiency/, '起始效率或保持率须为正数。'],
+    [/Ill-conditioned/, '回归矩阵病态。请增大正则化系数或减少相关特征。'],
+    [/Numerical overflow/, '计算溢出，请核对数据量级。'],
+    [/at least four/, '至少需要 4 行含目标值的数据。'],
+    [/distinct numeric/, '请选择 1–24 个不同的数值特征。'],
+    [/separate columns/, '目标列、分组列与特征列不能重复。'],
+    [/Missing group/, '存在空的分组编号。'],
+    [/two distinct groups/, '至少需要两个不同的分组。'],
+  ]
+  return t(text, errors.find(([re]) => re.test(text))?.[1] || text)
 }

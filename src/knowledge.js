@@ -13,13 +13,13 @@ const cards = [
     'Analyst',
     /数据库有哪些|有哪些.*数据|哪些.*数据库|atlas.*(介绍|来源|收录|包含|哪些|sources|coverage|datasets)|what.*atlas|perovskite database project|数据来源|剑桥|cambridge|ageing dataset|perla.*稳定性/i,
     'Atlas combines Perovskite Database Project, NOMAD and PERLA device records. In Analyst, open Perovskite Atlas for device filters, DOI groups and model training. Curves include Cambridge J–V and EQE, ageing MPPT and PERLA stability. Different protocols require separate comparisons.',
-    'Atlas 器件表整合了 Perovskite Database Project、NOMAD 和 PERLA。进入 Analyst 的 Perovskite Atlas 可筛选器件、按 DOI 分组并训练模型。曲线包括剑桥 J–V 和 EQE、老化实验 MPPT 及 PERLA 稳定性记录。不同测试协议应分开比较。',
+    'Atlas 器件表整合了 Perovskite Database Project、NOMAD 和 PERLA。进入「数据分析」的「文献数据」 可筛选器件、按 DOI 分组并训练模型。曲线包括剑桥 J–V 和 EQE、老化实验 MPPT 及 PERLA 稳定性记录。不同测试协议应分开比较。',
   ],
   [
     'Device',
     /p[- ]?i[- ]?n|n[- ]?i[- ]?p|倒置|正置|反式|传输层|ETL|HTL/i,
     'From the illuminated side, p-i-n has a hole-selective contact, absorber and electron-selective contact. n-i-p reverses this order. Keep optical generation, contacts and thickness comparable when switching orientation. Use the Device multilayer solver to vary interface defects and offsets separately.',
-    '按入光方向，倒置 p-i-n 依次为空穴选择层、吸收层、电子选择层，正置 n-i-p 的选择层顺序相反。比较时要控制光生分布、接触和厚度。Device 多层模型可分别调整界面缺陷和能带偏移。',
+    '按入光方向，倒置 p-i-n 依次为空穴选择层、吸收层、电子选择层，正置 n-i-p 的选择层顺序相反。比较时要控制光生分布、接触和厚度。「器件仿真」多层模型可分别调整界面缺陷和能带偏移。',
   ],
   [
     'Device',
@@ -31,19 +31,19 @@ const cards = [
     'Device',
     /离子迁移|迟滞|滞后|hysteresis|ion migration|扫速/i,
     'Mobile ionic charge can reshape the field during a scan. In Device compare forward and reverse sweeps at the same scan rate, then vary the rate and initial conditions. Also check interfaces and measurement delays before attributing hysteresis to ions.',
-    '可移动离子在扫描期间重新分布，会改变内建电场。可在 Device 中先按同一扫速比较正反扫，再改变扫速和初始条件。归因前也要检查界面复合及仪器延时。',
+    '可移动离子在扫描期间重新分布，会改变内建电场。可在「器件仿真」中先按同一扫速比较正反扫，再改变扫速和初始条件。归因前也要检查界面复合及仪器延时。',
   ],
   [
     'Analyst',
     /开路电压|短路电流|填充因子|\b(?:pce|voc|jsc|ff|mpp)\b|转换效率|光电效率|[ij][-–]?v.*曲线/i,
     'Jsc is the current density at zero voltage. Voc is the zero-current crossing. FF = Pmax / |Voc·Jsc| and PCE = Pmax / Pin. Multiply fractions by 100 for %. Analyst interpolates the crossings and finds the maximum of V·J on each segment. Convert I to J using active area.',
-    'Jsc 是零电压处的电流密度，Voc 是电流为零时的电压。FF = Pmax / |Voc·Jsc|，PCE = Pmax / Pin，换成百分数需乘 100。Analyst 通过插值求交点，在每段上求 V·J 最大值。若输入为电流 I，先除以有效面积换成 J。',
+    'Jsc 是零电压处的电流密度，Voc 是电流为零时的电压。FF = Pmax / |Voc·Jsc|，PCE = Pmax / Pin，换成百分数需乘 100。「数据分析」通过插值求交点，在每段上求 V·J 最大值。若输入为电流 I，先除以有效面积换成 J。',
   ],
   [
     'Analyst',
     /shap|机器学习|交叉验证|模型训练|回归模型|machine learning|cross.validation/i,
     'In Analyst, select a numeric target and predictors known before measurement. Group folds by DOI or batch to limit leakage. Compare out-of-fold MAE, RMSE and R². SHAP explains the fitted prediction relative to its baseline. Correlated features can share attribution and the sign alone does not establish causality.',
-    '在 Analyst 选择数值目标和实测前可知的特征，按 DOI 或批次分组交叉验证，比较折外 MAE、RMSE 和 R²。SHAP 给出各特征相对基线对模型预测的贡献。相关特征可能分摊贡献，正负号不能证明因果。',
+    '在「数据分析」选择数值目标和实测前可知的特征，按 DOI 或批次分组交叉验证，比较折外 MAE、RMSE 和 R²。SHAP 给出各特征相对基线对模型预测的贡献。相关特征可能分摊贡献，正负号不能证明因果。',
   ],
   [
     'Analyst',
@@ -55,25 +55,25 @@ const cards = [
     'Atom',
     /slme|极限效率|吸收系数|spectroscopic limited/i,
     'SLME combines energy-dependent absorption, film thickness, the fundamental gap and the lowest allowed direct gap in a detailed-balance model. In Atom supply optical data and check both gaps and thickness. A band gap alone is insufficient. This is an absorber limit, not a measured device efficiency.',
-    'SLME 在详细平衡模型中引入吸收谱、膜厚、基本带隙与最低允许直接跃迁能。可在 Atom 导入光学结果，核对两个能隙和膜厚。仅凭一个带隙无法确定 SLME，计算值是吸收层效率上限，不能当作器件实测效率。',
+    'SLME 在详细平衡模型中引入吸收谱、膜厚、基本带隙与最低允许直接跃迁能。可在「晶体计算」导入光学结果，核对两个能隙和膜厚。仅凭一个带隙无法确定 SLME，计算值是吸收层效率上限，不能当作器件实测效率。',
   ],
   [
     'Atom',
     /vasp|kpoints|kspacing|incar|poscar|dft|晶体|建模|第一性原理|outcar|eigenval/i,
     'Use Atom to search Alexandria or load POSCAR, then edit the structure and download VASP inputs. Choose KPOINTS or KSPACING. Remove old KPOINTS when using KSPACING. Supply licensed POTCAR locally in the POSCAR species order, check convergence and upload results for plots.',
-    '在 Atom 中查 Alexandria 或导入 POSCAR，编辑结构后下载 VASP 输入。KPOINTS 与 KSPACING 二选一，使用后者时移走旧 KPOINTS。请在本地按 POSCAR 元素顺序配好授权 POTCAR、验证收敛性，算完再导入结果画图。',
+    '在「晶体计算」中查 Alexandria 或导入 POSCAR，编辑结构后下载 VASP 输入。KPOINTS 与 KSPACING 二选一，使用后者时移走旧 KPOINTS。请在本地按 POSCAR 元素顺序配好授权 POTCAR、验证收敛性，算完再导入结果画图。',
   ],
   [
     'Scholar',
     /pdf|ris\b|山海|shanhai|scholar|曲线重构|提取.*参数|digitiz/i,
     'Open a text PDF or ShanHai RIS export in Scholar. Check each extracted candidate against its page. Verify units, scan direction and the device identity. A curve reconstructed from scalar metrics is approximate. Calibrate axes for a figure and send the checked trace to Analyst.',
-    '在 Scholar 打开文字版 PDF 或山海 RIS，按页核验器件、工艺和结构候选值，确认单位、扫向与样品对应关系。仅靠标量重构的曲线属于近似。可对原图标定坐标，再把核对后的曲线传给 Analyst。',
+    '在「文献助手」打开文字版 PDF 或山海 RIS，按页核验器件、工艺和结构候选值，确认单位、扫向与样品对应关系。仅靠标量重构的曲线属于近似。可对原图标定坐标，再把核对后的曲线传给「数据分析」。',
   ],
   [
     'Device',
     /simsalabim|simss|zimt|异质结|漂移扩散|多层/i,
     'Device has a browser drift–diffusion solver for multilayer stacks with interface traps. The separate SIMsalabim adapter requires a local installation of SimSS for steady states or ZimT for transients. Compare all boundary conditions before comparing curves.',
-    'Device 的浏览器漂移扩散模型可设置多层结构及界面陷阱。独立的 SIMsalabim 接口需在本机安装稳态 SimSS 或瞬态 ZimT。比较两套曲线前，应统一各层参数和边界条件。',
+    '「器件仿真」的浏览器漂移扩散模型可设置多层结构及界面陷阱。独立的 SIMsalabim 接口需在本机安装稳态 SimSS 或瞬态 ZimT。比较两套曲线前，应统一各层参数和边界条件。',
   ],
 ]
 export function guide(q, lang) {
@@ -121,7 +121,7 @@ export function studyDoc(s) {
           .join(' · ')
       : ''
   return {
-    page: s.kind === 'atom' ? 'Atom' : s.fit || s.kind === 'jv' ? 'Analyst' : 'Device',
+    page: s.kind === 'atom' ? 'Atom' : s.fit || ['jv', 'eqe', 'age'].includes(s.kind) ? 'Analyst' : 'Device',
     title: s.title,
     private: true,
     text: [

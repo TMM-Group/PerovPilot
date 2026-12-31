@@ -232,10 +232,15 @@ export function resultFormat(name, text) {
   if (format) return format.toUpperCase()
   if (/\.xml$/i.test(name)) return 'vasprun.xml'
   if (/\.(?:csv|txt|dat|tsv)$/i.test(name)) return 'spectrum'
-  throw Error('Use EIGENVAL, DOSCAR, OUTCAR, OSZICAR, vasprun.xml or an absorption CSV.')
+  throw Error('Use EIGENVAL, DOSCAR, OUTCAR, OSZICAR or vasprun.xml.')
 }
 
-export function parseResult(name, text) {
+// File upload is reserved for VASP output. Keep the raw spectrum parser for
+// numerical analysis tools without guessing units on an unrelated table.
+export function parseVaspOutput(name, text) {
+  return parseResult(name, text, true)
+}
+export function parseResult(name, text, vaspOnly = false) {
   requireData(typeof text === 'string' && text.length <= 80000000, 'Use a text file up to 80 MB.')
   const format = resultFormat(name, text)
   if (format === 'EIGENVAL') return { format, bands: parseEIGENVAL(text, { includeBands: true }) }
@@ -247,6 +252,7 @@ export function parseResult(name, text) {
     return { format, energies }
   }
   if (format === 'vasprun.xml') return { format, ...parseVasprun(text) }
+  requireData(!vaspOnly, 'Use EIGENVAL, DOSCAR, OUTCAR, OSZICAR or vasprun.xml.')
   return { format, spectrum: parseAbsorption(text) }
 }
 

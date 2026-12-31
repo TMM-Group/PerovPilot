@@ -1,11 +1,44 @@
 import { readStore, writeStore } from './util.js'
 
 export const agents = ['Pilot', 'Scholar', 'Analyst', 'Atom', 'Device']
+const zhNames = {
+  Pilot: '科研助手',
+  Scholar: '文献助手',
+  Analyst: '数据分析',
+  Atom: '晶体计算',
+  Device: '器件仿真',
+}
+export const agentName = (id, t) => (Object.hasOwn(zhNames, id) ? t(id, zhNames[id]) : id)
+
+// Only translate generated titles. Don't touch manual titles, filenames or article names.
+export function displayTitle(item, lang) {
+  if (lang !== 'zh' || item.manual) return item.title
+  if (item.turns?.length) {
+    const start = item.turns.find((m) => m.filter && dialogTitle(m, 'en') === item.title)
+    if (start) return dialogTitle(start, lang)
+  }
+  if (!item.study) return item.title
+  return (item.title || '')
+    .replace(/^Study plan$/, '研究计划')
+    .replace(/^Baseline cell$/, '基准器件')
+    .replace(/^Thickness study/, '厚度研究')
+    .replace(/^Thickness sweep/, '厚度扫描')
+    .replace(/^Ion migration & hysteresis/, '离子迁移与迟滞')
+    .replace(/^Multilayer heterojunction/, '多层异质结')
+    .replace(/^Literature import/, '导入文献')
+    .replace(
+      /^([24]T) tandem · (series|independent)/,
+      (_, a, b) => a + ' 叠层 · ' + (b === 'series' ? '串联' : '独立输出'),
+    )
+    .replace(/ · static$/, ' · 静态计算')
+    .replace(/ · relax$/, ' · 结构弛豫')
+}
+
 export function studyAgent(s) {
   if (agents.includes(s?.agent)) return s.agent
   if (s?.kind === 'atom') return 'Atom'
   if (s?.kind === 'scholar') return 'Scholar'
-  if (s?.fit?.shap || ['ml', 'jv'].includes(s?.kind)) return 'Analyst'
+  if (s?.fit?.shap || ['ml', 'jv', 'eqe', 'age'].includes(s?.kind)) return 'Analyst'
   return !s || ['plan', 'demo'].includes(s.kind) ? 'Pilot' : 'Device'
 }
 export function messageAgent(m) {
@@ -104,7 +137,9 @@ export function appendTurn(list, id, message, lang, now = new Date().toISOString
     ...prev,
     id,
     updated: now,
-    agent: update ? (origin ? studyAgent(origin) : m.agent) : prev.agent,
+    // The entry point owns the thread, even when answers come from other agents.
+    owner: prev?.owner || (origin ? studyAgent(origin) : 'Pilot'),
+    agent: prev?.owner || (origin ? studyAgent(origin) : 'Pilot'),
     title: update ? origin?.title || dialogTitle(m, lang) : prev.title,
     turns: [...(prev?.turns || []), m].slice(-100),
   }
@@ -113,11 +148,55 @@ export function appendTurn(list, id, message, lang, now = new Date().toISOString
 export function listRecent(chats, history) {
   const ids = new Set(chats.map((x) => x.id))
   return [
-    ...chats,
+    ...chats.map((c) => {
+      // Before 0.5, only study threads had timestamp IDs. Chat IDs were UUIDs.
+      const agent =
+        c.owner ||
+        (history.some((s) => s.time === c.id) || /^\d{4}-\d\d-\d\dT/.test(c.id) ? c.agent : 'Pilot')
+      return { ...c, agent }
+    }),
     ...history
       .filter((x) => !x.thread && !ids.has(x.time))
-      .map((x) => ({ id: x.time, title: x.title, agent: studyAgent(x), updated: x.time, study: true })),
+      .map((x) => ({
+        id: x.time,
+        title: x.title,
+        agent: studyAgent(x),
+        updated: x.time,
+        study: true,
+        manual: x.manual,
+      })),
   ].sort((a, b) => (b.updated || '').localeCompare(a.updated || ''))
+}
+
+export function recentMatch(item, query, lang) {
+  const q = query.trim().toLowerCase()
+  const match = (...parts) => parts.filter(Boolean).join(' ').toLowerCase().includes(q)
+  const turns = item.turns || []
+  const title = displayTitle(item, lang)
+  const meta = match(item.agent, zhNames[item.agent], title, item.title)
+  // Show the latest online question. A search can take the reader to an older turn.
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const m = turns[i]
+    const web = !!m.webSources?.length
+    const engine = web ? m.webProvider || 'DeepSeek' : ''
+    if (
+      q
+        ? match(
+            m.question,
+            m.answer,
+            m.agent,
+            zhNames[m.agent],
+            m.provider,
+            m.source,
+            engine,
+            web ? '联网搜索 在线文献 web search' : '',
+            ...(m.webSources || []).map((r) => r.title),
+          )
+        : web
+    )
+      return { title, preview: m.question, engine, index: q ? i : undefined }
+  }
+  return meta ? { title } : null
 }
 
 // Store one thread per row, independently of large simulation arrays and PDF extracts.

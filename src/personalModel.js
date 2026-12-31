@@ -2,28 +2,65 @@ import { webResults, webInstructions } from '../gateway/index.js'
 // User-owned credentials live only in this tab’s JS memory. Never route them via the hosted gateway.
 export const destinations = Object.freeze({
   deepseek: { host: 'https://api.deepseek.com', model: 'deepseek-flash', name: 'DeepSeek' },
+  compatible: { name: 'OpenAI compatible', model: '', host: '' },
   kimi: { host: 'https://api.moonshot.cn/v1', model: 'kimi-k3.2-flash', name: 'Kimi' },
 })
 const connections = new Map()
-export const isPersonal = (id) => id === 'personal-deepseek' || id === 'personal-kimi'
+export const isPersonal = (id) =>
+  id === 'personal-deepseek' || id === 'personal-kimi' || id === 'personal-compatible'
 export const connection = (id) => connections.get(id)?.model || ''
 export function removeConnection(id) {
   connections.delete(id)
 }
-export function configure(id, key, model) {
+export const endpoint = (id) => connections.get(id)?.url || ''
+export function chatURL(input) {
+  let url
+  const raw = String(input || '').trim()
+  try {
+    url = new URL(raw)
+  } catch {
+    throw Error('url')
+  }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  if (
+    (!local && url.protocol !== 'https:') ||
+    !['https:', 'http:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    /[?#\\\s]/.test(raw) ||
+    raw.length > 1024 ||
+    !/^https?:\/\//i.test(raw)
+  )
+    throw Error('url')
+  url.pathname = url.pathname.replace(/\/+$/, '')
+  if (!url.pathname.endsWith('/chat/completions'))
+    url.pathname = (url.pathname === '/' ? '/v1' : url.pathname) + '/chat/completions'
+  return url.href
+}
+export function configure(id, key, model, base) {
   if (!isPersonal(id)) throw Error('provider')
+  const custom = id === 'personal-compatible'
+  const preset = destinations[id.slice(9)]
+  const url = custom ? chatURL(base) : preset.host + '/chat/completions'
   key = key.trim()
-  if (!/^[a-zA-Z0-9_.-]{12,220}$/.test(key)) throw Error('key')
-  model = model.trim() || destinations[id.slice(9)].model
-  if (!/^[\w.-]{1,90}$/.test(model) || model.includes(key) || /^sk-/i.test(model)) throw Error('model')
-  connections.set(id, { key, model })
+  if (custom) {
+    if (key && (!/^[\x21-\x7e]{1,2048}$/.test(key) || (key.length >= 10 && url.includes(key))))
+      throw Error('key')
+  } else if (!/^[a-zA-Z0-9_.-]{12,220}$/.test(key)) throw Error('key')
+  model = model.trim() || preset.model
+  if (
+    !(custom ? /^[^\s\x00-\x1f\x7f]{1,180}$/u : /^[\w.-]{1,90}$/).test(model) ||
+    (key && model.includes(key)) ||
+    /^sk-/i.test(model)
+  )
+    throw Error('model')
+  connections.set(id, { key, model, url })
 }
 export async function askPersonal(id, payload, signal) {
   const settings = connections.get(id)
   if (!settings) throw Error('noKey')
   const name = id.slice(9),
-    { host } = destinations[name],
-    { key, model } = settings
+    { key, model, url } = settings
   const search = payload.search === true && name === 'deepseek' && model === 'deepseek-flash'
   const body = {
     ...(search ? { tools: [{ type: 'deepseek_web_search' }] } : {}),
@@ -38,17 +75,19 @@ export async function askPersonal(id, payload, signal) {
       },
       { role: 'user', content: JSON.stringify(payload) },
     ],
-    ...(name === 'kimi'
-      ? { max_completion_tokens: 2048, reasoning_effort: 'low' }
-      : { max_tokens: 1200, ...(model === 'deepseek-flash' ? { thinking: { type: 'disabled' } } : {}) }),
+    ...(name === 'compatible'
+      ? {}
+      : name === 'kimi'
+        ? { max_completion_tokens: 2048, reasoning_effort: 'low' }
+        : { max_tokens: 1200, ...(model === 'deepseek-flash' ? { thinking: { type: 'disabled' } } : {}) }),
   }
-  const r = await fetch(host + '/chat/completions', {
+  const r = await fetch(url, {
     method: 'POST',
     credentials: 'omit',
     redirect: 'error',
     referrerPolicy: 'no-referrer',
     cache: 'no-store',
-    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    headers: { ...(key ? { Authorization: 'Bearer ' + key } : {}), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
   })
@@ -63,8 +102,18 @@ export async function askPersonal(id, payload, signal) {
             : 'provider',
     )
   const c = (await r.json()).choices?.[0],
-    answer = c?.message?.content?.trim()
-  if (!answer || answer.length > 18000 || answer.includes(key)) throw Error('reply')
+    content = c?.message?.content,
+    answer = (
+      Array.isArray(content)
+        ? content
+            .filter((part) => part?.type === 'text')
+            .map((part) => part.text)
+            .join('\n')
+        : typeof content === 'string'
+          ? content
+          : ''
+    ).trim()
+  if (!answer || answer.length > 18000 || (key && answer.includes(key))) throw Error('reply')
   return {
     answer,
     model,

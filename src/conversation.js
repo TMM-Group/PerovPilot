@@ -377,7 +377,11 @@ export async function respond({
     const payload = modelInput(question, lang, turns, docs, share)
     status(
       t('Checking evidence with ', '正在结合检索结果调用 ') +
-        (model.endsWith('kimi') ? 'Kimi' : model === 'custom' ? 'Custom' : 'DeepSeek') +
+        (model.endsWith('kimi')
+          ? 'Kimi'
+          : model === 'custom' || model === 'personal-compatible'
+            ? t('Custom', '自定义模型')
+            : 'DeepSeek') +
         '…',
     )
     try {
@@ -412,7 +416,7 @@ export async function respond({
   if (!answer)
     answer = t(
       'No matching evidence. Add a metric, material, DOI or import a paper in Scholar.',
-      '未检索到足够依据。可补充指标、材料、DOI 或在 Scholar 导入论文。',
+      '未检索到足够依据。可补充指标、材料、DOI 或在「文献助手」导入论文。',
     )
   return {
     question,
