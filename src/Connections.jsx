@@ -306,8 +306,8 @@ export function RuntimeSettings() {
           </div>
           <p>
             {t(
-              'Extract the release ZIP. On Windows, run start-local.cmd with Python 3.11+. Choose 1 for DeepSeek, 2 for Kimi or 3 for both in the terminal, enter keys at the hidden prompts and open the local workspace. Select the provider above there.',
-              '解压发布包。Windows 安装 Python 3.11 或更新版本后，运行 start-local.cmd。在终端选择 1 启用 DeepSeek、2 启用 Kimi 或 3 同时配置两者。按提示隐藏输入密钥，打开本地工作台，在设置中选择模型。',
+              'Extract the release ZIP. On Windows, run start-local.cmd with Python 3.11+. Choose 1 for DeepSeek, 2 for Kimi or 3 for both in the terminal, enter keys at the hidden prompts and open PerovPilot locally. Choose the provider in Settings.',
+              '解压发布包。Windows 安装 Python 3.11 或更新版本后，运行 start-local.cmd。在终端选择 1 启用 DeepSeek、2 启用 Kimi 或 3 同时配置两者。按提示隐藏输入密钥，打开本地版 PerovPilot，在设置中选择模型。',
             )}
           </p>
           <div className="inline">
@@ -321,7 +321,7 @@ export function RuntimeSettings() {
             </a>
             {!api.ok && (
               <a href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer">
-                {t('Open local workspace', '打开本地工作台')}
+                {t('Open local PerovPilot', '打开本地版 PerovPilot')}
                 <ArrowUpRight size={15} />
               </a>
             )}

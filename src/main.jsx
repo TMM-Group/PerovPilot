@@ -174,10 +174,12 @@ function Credits() {
   const email = 'gtang@bit.edu.cn'
   const platform = 'https://tmm-group.github.io/PerovPilot-Web/'
   const acknowledgement = t(
-    'We acknowledge the use of PerovPilot (v0.8.1), an open-source research platform for perovskite photovoltaics developed by TMM Group (' +
+    'We acknowledge the use of PerovPilot (v0.8.1), an open-source multi-agent platform for perovskite solar cell research developed by TMM Group (' +
       platform +
       ').',
-    '本研究使用了 TMM Group 开发的开源钙钛矿光伏研究平台 PerovPilot（v0.8.1，' + platform + '）。特此致谢。',
+    '本研究使用了 TMM Group 开发的钙钛矿太阳能电池研究多智能体平台 PerovPilot（v0.8.1，' +
+      platform +
+      '）。特此致谢。',
   )
   function copyButton(key, value, label) {
     return (
@@ -293,7 +295,7 @@ function Options() {
     <div className="flow">
       <RuntimeSettings />
       <section className="card flow">
-        <h3>{t('Workspace language', '工作区语言')}</h3>
+        <h3>{t('Interface language', '界面语言')}</h3>
         <div className="tabs">
           {['en', 'zh'].map((l) => (
             <button className={lang === l ? 'selected' : ''} onClick={() => setLang(l)} key={l}>

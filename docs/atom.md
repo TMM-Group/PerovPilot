@@ -79,7 +79,7 @@ Supply licensed POTCAR data in the displayed species order. Confirm ENCUT agains
 
 ## Reading outputs
 
-The [local text readers](../src/atomResults.js) handle uncompressed files. Drop related files together into **Visualization**, or click the drop area to choose them. Limits are 10 files and 160 MB in the workspace, 80 MB per file and 40 MB per EIGENVAL. The reader checks the contents first, then recognizes standard filenames and spectrum extensions. Select a filename and a plot. Imports accumulate until removed or until you leave Atom. Keep related files together and verify that the selected optical and gap data refer to the same material. Files and arrays stay in memory while the workspace is active. History stores file names and numerical summaries.
+The [local text readers](../src/atomResults.js) handle uncompressed files. Drop related files together into **Visualization**, or click the drop area to choose them. Limits are 10 files and 160 MB in total, 80 MB per file and 40 MB per EIGENVAL. The reader checks the contents first, then recognizes standard filenames and spectrum extensions. Select a filename and a plot. Imports accumulate until removed or until you leave Atom. Keep related files together and verify that the selected optical and gap data refer to the same material. Files and arrays stay in memory while Atom is open. History stores file names and numerical summaries.
 
 | Input | Analysis and limits |
 | --- | --- |

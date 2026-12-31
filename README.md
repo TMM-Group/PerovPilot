@@ -1,56 +1,63 @@
 # PerovPilot
 
-[Open the web app](https://tmm-group.github.io/PerovPilot-Web/) · [Download v0.8.1](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.8.1) · [中文快速入门](docs/quickstart.zh-CN.md) · [MIT license](LICENSE)
+**PerovPilot is an open-source multi-agent platform for perovskite solar cell research.** Ask a research question in English or Chinese. Pilot connects literature and experimental records with crystal structures, data analysis and device simulations.
 
-PerovPilot is a bilingual research workspace for perovskite solar cells. Compare device stacks, fit measured J–V curves, train models on experimental records and look up the papers behind them. Open the site without an account. Most data processing and plotting run on your device. The hosted Pilot uses a separate, rate-limited DeepSeek service for harder questions. The optional local Python service adds multi-agent review with DeepSeek or Kimi, SIMsalabim integration and ShanHai full-text search.
+[Open PerovPilot](https://tmm-group.github.io/PerovPilot-Web/) · [Download the latest release](https://github.com/TMM-Group/PerovPilot/releases/latest) · [中文快速入门](docs/quickstart.zh-CN.md) · [MIT license](LICENSE)
 
-## New in v0.8.1
+## How the agents collaborate
 
-In [Atom](docs/atom.md), set bond length limits for each element pair, adjust the fractional display range and complete a coordination shell across cell boundaries. Try Mo–N up to 2.40 Å in LaMoN₃ (agm003104742). Edit a pair to highlight its bonds and see the current count. The suggested cutoffs change the number of connections. Sticks and octahedra update together. Select one of seven color schemes and export the figure. The original POSCAR remains unchanged.
+[![In local mode, the planner routes a question to Scholar, Analyst, Atom or Device. Browser tools record results for the reviewer, who can request more work before reporting findings and limitations.](docs/images/perovpilot-agents.svg)](docs/images/perovpilot-agents.svg)
 
-Pin a conversation from its **⋯** menu. Use the folder button in **Recent chats** to organize related calculations, papers and chats. Project membership and pins are saved in this browser.
+In **local agent mode**, the planner turns a question into ordered tasks. Each specialist chooses a tool and its parameters. The browser runs the tool and records the result under an evidence ID. The reviewer checks the evidence, requests another task if needed, or explains what remains unresolved. An accepted report must cite successful tool results.
 
-## Other workspace features
+> **Try a study**
+>
+> Simulate 300, 500 and 700 nm absorbers under the same conditions. Which thickness gives the highest power conversion efficiency (PCE)?
 
-Use the sun or moon in the header to change the theme. In Scholar, inspect the exploded layer stack and extract [J–V, I–V and stability curves](docs/curve-digitization.md). Check the axis calibration, sample identity and trace before exporting. See the method panel next to each figure for equations, limitations and references.
+Device runs a thickness sweep. The reviewer can flag a failed solve before comparing the results. The comparison applies to the three tested thicknesses and the chosen model.
 
-In Atom, switch between [local and online structure libraries](docs/structure-sources.md), choose a rendering preset, and download a structure. Import calculations on the left and inspect the plots on the right. SLME accepts gap parameters in advance and requires an absorption spectrum for the estimate.
+The [public web app](https://tmm-group.github.io/PerovPilot-Web/) offers direct access to the scientific tools and Pilot Q&A without an account. The full planning and review loop uses the [local Python service](#run-locally). It assigns six roles to one configured model and allows up to seven specialist calls and three review rounds per study.
 
-## Ask Pilot
+## Agents and scientific tools
 
-Try **“Compare the median PCE of p-i-n and n-i-p in Atlas”**, then **“Only 2020”** and **“Why might they differ?”**. Inspect the sample counts, measurement conditions and DOI links before interpreting the comparison. Pilot reuses the filters, calculates statistics locally and asks DeepSeek for an interpretation when needed. The **Sources** panel shows retrieved evidence. Use **Settings → Local only** to turn model requests off.
+| Agent | Scientific tools and examples |
+| --- | --- |
+| [Pilot](docs/agents.md) | Ask follow-up questions, inspect sources, compare Atlas records and export reports. Pin conversations or organize them in project folders. |
+| [Scholar](docs/scholar.md) | Search papers and device records. Inspect a device stack, check the source page and [extract J–V, I–V or lifetime curves](docs/curve-digitization.md) from a PDF. |
+| [Analyst](docs/data.md) | Analyze J–V, EQE and stability measurements. Compare regressors with validation grouped by DOI and inspect SHAP contributions. |
+| [Atom](docs/atom.md) | Import a structure or [search a database](docs/structure-sources.md). Adjust bonds and coordination, export figures, prepare VASP inputs, plot results and estimate SLME. |
+| [Device](docs/drift.md) | Simulate single junctions and tandems, inspect ion migration and hysteresis, vary absorber thickness or fit a measured J–V curve. |
 
-**New chat** starts a separate conversation. Pilot groups chats by where they started and shows the latest online question underneath. Each answer still names the contributing agent and source. Search by question, answer, title, provider or agent, select a chat to continue it, or use the menu to rename or delete it. Answers show **Local knowledge**, **DeepSeek** or **Kimi**. Drag the desktop sidebar divider to resize it, or double-click to reset. Collapse it to keep just the icons.
+You can use these tools directly. The [agent tool list](docs/agents.md#what-the-team-does) specifies which operations Pilot can delegate. For example, Atom can inspect the geometry of an imported POSCAR. To obtain a band structure, run your electronic structure calculation separately and import the results.
 
-In **Settings → Personal API keys**, enter your own DeepSeek or Kimi key and model ID to use your provider account for complex questions. These keys stay in tab memory until removal or reload. Requests go from the browser to the selected provider and use your own balance. Do not paste a key in chat.
+## Try a research workflow
 
-**Custom API** accepts an OpenAI-compatible Chat Completions endpoint, model ID and optional bearer key. Check the destination before use. It must accept browser requests from your origin. See [connection details](docs/agents.md).
+### Trace a result from a paper to a device model
 
-Ask **“What are the latest reports in 2026?”** after comparing p-i-n and n-i-p PCE in Atlas. Pilot carries the architecture and metric into an online query. DeepSeek Flash can search the web for new or unfamiliar topics. Open **Online sources** to check the publications and dates. For perovskite solar cell questions, Europe PMC can provide literature results when native citations are unavailable. Use **Local only** to disable automatic online Q&A. Explicit Atlas statistics stay scoped to the database.
+1. In **Scholar**, import a paper, choose a J–V curve and verify the axes, sample and incident power against the source page.
+2. Transfer the curve to **Analyst**. Inspect the extracted performance metrics and send the scan to **Device** for a diode fit.
+3. Compare the measured curve and the fit. Inspect the residuals. Holding out points from one scan tests interpolation. Use independent devices or conditions to assess generalization.
 
-The shared service allows 10 model requests per browser per day, within a site budget of 100. Local questions and simulations remain available when the budget runs out. Review [the data flow and limits](docs/agents.md) before using research material.
+### Compare device architectures in Atlas
 
-## Try a research question
+Ask Pilot **“Compare the median PCE of p-i-n and n-i-p in Atlas”**, then **“Only 2020”**. Pilot carries the filters into the next question. Check sample counts, measurement conditions and DOI links before interpreting the difference. In **Analyst**, you can train three models on the selected records and compare their out-of-fold scores.
 
-**How much does ion motion change the apparent efficiency?** Open **Device → Ion migration & hysteresis**, set cation density to 5e16 cm⁻³ and scan rate to 0.01 V/s, and run. Inspect both J–V branches and the ion profile at the turning point. Repeat with zero cation density. The example gives a simulated hysteresis index near 5.10% in the first case and near zero in the control. Check scan conditions before comparing to experiment.
+### Explore a crystal and its optical limit
 
-**Can composition and stack labels predict PCE across publications?** In **Analyst → Literature data → Devices**, sync devices, filter by material or stack and select **Use for PCE training → Train 3 models**. Compare out-of-fold scores grouped by DOI. Select a model to inspect residuals and SHAP contributions. Open a device's DOI in Scholar to look for the source paper.
+Load LaMoN₃ (`agm003104742`) in **Atom**. In **Boundary**, select Mo as the center and N as the neighbor. Set the maximum distance to 2.40 Å to display two complete MoN₆ octahedra. Changing the bond range updates the drawing and leaves the POSCAR unchanged.
 
-**How well does a diode model describe a measured curve?** In **Analyst → Literature data → J–V analysis** choose **Get curves**, select a Cambridge scan and open **Fit this scan in Device**. Check the power density and temperature. Inspect the measured curve, fit, held-out error and residuals. Holding out points of the same scan tests interpolation. Use separate devices and illumination conditions to test generalization.
+For a material with optical data, import the absorption spectrum in **Visualization** and open **SLME prediction**. Check the fundamental and direct allowed gaps before comparing thicknesses. If preparing a VASP calculation, supply your own licensed POTCAR files and check convergence.
 
-**What can be recovered from a paper?** Drop a text PDF into **Scholar**, verify extracted process conditions, stack and metrics by page, then transfer a table, calibrated figure trace or a lifetime series to **Analyst**. Review sample identity and incident power.
+### Test the effect of ion motion
 
-**How does the absorption spectrum affect the efficiency limit?** In **Atom**, open a structure from Alexandria or a local file and download the VASP input ZIP. Prepare licensed POTCARs and run locally. Open the optical data in **Visualization**, then select **SLME prediction** to check the two gaps and compare thicknesses. You can also supply a two-column absorption spectrum directly.
+In **Device → Ion migration & hysteresis**, set the cation density to 5 × 10¹⁶ cm⁻³ and scan rate to 0.01 V/s. Compare the two J–V branches and the ion profile at the turning point. Repeat at zero cation density with the other settings fixed.
 
-## Tools
+## Models and data sharing
 
-| Workspace | In the browser | With the local service |
-| --- | --- | --- |
-| [Pilot](docs/agents.md) | Multi-turn Q&A, Atlas statistics, paper and method retrieval, hosted DeepSeek, optional personal DeepSeek, Kimi or compatible API settings and report export | DeepSeek, Kimi or a compatible endpoint. Planner, specialist calls, tool evidence and iterative review |
-| [Device](docs/drift.md) | p-i-n and n-i-p stacks, additional layers, 2T and 4T tandems, drift–diffusion, interface traps, mobile ions, hysteresis, five-parameter diode fit, single absorber and thickness sweeps | SimSS, ZimT and a Python reference solver for the single absorber |
-| [Analyst](docs/data.md) | J–V, EQE and stability file imports, Atlas sync, MPPT series, ridge, random forest, gradient boosting, grouped validation and interventional SHAP | The same browser computations are available to Pilot |
-| [Scholar](docs/scholar.md) | PDF evidence, curve digitization, transfer to Analyst, RIS, ShanHai catalog, metadata merging, DOI matching, local search and opt-in Crossref lookup | Read-only ShanHai MCP search with article and SI page hits, text-layer PDFs |
-| [Atom](docs/atom.md) | Alexandria, Materials Project, perovskites, JARVIS 2D and local structures, symmetry with moyo, distance and angle measurements, vector and high-resolution images, 15 VASP input presets, VASP, Quantum ESPRESSO and Phonopy plots, SLME prediction | Optional loopback MP connection and POSCAR inspection |
+- **Browser only** runs local calculations, plots and retrieval. Select **Settings → Local only** to disable automatic online Q&A. Dataset synchronization and external literature searches still need a connection.
+- **Hosted Pilot** uses a separate DeepSeek service for harder questions. The shared allowance is 10 model requests per browser per day within a site budget of 100. Open **Sources** to inspect the evidence and **Online sources** for web references.
+- **Personal keys** let the browser contact DeepSeek, Kimi or a compatible Chat Completions endpoint directly. Keys remain in tab memory until removal or reload. These calls use your own balance. Never paste keys into a chat.
+- **Local agent mode** uses the provider configured in the Python service. The selected model can receive the question, task context and evidence. Review [sharing controls and request limits](docs/agents.md#inputs-and-data-boundaries) before using unpublished material.
 
 ## Run locally
 
@@ -98,7 +105,7 @@ The browser check runs the production bundle and local API with simulated provid
 
 If PerovPilot contributed to your research, the following wording can be adapted to your publication.
 
-> We acknowledge the use of PerovPilot (v0.8.1), an open-source research platform for perovskite photovoltaics developed by TMM Group (https://tmm-group.github.io/PerovPilot-Web/).
+> We acknowledge the use of PerovPilot (v0.8.1), an open-source multi-agent platform for perovskite solar cell research developed by TMM Group (https://tmm-group.github.io/PerovPilot-Web/).
 
 [Contact the team](mailto:gtang@bit.edu.cn) · [TMM Group homepage](https://tmm-group.github.io/)
 

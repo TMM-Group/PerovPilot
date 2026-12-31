@@ -25,7 +25,7 @@ $env:PEROVPILOT_LIBRARY = 'D:\Papers'
 .\start-local.cmd
 ```
 
-进入本机工作台，在 **文献与知识** 输入 `body:CsPbI3 AND si:Hysteresis`。停顿 550 毫秒后自动查询本机索引，按页返回题名、DOI、年份、期刊和正文或 SI 的命中页码。每次查询启动新的只读连接，山海更新后再次检索即可。需在设置中另外授权 Pilot 使用索引。使用外部模型时，匹配的题名和 DOI 等摘要信息可能发送至所选服务商。网页静态版可导入题录，直接检索本地索引需要本地服务。
+打开本地版 PerovPilot，在 **文献与知识** 输入 `body:CsPbI3 AND si:Hysteresis`。停顿 550 毫秒后自动查询本机索引，按页返回题名、DOI、年份、期刊和正文或 SI 的命中页码。每次查询启动新的只读连接，山海更新后再次检索即可。需在设置中另外授权 Pilot 使用索引。使用外部模型时，匹配的题名和 DOI 等摘要信息可能发送至所选服务商。网页静态版可导入题录，直接检索本地索引需要本地服务。
 
 ## Atlas access and reproducibility
 
