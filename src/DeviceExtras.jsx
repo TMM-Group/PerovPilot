@@ -4,7 +4,7 @@ import { Plot } from './visuals.jsx'
 import { usePP, save, post } from './util.js'
 import { parseJV, metrics } from './analyst.js'
 import { baseline } from './pilot.js'
-import { stackParameters } from './stack.js'
+import { stackDefaults, stackParameters } from './stack.js'
 
 const layerFields = [
   ['htl_nm', 'HTL thickness', '空穴层厚度', 'nm', 5, 200],
@@ -15,8 +15,8 @@ const layerFields = [
   ['etl_offset', 'ETL −ΔE꜀', '电子层导带下移', 'eV', -0.2, 0.3],
 ]
 const trapFields = [
-  ['trap_left', 'HTL / PVK', '空穴层 / 吸收层', 'cm⁻²', 0, 1e13],
-  ['trap_right', 'PVK / ETL', '吸收层 / 电子层', 'cm⁻²', 0, 1e13],
+  ['trap_left', 'PVK · p side', '吸收层 p 侧', 'cm⁻²', 0, 1e13],
+  ['trap_right', 'PVK · n side', '吸收层 n 侧', 'cm⁻²', 0, 1e13],
 ]
 const scanFields = [
   ['ion_cm3', 'Cation density', '正离子浓度', 'cm⁻³', 0, 1e17],
@@ -41,7 +41,9 @@ export function Fields({ fields, data, update }) {
             required
             min={min}
             max={max}
-            value={typeof data[k] === 'number' && data[k] >= 1e8 ? data[k].toExponential() : data[k]}
+            value={
+              typeof data[k] === 'number' && Math.abs(data[k]) >= 1e8 ? data[k].toExponential() : data[k]
+            }
             onChange={(e) => update({ ...data, [k]: e.target.value })}
           />
         </label>
@@ -64,6 +66,16 @@ export function StackFields({ mode, data, update }) {
           '正偏移表示空穴层价带相对吸收层上移、电子层导带相对吸收层下移。',
         )}
       </small>
+      {!external && (
+        <Fields
+          fields={[
+            ['htl_acceptors', 'HTL acceptors', '空穴层受主', 'cm⁻³', 0, 5e17],
+            ['etl_donors', 'ETL donors', '电子层施主', 'cm⁻³', 0, 5e17],
+          ]}
+          data={data}
+          update={update}
+        />
+      )}
       <h3>{t('Interface defect density', '界面缺陷密度')}</h3>
       <Fields fields={trapFields} data={data} update={update} />
       {transient && (
@@ -95,7 +107,13 @@ export function StackFields({ mode, data, update }) {
 }
 
 export async function externalStack(mode, params, vmax) {
-  const { cells, steps, ...p } = stackParameters(params, mode === 'zimt')
+  // SIMsalabim 5.37 uses a fixed three-layer input deck and a strict API.
+  const checked = stackParameters(params, mode === 'zimt')
+  const p = Object.fromEntries(
+    Object.entries(checked).filter(
+      ([key]) => Object.hasOwn(stackDefaults, key) && !['cells', 'steps'].includes(key),
+    ),
+  )
   const parameters = { ...p, vmax, engine: mode }
   const result = await post('simsalabim', parameters)
   const m = metrics(result.curve)

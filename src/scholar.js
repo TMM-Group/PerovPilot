@@ -1,3 +1,6 @@
+import { processEvidence, deviceTableEvidence } from './scholarEvidence.js'
+import { sweepTables } from './scholarCurve.js'
+export const pdfFile = Symbol('PDF file')
 // Local bibliography management. Only crossref() issues a network request.
 function cleanText(value) {
   return String(value ?? '')
@@ -15,7 +18,7 @@ function plainJATS(value) {
   )
 }
 
-function paperDOI(value) {
+export function paperDOI(value) {
   let id = String(value ?? '').match(/\b10\.\d{4,9}\/[^\s"<>，。；【】]+/i)?.[0] || ''
   id = id.replace(/[.,;:\]}]+$/, '')
   if (id.endsWith(')')) {
@@ -31,6 +34,7 @@ function paperYear(value) {
 
 // Explicit units only. Every match is a candidate for human review, not a validated device record.
 const paperFields = [
+  ['Band gap', /\bE[ _-]?g\b|band[- ]?gap|禁带宽度|带隙/giu, /ev(?![a-z])/i, 'eV'],
   ['PCE', /\bpce\b|power\s+conversion\s+efficiency|光电?转化效率|光电?转换效率/giu, /%/i, '%'],
   ['Voc', /\bv[ _-]*oc\b|open[- ]circuit voltage|开路电压/giu, /m?v(?![a-z])/i, 'V'],
   [
@@ -43,7 +47,7 @@ const paperFields = [
   ['T80', /\bt[ _-]*80\b/giu, /(?:hours?|hrs?|h|days?|d|minutes?|min)(?![a-z])|小时|时|天|分钟/i, 'h'],
 ]
 const paperLink =
-  '(?:[\\s:：=><~≈≃≥≤±–—,()（）-]|的|为|达|到|超过|约|是|高|至|可|了|of|is|was|reached|exceeded|up to|over|at|about|a maximum of){0,25}'
+  '(?:[\\s:：=><~≈≃≥≤±–—,()（）-]|的|为|达|到|超过|约|是|高|至|可|了|of|is|was|reached|reaches|exceeded|approximately|up to|over|at|about|a maximum of){0,25}'
 const paperNumber = '((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)'
 
 function paperEvidence(raw, page) {
@@ -90,12 +94,12 @@ function paperEvidence(raw, page) {
 }
 
 /** Extract local, page-addressable evidence from PDF page text or a plain text document. */
-export function extractPaper(pages, filename = '') {
+export function extractPaper(pages, filename = '', { allowScans = false } = {}) {
   if (!Array.isArray(pages) || !pages.length || pages.some((p) => typeof p !== 'string'))
     throw Error('Provide an array of PDF page texts.')
-  if (!pages.some((p) => p.trim()))
+  if (!allowScans && !pages.some((p) => p.trim()))
     throw Error('No selectable text. Run OCR on scanned pages before importing.')
-  const first = pages.find((p) => p.trim()).trim()
+  const first = pages.find((p) => p.trim())?.trim() || ''
   const head = first.slice(0, 2800).split(/\n\s*(?:references|参考文献)\s*\n/i)[0]
   const title = head
     .split(/\r?\n/)
@@ -116,8 +120,40 @@ export function extractPaper(pages, filename = '') {
       /(?:^|\n)\s*(?:abstract\b|摘要)\s*[:：.-]?\s*([\s\S]{1,4000}?)(?=\n\s*(?:(?:1\.?\s*)?introduction\b|key\s*words?\b|关键词|引言)|$)/i,
     )?.[1]
   const evidence = []
-  for (let i = 0; i < pages.length && evidence.length < 500; i++)
-    evidence.push(...paperEvidence(pages[i], i + 1))
+  const doc = {
+    source: filename || 'Document',
+    pages: pages.length,
+    textPages: 0,
+    figurePages: [],
+    tables: [],
+  }
+  let pointBudget = 5000
+  for (let i = 0; i < pages.length; i++) {
+    const raw = pages[i],
+      page = i + 1
+    if (!raw.trim()) continue
+    doc.textPages++
+    if (
+      /(?:\b[JI]\s*[‐–—−-]\s*V\b|current(?: density)?[ \n‐–—−-]+(?:versus )?voltage|电流(?:密度)?[–−-]?电压)/i.test(
+        raw,
+      )
+    )
+      doc.figurePages.push(page)
+    if (evidence.length < 500) {
+      const hits = [
+        ...paperEvidence(raw, page),
+        ...deviceTableEvidence(raw, page),
+        ...processEvidence(raw, page),
+      ]
+      evidence.push(...hits.map((hit) => ({ category: 'device', source: doc.source, ...hit })))
+    }
+    if (pointBudget > 0)
+      for (const table of sweepTables(raw, page)) {
+        if (table.points.length > pointBudget || doc.tables.length >= 12) break
+        pointBudget -= table.points.length
+        doc.tables.push(table)
+      }
+  }
   const labelledDOI = head.match(/(?:doi\s*[:：]?\s*|doi\.org\/)(10\.\d{4,9}\/\S+)/i)?.[1]
   return {
     title: title || filename.replace(/\.[^.]+$/, '') || 'Untitled',
@@ -128,6 +164,7 @@ export function extractPaper(pages, filename = '') {
     abstract: cleanText(abstract),
     source: filename || 'Document',
     evidence: evidence.slice(0, 500),
+    documents: [doc],
   }
 }
 
@@ -221,6 +258,15 @@ export function mergePapers(existing, added) {
     for (const name of ['zh', 'title', 'year', 'journal', 'abstract', 'source'])
       if (!previous[name] && r[name]) previous[name] = r[name]
     if (!previous.authors.length && r.authors?.length) previous.authors = [...r.authors]
+    if (r.documents?.length) {
+      const docs = [...(previous.documents || [])]
+      for (const doc of r.documents) {
+        const index = docs.findIndex((d) => d.source === doc.source)
+        if (index < 0) docs.push(doc)
+        else if (!docs[index][pdfFile] && doc[pdfFile]) docs[index] = doc
+      }
+      previous.documents = docs
+    }
     const seen = new Set(previous.evidence.map((e) => JSON.stringify(e)))
     for (const item of r.evidence || []) {
       const id = JSON.stringify(item)

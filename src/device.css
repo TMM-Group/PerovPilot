@@ -1,0 +1,71 @@
+.device-strip {
+  font-size: 13px;
+  color: var(--dim);
+}
+.device-strip .row span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.device-layers {
+  margin-top: 7px;
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  border-radius: 7px;
+}
+.device-layers > div {
+  display: grid;
+  min-width: 38px;
+  padding: 8px 3px;
+  text-align: center;
+  line-height: 1.5;
+  font-size: 12px;
+}
+.device-layers .p-film {
+  background: #feead1;
+  color: #854006;
+}
+.device-layers .n-film {
+  background: #d8f5ef;
+  color: #076353;
+}
+.device-layers .active-film {
+  background: #e9e1fa;
+  color: #573592;
+}
+.device-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.device-add button {
+  min-height: 32px;
+  flex: 1 0 auto;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+.device-group {
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+}
+.device-group > summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 550;
+}
+.device-group > .flow {
+  margin-top: 16px;
+}
+.device-values td {
+  white-space: nowrap;
+}
+
+.device-submit {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 10px 0;
+  background: white;
+  border-top: 1px solid var(--line);
+}

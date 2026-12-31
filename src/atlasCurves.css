@@ -1,0 +1,45 @@
+.atlas-filter.atlas-dataset-filter {
+  grid-template-columns: minmax(180px, 1fr) 172px 165px auto;
+  gap: 12px;
+}
+.atlas-table .atlas-expanded td {
+  white-space: normal;
+  background: #f4faf9;
+  padding: 15px;
+}
+.atlas-device-detail {
+  display: grid;
+  gap: 7px;
+  overflow-wrap: anywhere;
+  max-width: min(700px, 72vw);
+}
+.atlas-curves > .row,
+.atlas-curves form {
+  align-items: flex-end;
+}
+.atlas-curves > .row label {
+  min-width: min(200px, 100%);
+}
+.atlas-curves .chart {
+  max-width: 800px;
+  margin-inline: auto;
+}
+@media (max-width: 1110px) {
+  .atlas-filter.atlas-dataset-filter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .atlas-filter.atlas-dataset-filter {
+    grid-template-columns: 1fr;
+  }
+}
+
+.atlas-curves form.inline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  max-width: 100%;
+}
+.atlas-curves form.inline label {
+  min-width: 0;
+}

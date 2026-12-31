@@ -1,9 +1,10 @@
 import React from 'react'
+import { hosted } from './conversation.js'
 import { ArrowUpRight, CircleCheck, CircleDashed, Cpu, Network, RefreshCw } from 'lucide-react'
 import { usePP } from './util.js'
 
 const repo = 'https://github.com/TMM-Group/PerovPilot'
-export const providerNames = { deepseek: 'DeepSeek', kimi: 'Kimi', custom: 'Custom' }
+export const providerNames = { auto: 'Auto · DeepSeek', deepseek: 'DeepSeek', kimi: 'Kimi', custom: 'Custom' }
 
 export function RuntimeSettings() {
   const { t, model, setModel, api, refresh, enableShanhai, setEnableShanhai } = usePP()
@@ -17,16 +18,27 @@ export function RuntimeSettings() {
     <section className="card flow">
       <div className="row">
         <h3>{t('Pilot orchestration', 'Pilot 任务调度')}</h3>
-        <span className="badge">v0.2.0</span>
+        <span className="badge">v0.3.0</span>
       </div>
       <div className="engine-grid" role="group" aria-label={t('Select a model', '选择模型')}>
         <button aria-pressed={!model} onClick={() => setModel('')}>
           <Cpu size={19} />
           <span>
             <b>{t('Local rules', '本地规则')}</b>
-            <small>{t('Offline · no model calls', '离线运行，无模型调用')}</small>
+            <small>{t('Browser · no model calls', '浏览器检索，无模型调用')}</small>
           </span>
         </button>
+        {hosted && (
+          <button aria-pressed={model === 'auto'} onClick={() => setModel('auto')}>
+            <Network size={19} />
+            <span>
+              <b>Auto · DeepSeek</b>
+              <small>
+                {t('Local first · 10 requests per browser per day', '优先本地检索 · 每个浏览器每天 10 次')}
+              </small>
+            </span>
+          </button>
+        )}
         {integrations.map(([id, key]) => {
           const active = selectable.find((p) => p.id === id)
           return (
@@ -76,7 +88,7 @@ export function RuntimeSettings() {
         <div className="inline service-list">
           {[
             [t('Python solver', 'Python 求解器'), api.ok],
-            ['PDF', api.ok],
+            ['PDF.js', true],
             ['ShanHai', api.shanhai],
             ['SimSS', api.simsalabim?.simss],
             ['ZimT', api.simsalabim?.zimt],
@@ -94,8 +106,8 @@ export function RuntimeSettings() {
           )}
         </p>
         <div className="inline">
-          <a href={repo + '/releases/tag/v0.2.0'} target="_blank" rel="noreferrer">
-            {t('Download v0.2.0', '下载 v0.2.0')}
+          <a href={repo + '/releases/tag/v0.3.0'} target="_blank" rel="noreferrer">
+            {t('Download v0.3.0', '下载 v0.3.0')}
             <ArrowUpRight size={15} />
           </a>
           <a href={repo + '/blob/main/docs/quickstart.zh-CN.md'} target="_blank" rel="noreferrer">

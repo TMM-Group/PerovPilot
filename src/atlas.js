@@ -27,6 +27,14 @@ const columns = [
   'module',
   't80',
   'protocol',
+  'stack',
+  'additives',
+  'certified',
+  'stability',
+  'duration',
+  'temperature',
+  'humidity',
+  'scan',
   'license',
 ]
 let memory = null
@@ -108,7 +116,7 @@ export function deltaRows(previous, next) {
   return { put, remove: [...old.keys()], added, updated: put.length - added, removed: old.size }
 }
 
-async function fetchAtlas(path, limit) {
+export async function fetchAtlas(path, limit) {
   const result = await fetch(atlasURL + path, {
     credentials: 'omit',
     cache: 'no-cache',
@@ -150,7 +158,11 @@ async function refresh() {
     manifest.records > 100000
   )
     throw Error('Unsupported Atlas manifest.')
-  if (old?.manifest.sha256 === manifest.sha256 && old.rows.length === manifest.records)
+  if (
+    old?.manifest.sha256 === manifest.sha256 &&
+    old.rows.length === manifest.records &&
+    Object.hasOwn(old.rows[0], 'stack')
+  )
     return { ...old, added: 0, removed: 0, updated: 0 }
   const rows = await decodeAtlas(await fetchAtlas('data/atlas-v1.parquet', 16000000), manifest)
   const { put, remove, ...counts } = deltaRows(old?.rows || [], rows)
@@ -201,6 +213,9 @@ export function filterAtlas(rows, q, arch = '') {
         row.etl,
         row.htl,
         row.dataset,
+        row.source,
+        row.additives,
+        row.stack,
       ].join(' '),
     )
     return terms.every((term) => raw.includes(term))

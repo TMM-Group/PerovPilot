@@ -1,0 +1,587 @@
+import React, { useState, useRef } from 'react'
+import { ArrowUpRight, Upload, Download } from 'lucide-react'
+import { Plot } from './visuals.jsx'
+import { usePP, save } from './util.js'
+import { parseResult, slme } from './atomResults.js'
+import { spectrumNotice } from './am15g.js'
+
+function Chart({ title, xLabel, yLabel, labels, rows, header, file, mpp, csvRows = rows }) {
+  const { t } = usePP()
+  const ref = useRef(null)
+  const [all, showAll] = useState(false)
+  const visible = ['absorption', 'dielectric', 'DOS'].includes(file)
+    ? rows.filter(([v]) => Math.abs(v) <= 5)
+    : rows
+  const zoom = visible.length >= 3 && visible.length < rows.length
+  const shown = zoom && !all ? visible : rows
+  const step = Math.max(1, Math.ceil(shown.length / 4000))
+  const reduced = step === 1 ? shown : shown.filter((_, i) => i % step === 0 || i === shown.length - 1)
+  const series = labels.map((label, i) => ({
+    label,
+    curve: reduced.map((row) => ({ v: row[0], j: row[i + 1] })),
+  }))
+  function svg() {
+    const clone = ref.current.querySelector('svg.chart').cloneNode(true)
+    clone.setAttribute('width', '1180')
+    clone.setAttribute('height', '600')
+    clone.setAttribute('viewBox', '0 0 590 300')
+    const legend = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+    legend.setAttribute('x', '295')
+    legend.setAttribute('y', '292')
+    legend.setAttribute('text-anchor', 'middle')
+    legend.setAttribute('font-size', '13')
+    labels.forEach((label, i) => {
+      const span = document.createElementNS('http://www.w3.org/2000/svg', 'tspan')
+      span.setAttribute('fill', clone.querySelectorAll('polyline')[i]?.getAttribute('stroke') || '#27364b')
+      span.textContent = '  ' + label + '  '
+      legend.appendChild(span)
+    })
+    clone.appendChild(legend)
+    save(file + '.svg', new XMLSerializer().serializeToString(clone), 'image/svg+xml')
+  }
+  return (
+    <div className="flow" ref={ref}>
+      <div className="row">
+        <h3>{title}</h3>
+        <div className="inline">
+          {zoom && (
+            <button className="link" onClick={() => showAll(!all)}>
+              {all ? (file === 'DOS' ? '±5 eV' : '0–5 eV') : t('Full range', '全范围')}
+            </button>
+          )}
+          <button className="link" onClick={svg}>
+            <Download size={14} /> SVG
+          </button>
+          <button
+            className="link"
+            onClick={() =>
+              save(
+                file + '.csv',
+                header + '\n' + csvRows.map((row) => row.join(',')).join('\n'),
+                'text/csv;charset=utf-8',
+              )
+            }
+          >
+            <Download size={14} /> CSV
+          </button>
+        </div>
+      </div>
+      <Plot series={series} xLabel={xLabel} yLabel={yLabel} mpp={mpp} />
+      {step > 1 && (
+        <small>{t('Chart subsampled. CSV includes all rows.', '图表已抽样，CSV 含全部数据。')}</small>
+      )}
+    </div>
+  )
+}
+
+function Bands({ bands: b }) {
+  const { t, sendGap } = usePP()
+  const labels = Array.from({ length: b.bandRows[0].energies.length }, (_, i) => 'n = ' + (b.startBand + i))
+  const rows = b.bandRows.map(({ energies }, i) => [i + 1, ...energies.map((e) => e - b.vbm)])
+  const valid = b.gap >= 1 && b.gap <= 2.3
+  return (
+    <section className="card flow">
+      <div className="row">
+        <h3>
+          {t('Sampled gap', '采样带隙')} · {b.gap.toFixed(4)} eV
+        </h3>
+        <b>{b.direct ? t('Direct', '直接') : t('Indirect', '间接')}</b>
+      </div>
+      <div className="tablewrap">
+        <table>
+          <tbody>
+            {[
+              [t('Minimum direct gap', '最小直接带隙'), b.directGap, b.kDirect],
+              ['VBM', b.vbm, b.kVbm],
+              ['CBM', b.cbm, b.kCbm],
+            ].map(([label, e, k]) => (
+              <tr key={label}>
+                <th>{label}</th>
+                <td>{e.toFixed(4)} eV</td>
+                <td>k ({k.map((x) => +x.toFixed(4)).join(', ')})</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {b.nkpoints > 1 && (
+        <Chart
+          title={t('Bands near the gap', '带隙附近能带')}
+          xLabel={t('k-point index', 'k 点序号')}
+          yLabel="E − VBM (eV)"
+          labels={labels}
+          rows={rows}
+          file="band-edges"
+          csvRows={rows.map(([k, ...energies], i) => [k, ...b.bandRows[i].coord, ...energies])}
+          header={
+            'k_index,kx,ky,kz,' + labels.map((_, i) => 'E' + (b.startBand + i) + '_minus_VBM_eV').join(',')
+          }
+        />
+      )}
+      <small className="muted">
+        {t(
+          'Static spin-degenerate states. The file order may be a mesh, not a high-symmetry path. A direct gap can be dipole forbidden.',
+          '仅静态自旋简并态。横轴沿文件顺序，网格采样不等于高对称路径。直接跃迁可能是偶极禁阻的。',
+        )}
+      </small>
+      <small>
+        {valid
+          ? t('Transfer the Kohn–Sham gap as an uncalibrated input.', '可将 Kohn–Sham 带隙作为待校准输入。')
+          : t('Outside Device range (1–2.3 eV).', '超出 Device 范围（1–2.3 eV）。')}
+      </small>
+      <button className="outline" disabled={!valid} onClick={() => sendGap(b.gap)}>
+        {t('Use gap in Device', '将带隙传给 Device')}
+        <ArrowUpRight size={15} />
+      </button>
+    </section>
+  )
+}
+
+function Efficiency({ spectrum, filename, gapSource, remembered, remember }) {
+  const { t, record } = usePP()
+  const [inputs, change] = useState(
+    remembered?.inputs ?? { gap: '', allowed: '', temperature: '300', thickness: '500' },
+  )
+  const [estimate, setEstimate] = useState(remembered?.estimate ?? null)
+  const [error, setError] = useState('')
+  function update(patch) {
+    change({ ...inputs, ...patch })
+    remember({ inputs: { ...inputs, ...patch } })
+    setEstimate(null)
+    setError('')
+  }
+  function compute() {
+    try {
+      const params = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, Number(v)]))
+      const result = slme(spectrum, params)
+      const sweep = [25, 50, 100, 150, 200, 300, 400, 500, 650, 800, 1000, 1250, 1500, 1750, 2000].map(
+        (thickness) => {
+          const { pce, jsc, voc, ff } = slme(spectrum, { ...params, thickness })
+          return [thickness, pce, jsc, voc, ff]
+        },
+      )
+      const estimate = {
+        ...result,
+        sweep,
+        columns: ['thickness_nm', 'SLME_percent', 'Jsc_mA_per_cm2', 'Voc_V', 'FF_percent'],
+      }
+      setEstimate(estimate)
+      remember({ inputs, estimate })
+      const { curve, ...values } = result
+      record({
+        kind: 'atom',
+        title: filename + ' · SLME',
+        model: 'Yu–Zunger · AM1.5G',
+        parameters: { ...params, ...values },
+        description: t('Ideal spectroscopic limit', '理想光谱效率上限') + ' · ' + values.pce.toFixed(2) + '%',
+      })
+    } catch (e) {
+      setEstimate(null)
+      setError(e.message)
+    }
+  }
+  return (
+    <section className="card flow">
+      <h3>{t('SLME · spectroscopic efficiency limit', 'SLME · 光谱效率上限')}</h3>
+      <small className="muted">
+        {t(
+          'Use the fundamental gap Eg and lowest dipole-allowed direct transition Eda of the same material. Check optical selection rules and gap corrections.',
+          '填入同一材料的基本带隙 Eg 和最低偶极允许直接跃迁能 Eda。请先核对光学选择定则和带隙修正。',
+        )}
+      </small>
+      {gapSource && (
+        <button
+          className="outline"
+          onClick={() =>
+            update({
+              gap: String(+gapSource.bands.gap.toFixed(8)),
+              allowed: String(+gapSource.bands.directGap.toFixed(8)),
+            })
+          }
+        >
+          {t('Assume direct gap is allowed', '假定最小直接跃迁允许')} · {gapSource.name}
+        </button>
+      )}
+      <div className="formgrid">
+        {Object.entries({
+          gap: 'Eg (eV)',
+          allowed: 'Eda (eV)',
+          thickness: t('Thickness (nm)', '厚度 (nm)'),
+          temperature: t('Temperature (K)', '温度 (K)'),
+        }).map(([key, label]) => (
+          <label key={key}>
+            {label}
+            <input
+              type="number"
+              step="any"
+              min="0"
+              value={inputs[key]}
+              onChange={(e) => update({ [key]: e.target.value })}
+            />
+          </label>
+        ))}
+      </div>
+      <button className="primary" onClick={compute}>
+        {t('Estimate SLME', '估算 SLME')}
+      </button>
+      {error && <small role="alert">{error}</small>}
+      {estimate && (
+        <>
+          <div className="stats">
+            <span>
+              <b>SLME {estimate.pce.toFixed(2)}%</b>
+            </span>
+            <span>Voc {estimate.voc.toFixed(3)} V</span>
+            <span>Jsc {estimate.jsc.toFixed(2)} mA/cm²</span>
+            <span>FF {estimate.ff.toFixed(2)}%</span>
+          </div>
+          {estimate.limited && (
+            <small role="alert">
+              {t(
+                'Spectrum ends below 4.43 eV. Missing ultraviolet absorption is treated as zero.',
+                '光谱未覆盖至 4.43 eV，缺失的紫外吸收按零处理。',
+              )}
+            </small>
+          )}
+          <Chart
+            title={t('Ideal J–V', '理想 J–V')}
+            xLabel="V (V)"
+            yLabel="J (mA cm⁻²)"
+            labels={['J']}
+            rows={estimate.curve.map(({ v, j }) => [v, j])}
+            mpp={estimate}
+            header="V,J_mA_per_cm2"
+            file="SLME-JV"
+          />
+          <Chart
+            title={t('Thickness dependence', '厚度依赖性')}
+            xLabel={t('Thickness (nm)', '厚度 (nm)')}
+            yLabel="SLME (%)"
+            labels={['SLME']}
+            rows={estimate.sweep}
+            header={estimate.columns.join(',')}
+            file="SLME-thickness"
+          />
+          <small>
+            J₀ {estimate.j0.toExponential(3)} A/cm² · fᵣ {estimate.fr.toPrecision(4)} ·{' '}
+            {estimate.power.toFixed(2)} W/m²
+          </small>
+          <button
+            className="link"
+            onClick={() =>
+              save(
+                'SLME.json',
+                JSON.stringify(
+                  {
+                    filename,
+                    inputs,
+                    model: 'Yu–Zunger, AM1.5G ASTM G173-03, double pass, alpha zero below Eda',
+                    ...estimate,
+                  },
+                  null,
+                  2,
+                ),
+                'application/json',
+              )
+            }
+          >
+            <Download size={15} />
+            {t('Save parameters & results', '保存参数和结果')} · JSON
+          </button>
+        </>
+      )}
+      <small className="muted">
+        {t(
+          'AM1.5G, perfect rear reflector, unit collection, α = 0 below Eda. Screening limit only. Broadening and gap errors strongly affect the result.',
+          '采用 AM1.5G、理想背反射和完全收集。Eda 以下吸收系数置零。仅供材料筛选，展宽和带隙误差会显著影响结果。',
+        )}{' '}
+        <a href="https://doi.org/10.1103/PhysRevLett.108.068701" target="_blank" rel="noreferrer">
+          Yu &amp; Zunger (2012)
+        </a>
+      </small>
+    </section>
+  )
+}
+
+function Analysis({ result: r, gapSource, cache }) {
+  const { t } = usePP()
+  const fermi = r.dos?.fermi ?? r.fermi
+  const energy = r.energies?.at(-1)
+  const twoSpin = r.dos?.rows[0].length === 3
+  return (
+    <div className="flow">
+      {(r.warnings?.length > 0 ||
+        energy !== undefined ||
+        fermi != null ||
+        r.nbands ||
+        r.finished === false) && (
+        <section className="card flow">
+          <div className="row">
+            <h3>{r.name}</h3>
+            {energy !== undefined && <b>F · {energy.toFixed(6)} eV</b>}
+            {fermi != null && <span>EF · {fermi.toFixed(4)} eV</span>}
+            {r.nbands && <span>NBANDS · {r.nbands}</span>}
+          </div>
+          {r.finished === false && (
+            <small role="alert">
+              {t(
+                'No final OUTCAR timing section. Check for an interrupted run.',
+                '未发现 OUTCAR 结尾计时信息，计算可能中断。',
+              )}
+            </small>
+          )}
+          {r.warnings?.map((w) => (
+            <small key={w} role="alert">
+              {w}
+            </small>
+          ))}
+          {r.energies?.length > 1 && (
+            <Chart
+              title={t('Free energy relative to last step', '相对末步自由能')}
+              xLabel={t('Ionic step', '离子步')}
+              yLabel="F − F(final) (eV)"
+              labels={['ΔF']}
+              rows={r.energies.map((e, i) => [i + 1, e - energy])}
+              csvRows={r.energies.map((e, i) => [i + 1, e])}
+              header="step,F_eV"
+              file="ionic-energies"
+            />
+          )}
+        </section>
+      )}
+      {r.bands && <Bands bands={r.bands} />}
+      {r.spectrum && (
+        <>
+          <section className="card flow">
+            <Chart
+              title={t('Absorption coefficient', '吸收系数')}
+              xLabel="E (eV)"
+              yLabel="α (10⁵ cm⁻¹)"
+              labels={['α']}
+              rows={r.spectrum.map(([e, a]) => [e, a / 1e5])}
+              csvRows={r.spectrum}
+              header="energy_eV,alpha_cm^-1"
+              file="absorption"
+            />
+            {r.dielectric && (
+              <>
+                <small className="muted">
+                  {t(
+                    'First density response. Isotropic approximation ε = (εxx + εyy + εzz) / 3.',
+                    '取第一组密度响应。各向同性近似 ε = (εxx + εyy + εzz) / 3。',
+                  )}
+                </small>
+                <details>
+                  <summary>{t('Show dielectric function', '查看介电函数')}</summary>
+                  <Chart
+                    title="ε(E)"
+                    xLabel="E (eV)"
+                    yLabel="ε"
+                    labels={['Re ε', 'Im ε']}
+                    rows={r.dielectric}
+                    header="energy_eV,epsilon_real,epsilon_imag"
+                    file="dielectric"
+                  />
+                </details>
+              </>
+            )}
+          </section>
+          <Efficiency
+            spectrum={r.spectrum}
+            filename={r.name}
+            gapSource={r.bands ? r : gapSource}
+            remembered={cache.get(r)}
+            remember={(values) => cache.set(r, values)}
+          />
+        </>
+      )}
+      {r.dos && (
+        <section className="card flow">
+          <Chart
+            title={t('Total density of states', '总态密度')}
+            xLabel="E − EF (eV)"
+            yLabel={t('states / eV / cell', '态数 / eV / 晶胞')}
+            labels={twoSpin ? ['↑', '↓'] : ['DOS']}
+            rows={r.dos.rows}
+            header={'E_minus_EF_eV,' + (twoSpin ? 'up_states_eV,down_states_eV' : 'DOS_states_eV')}
+            file="DOS"
+          />
+        </section>
+      )}
+    </div>
+  )
+}
+
+export default function AtomResults() {
+  const { t, record } = usePP()
+  const input = useRef(null)
+  const [busy, setBusy] = useState(false)
+  const [results, setResults] = useState([])
+  const [errors, setErrors] = useState([])
+  const [index, select] = useState(0)
+  const [batch, setBatch] = useState(0)
+  const [cache] = useState(() => new Map())
+  async function open(e) {
+    const files = Array.from(e.target.files)
+    e.target.value = ''
+    if (!files.length) return
+    setResults([])
+    cache.clear()
+    setErrors([])
+    setBusy(true)
+    const read = [],
+      failed = []
+    try {
+      if (files.length > 10 || files.reduce((s, f) => s + f.size, 0) > 160e6)
+        throw Error(t('Choose up to 10 files and 160 MB per batch.', '每批至多 10 个文件、160 MB。'))
+      for (const file of files) {
+        try {
+          if (file.size > (/eigenval/i.test(file.name) ? 40e6 : 80e6))
+            throw Error(t('File too large.', '文件过大。'))
+          const row = parseResult(file.name, await file.text())
+          read.push({ ...row, name: file.name })
+        } catch (e) {
+          failed.push(file.name + ' · ' + e.message)
+        }
+      }
+      setBatch((n) => n + 1)
+      select(
+        Math.max(
+          0,
+          read.findIndex((row) => row.spectrum),
+        ),
+      )
+      setResults(read)
+      if (read.length)
+        record({
+          kind: 'atom',
+          model: 'VASP',
+          title: read.map((r) => r.name).join(' · '),
+          parameters: {
+            files: read.map((r) => ({
+              name: r.name,
+              gap_eV: r.bands?.gap,
+              direct_gap_eV: r.bands?.directGap,
+              final_F_eV: r.energies?.at(-1),
+              E_F_eV: r.dos?.fermi ?? r.fermi,
+              optical_points: r.spectrum?.length,
+            })),
+          },
+          description: t(
+            'Local output analysis. Confirm convergence and run settings.',
+            '本地输出分析。请核对收敛性与计算设置。',
+          ),
+        })
+    } catch (e) {
+      failed.push(e.message)
+    } finally {
+      setErrors(failed)
+      setBusy(false)
+    }
+  }
+  const gaps = results.filter((r) => r.bands)
+  return (
+    <div className="split">
+      <section className="card flow">
+        <h3>{t('Local result files', '本地计算结果')}</h3>
+        <button className="primary" disabled={busy} onClick={() => input.current.click()}>
+          <Upload size={16} />
+          {busy ? t('Reading…', '读取中…') : t('Open results', '导入结果文件')}
+        </button>
+        <input
+          hidden
+          type="file"
+          multiple
+          aria-label={t('VASP results', 'VASP 结果文件')}
+          ref={input}
+          onChange={open}
+        />
+        <small className="muted">
+          {t(
+            'Select related files together. A new selection replaces the batch. Files stay in the browser. Check convergence separately.',
+            '请同时选择同一体系的文件。新选择会替换本批数据。文件仅在浏览器中解析，请另行确认收敛性。',
+          )}
+        </small>
+        {errors.map((error, i) => (
+          <small key={i} role="alert">
+            {error}
+          </small>
+        ))}
+        {results.map((r, i) => (
+          <button
+            key={i}
+            aria-pressed={i === index}
+            className={i === index ? 'primary' : 'outline'}
+            onClick={() => select(i)}
+          >
+            {r.name}
+          </button>
+        ))}
+        <div className="tablewrap">
+          <table>
+            <tbody>
+              <tr>
+                <th>vasprun.xml</th>
+                <td>{t('Bands, DOS, energy, optics', '带边、态密度、能量、光学')}</td>
+              </tr>
+              <tr>
+                <th>OUTCAR</th>
+                <td>{t('Energy, EF, optics', '能量、费米能、光学')}</td>
+              </tr>
+              <tr>
+                <th>EIGENVAL</th>
+                <td>{t('Band edges', '能带边缘')}</td>
+              </tr>
+              <tr>
+                <th>DOSCAR</th>
+                <td>{t('Total DOS', '总态密度')}</td>
+              </tr>
+              <tr>
+                <th>OSZICAR</th>
+                <td>{t('Ionic steps', '离子步能量')}</td>
+              </tr>
+              <tr>
+                <th>CSV</th>
+                <td>{t('Absorption', '吸收谱')} · eV, cm⁻¹</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <small>
+          {t(
+            'EIGENVAL ≤ 40 MB, others ≤ 80 MB each. 10 files / 160 MB total.',
+            'EIGENVAL 至多 40 MB，其他文件各 80 MB。每批最多 10 个文件、160 MB。',
+          )}
+        </small>
+        <details>
+          <summary>AM1.5G · ASTM G173-03</summary>
+          <pre>{spectrumNotice}</pre>
+        </details>
+      </section>
+      {results[index] ? (
+        <Analysis
+          key={batch + '-' + index}
+          result={results[index]}
+          cache={cache}
+          gapSource={gaps.length === 1 ? gaps[0] : null}
+        />
+      ) : (
+        <section className="card flow">
+          <h3>{t('Estimate SLME from absorption', '从吸收谱估算 SLME')}</h3>
+          <p>
+            {t(
+              'Open a completed LOPTICS vasprun.xml or OUTCAR. Alternatively, import a two-column spectrum with ascending photon energy in eV and α in cm⁻¹.',
+              '导入 LOPTICS 输出的 vasprun.xml、OUTCAR，或两列吸收谱，第一列为递增光子能量（eV），第二列为吸收系数（cm⁻¹）。',
+            )}
+          </p>
+          <p>
+            {t(
+              'Provide Eg and Eda. A static, spin-degenerate EIGENVAL can supply candidate gaps. The spectrum should span the onset through at least 4.43 eV.',
+              '需提供基本带隙 Eg 与直接允许跃迁能 Eda。静态、自旋简并 EIGENVAL 可提供候选带隙。光谱建议从吸收边以下覆盖到至少 4.43 eV。',
+            )}
+          </p>
+        </section>
+      )}
+    </div>
+  )
+}

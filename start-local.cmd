@@ -15,10 +15,10 @@ if not exist ".venv\Scripts\python.exe" (
   if errorlevel 1 goto fail
 )
 ".venv\Scripts\python.exe" -c "import sys; assert sys.version_info >= (3,11)" || goto fail
-if not exist ".venv\perovpilot-0.2-ready" (
+if not exist ".venv\perovpilot-0.3-ready" (
   echo Installing Python dependencies in the project environment...
   ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto fail
-  echo installed > ".venv\perovpilot-0.2-ready"
+  echo installed > ".venv\perovpilot-0.3-ready"
 )
 echo Open http://127.0.0.1:8765/ once the server starts. Press Ctrl+C to stop.
 ".venv\Scripts\python.exe" -m perovpilot.start

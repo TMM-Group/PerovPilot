@@ -1,0 +1,52 @@
+# Scholar · PDF evidence and J–V curves
+
+## 从论文到曲线
+
+1. 在 **Scholar → 导入** 中选择本地 PDF。网页版只在首次需要时加载随应用发布的 PDF.js 和解析进程。无需账号、模型密钥或 Python。离线单文件版内含解析器。
+2. 在 **候选数据** 中筛选器件参数、工艺与测试或器件结构。根据页码和摘录核对样品、器件面积、扫描方向、测试条件及单位。点击 **当前类别 CSV** 导出筛选结果，文献库的 JSON 导出包含完整候选记录和已识别的扫描表。
+3. 如果识别出带单位的两列电压和电流密度或电流扫描表，可直接查看曲线。只有 Voc、Jsc、FF 和 PCE 汇总值时，无法唯一确定曲线。请使用原图取点。
+4. 选择 **提取 J–V / I–V 曲线**。页码旁的问号仅表示本页提及相关关键词。找到线性坐标图，输入横轴和纵轴的两个端点值与单位，按左下、右下、左上的顺序点击三个角。可放大并滚动到目标图。
+5. 按扫描顺序点选同一条曲线，覆盖短路和开路两个交点，在拐点附近多取点。也可使用 **按颜色追踪** 点击清晰的彩色曲线。检查叠加的洋红色点，必要时在轨迹两端补取图中可见的点。灰黑、重叠或断续曲线宜手动取点。切换取点方式、页面或关闭原图会清除未导出的选点。
+6. I–V 电流必须填写正的有效面积（cm²），再转换为电流密度。确认入射功率，默认值为 100 mW/cm²。**送至 Analyst** 仅接受电压严格单调、包含或跨过 V = 0、且电流只有一个非零电压过零点的扫描。可继续在 Device 拟合。导出的曲线 JSON 含原始点、单位、来源和标定信息，CSV 保留原始电压与电流方向，转换至 V 和 mA/cm²。
+
+## Data and privacy
+
+Open **Scholar → Import** and select a trusted local PDF. The Pages build loads the PDF reader and worker from the same site on demand. The single-file build includes both. Reading and rendering run in the browser without sending PDF bytes to the server. Extracted bibliographic records, snippets, table values and study history can persist in browser storage. Reimport the original file after reloading to view figures again. Use Settings to clear local records. Crossref searches send the typed query. For optional Pilot model requests, see [agent data boundaries](agents.md).
+
+Limits are 10 MiB, 100 pages and 500,000 extracted characters per PDF. Password-protected documents must be unlocked first. There is no OCR. Pages without selectable text can still be viewed and digitized if the renderer supports their images and fonts. Very large embedded images, unusual font encodings and some codecs may not render correctly. The reader caps individual images at 16 million pixels and fits the page within 2400 × 3400 pixels. Check the original document for missing content.
+
+## Evidence and provenance
+
+- Use **Device**, **Process** or **Layers** to filter candidates by field. **Filtered evidence CSV** exports all matching rows for the selected article. Library JSON includes the records and candidate scan tables. Evidence contains file, PDF page, snippet and a candidate flag. Page numbers start at the first PDF page, independently of journal pagination.
+- Rules recognize explicit units and bilingual labels for common performance values, band gap, thickness, area, rotation rate, heating conditions, concentrations, scan rate and illumination. Solvent mentions, atmosphere and AM 1.5 labels are additional leads. Verify the function of each chemical in context. A nearby processing verb helps identify temperature and duration. A stack requires at least three separated layers beginning with a recognized substrate or layer. The reported order is preserved. Metadata, multi-column reading order, broken words, missing glyphs and superscripts can all produce errors.
+- A supported performance table has a sample label, Voc and Jsc in either order, then FF and PCE. A unitless FF between zero and one in this layout is interpreted as a fraction. Check each label and original row before use. Text candidates can belong to different devices, simulations or cited studies. Scalar metrics alone never generate a curve.
+- Up to 500 evidence items and 12 raw scan tables with 5000 points total are retained per document. Detection looks for two labeled columns with explicit voltage and current or current-density units, followed by at least three numeric rows. The per-page caps are eight tables and 2500 points. Unsupported layouts require manual review. Forward and reverse scans must be separated.
+
+## Digitize a figure
+
+Choose **Digitize J–V / I–V** and select a page. A question mark indicates a keyword hit. Use level, linear axes only. Enter axis units and printed limits. Mark the lower left, lower right and upper left corners in that order. Zoom and scroll to inspect a small panel. For a plotted pixel at (x, y), the horizontal value is X₀ + (x − x₀)(X₁ − X₀)/(x₁ − x₀). The vertical value follows the same rule, accounting for downward image coordinates.
+
+Pick points in one scan direction, including both intercepts and several points around the knee. **Trace color** searches in both horizontal directions from a selected colored pixel, following nearby matching pixels column by column. It skips gaps without filling them and stops after seven consecutive missing columns. Markers, nearby series, line widths and antialiasing can shift or interrupt a trace. Check the magenta overlay. Add visible missing endpoints manually or use manual selection for gray or overlapping curves. Switching mode, page or closing the figure clears unsaved selections.
+
+The displayed value per pixel is a scale estimate. Line thickness, calibration and image quality can introduce larger errors. Optional snapping sets only the closest sample on each axis to zero within two rendered pixels. Verify those crossings visually. Do not extrapolate a missing crossing.
+
+Set the active area in cm² for raw current, and verify the incident power (default 100 mW/cm²). **Open in Analyst** uses the same polarity normalization, monotone-sweep checks and piecewise linear interpolation as a CSV import. A scan must cover zero voltage with nonzero current and exactly one nonzero-voltage current crossing. Analyst reports Voc, Jsc, FF, PCE and the maximum-power point. Sparse curves can distort the maximum. Compare results with the paper for the same sample and scan.
+
+**J–V CSV** uses V and mA/cm² with original signs. **Source + data JSON** preserves the file, DOI where available, page, method, axis units, original point values and figure calibration when applicable. Valid scans also include normalized points, metrics, power and any area conversion. Interpret all reconstructed curves as estimates.
+
+## Verification
+
+Run `node --test tests/scholar*.test.mjs` for synthetic checks of metadata, units, sample labels, table recognition, calibration, tracing, file retention, CSV escaping and Analyst calculations. To exercise the browser without a published article, import the following synthetic text as a TXT file or print it to a text-layer PDF. The table should give Voc = 1.1 V and Jsc = 20 mA/cm².
+
+```text
+Synthetic cell
+Glass/ITO/NiOx/Perovskite/C60/Ag
+Spin coated at 3000 rpm and annealed at 110 °C for 20 min.
+Voltage (mV) Current (mA)
+0 2.0
+500 1.9
+900 1.7
+1100 0
+```
+
+Use 0.1 cm² for this synthetic example only.

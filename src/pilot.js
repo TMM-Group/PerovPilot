@@ -136,7 +136,7 @@ export function report(s) {
     plain(s.prompt),
     plain(s.description),
   ]
-  if (m)
+  if (m && m.voc != null)
     lines.push(
       '',
       '| Voc (V) | Jsc (mA/cm²) | FF (%) | PCE (%) | Vmp (V) | Jmp (mA/cm²) |',
@@ -169,10 +169,29 @@ export function report(s) {
     lines.push(
       '',
       ['stack', 'hysteresis'].includes(s.kind)
-        ? 'Three-layer heterojunction with neutral interface SRH traps. Electronic current excludes displacement and ion currents.'
+        ? 'Multilayer heterojunction with neutral interface SRH traps. Electronic current excludes displacement and ion currents.'
         : 'Ideal selective contacts, homogeneous absorber and SRH recombination. This simulation omits mobile ions, transport layers and ageing.',
       'Max current variation (mA/cm²) ' + s.current_error,
     )
+  if (s.kind === 'tandem') {
+    lines.push(
+      '',
+      '## ' + s.connection + ' tandem',
+      '',
+      'PCE ' + s.metrics.pce.toFixed(4) + '% · |ΔJsc| ' + s.mismatch_mA_cm2.toFixed(4) + ' mA/cm²',
+      ...s.subcells.map(
+        (c, i) =>
+          (i ? 'Bottom' : 'Top') +
+          ' · Jsc ' +
+          c.metrics.jsc.toFixed(4) +
+          ' mA/cm² · Voc ' +
+          c.metrics.voc.toFixed(4) +
+          ' V · PCE ' +
+          c.metrics.pce.toFixed(4) +
+          '%',
+      ),
+    )
+  }
   if (s.reverse)
     lines.push(
       '',

@@ -1,12 +1,23 @@
 import React, { useState } from 'react'
-import { Download, Play } from 'lucide-react'
+import { Play } from 'lucide-react'
 import { scanStack, solveStack, stackDefaults } from './stack.js'
+import { solveTandem, matchTandem } from './tandem.js'
+import { DeviceCurves, Profile } from './DeviceCurves.jsx'
+import {
+  deviceDefaults,
+  tandemInputs,
+  stackInput,
+  tandemInput,
+  OpticalFields,
+  Structure,
+  TandemFields,
+} from './DeviceStructures.jsx'
 import { fitJV } from './fit.js'
 import { DeviceExtras, FitFields, StackFields, externalStack } from './DeviceExtras.jsx'
 import { solveDD } from './drift.js'
 import { initialDD, initialDiode, diode, thicknessSeries } from './pilot.js'
-import { JV, Plot } from './visuals.jsx'
-import { usePP, post, save } from './util.js'
+import { JV } from './visuals.jsx'
+import { usePP, post } from './util.js'
 const ddNames = [
   ['thickness_nm', 'Thickness', '吸收层厚度', 'nm', 100, 1200],
   ['bandgap_ev', 'Bandgap', '带隙', 'eV', 1, 2.3],
@@ -38,31 +49,9 @@ export async function sweep(ds, base, python) {
 }
 export function DeviceDetails({ s }) {
   const { t } = usePP()
-  const [profile, setProfile] = useState('phi')
-  const lines = profile === 'phi' ? ['phi'] : profile === 'band' ? ['ec', 'ev'] : ['n', 'p']
-  const axis = profile === 'phi' ? 'φ (V)' : profile === 'band' ? 'E (eV)' : 'log₁₀ (cm⁻³)'
-  const profileData = () =>
-    save(
-      'PerovPilot-short-circuit.csv',
-      'x_nm,phi_V,n_cm-3,p_cm-3,Ec_eV,Ev_eV' +
-        (s.profile[0].layer ? ',layer,ion_initial_cm-3,ion_turn_cm-3,ion_end_cm-3' : '') +
-        '\n' +
-        s.profile
-          .map((r, i) =>
-            [
-              r.x,
-              r.phi,
-              r.n,
-              r.p,
-              r.ec,
-              r.ev,
-              ...(r.layer ? [r.layer, r.ion, s.ion_turn?.[i], s.ion_end?.[i]] : []),
-            ].join(','),
-          )
-          .join('\n'),
-    )
   return (
     <>
+      {s.parameters?.area_cm2 && (s.subcells || s.layers) && <DeviceCurves key={s.kind} s={s} />}
       <DeviceExtras s={s} />
       {s.series && (
         <section className="card flow">
@@ -105,38 +94,10 @@ export function DeviceDetails({ s }) {
           </small>
         </section>
       )}
-      {s.profile && (
-        <section className="card flow">
-          <div className="row">
-            <h3>{t('Short-circuit profile', '短路状态分布')}</h3>
-            <button className="icon" title={t('Download profile', '下载分布数据')} onClick={profileData}>
-              <Download />
-            </button>
-          </div>
-          <div className="tabs">
-            {[
-              ['phi', t('Potential', '电势')],
-              ['band', t('Band edges', '带边')],
-              ['carriers', t('Carriers', '载流子')],
-            ].map(([k, l]) => (
-              <button key={k} className={profile === k ? 'selected' : ''} onClick={() => setProfile(k)}>
-                {l}
-              </button>
-            ))}
-          </div>
-          <Plot
-            xLabel="x (nm)"
-            yLabel={axis}
-            series={lines.map((k) => ({
-              label: k,
-              curve: s.profile.map((p) => ({ v: p.x, j: profile === 'carriers' ? Math.log10(p[k]) : p[k] })),
-            }))}
-          />
-          <small>
-            {s.model}. {t('Current variation', '电流守恒误差')} ≤ {s.current_error.toExponential(2)} mA/cm²
-          </small>
-        </section>
-      )}
+      {s.profile && <Profile key={'profile-' + s.kind} s={s} />}
+      {s.subcells?.map((cell, i) => (
+        <Profile key={i} s={cell} label={i ? 'bottom' : 'top'} />
+      ))}
     </>
   )
 }
@@ -153,7 +114,8 @@ export default function Device() {
     })
   }
   const [mode, setMode] = useState(measured ? 'jvfit' : 'stack'),
-    [extra, setExtra] = useState({ ...stackDefaults, vmax: 1.3 }),
+    [extra, setExtra] = useState(deviceDefaults),
+    [pair, setPair] = useState(tandemInputs),
     [source, setSource] = useState(measured),
     [fit, setFit] = useState({ temp: 300, pin: measured?.metrics.pin || 100 }),
     [di, setDi] = useState(initialDiode),
@@ -161,11 +123,14 @@ export default function Device() {
     [ds, setDs] = useState('300, 500, 700')
   const multi = mode === 'sweep',
     fast = mode === 'diode',
+    tandem = mode === '2T' || mode === '4T',
     fitting = mode === 'jvfit',
     external = mode === 'simss' || mode === 'zimt',
     stack = external || mode === 'stack' || mode === 'hysteresis'
   const names = {
     stack: t('Multilayer heterojunction', '多层异质结'),
+    '2T': t('2T tandem · series', '2T 叠层 · 串联'),
+    '4T': t('4T tandem · independent', '4T 叠层 · 独立输出'),
     hysteresis: t('Ion migration & hysteresis', '离子迁移与迟滞'),
     jvfit: t('Fit experimental J–V', '实验 J–V 拟合'),
     simss: 'SIMsalabim · SimSS',
@@ -179,19 +144,37 @@ export default function Device() {
     try {
       const p = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, Number(v)]))
       notify('')
+      if (tandem) {
+        const solve = e.nativeEvent.submitter?.value === 'match' ? matchTandem : solveTandem
+        const out = solve(tandemInput(pair, mode))
+        if (out.matched)
+          setPair({ ...pair, top: { ...pair.top, thickness_nm: out.parameters.top.thickness_nm } })
+        const title =
+          names[mode] + ' · ' + out.subcells.map((s) => s.parameters.bandgap_ev).join(' / ') + ' eV'
+        showResult(record({ ...out, title, description: out.model }))
+        return
+      }
       if (stack || fitting) {
-        const { vmax, ...extras } = Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, Number(v)]))
-        const inputs = { ...extras, ...p }
+        const inputs = external
+          ? { ...Object.fromEntries(Object.keys(stackDefaults).map((k) => [k, Number(extra[k])])), ...p }
+          : { ...stackInput(extra), ...p }
         const out = fitting
           ? fitJV(source.curve, { temp: +fit.temp, pin: +fit.pin })
           : external
-            ? await externalStack(mode, inputs, vmax)
+            ? await externalStack(mode, inputs, +extra.vmax)
             : mode === 'stack'
               ? solveStack(inputs)
               : scanStack(inputs)
         const item = record({
           ...out,
-          title: names[mode] + ' · ' + (fitting ? source.title : p.thickness_nm + ' nm'),
+          title:
+            names[mode] +
+            ' · ' +
+            (fitting
+              ? source.title
+              : (external ? '' : inputs.architecture === 'pin' ? 'p-i-n · ' : 'n-i-p · ') +
+                p.thickness_nm +
+                ' nm'),
           description: fitting ? out.model : gapHint || out.model,
         })
         showResult(item)
@@ -217,7 +200,16 @@ export default function Device() {
       const item = record({ ...result, title, description: !fast && gapHint ? gapHint : '' })
       showResult(item)
     } catch (err) {
-      notify(err.message)
+      const translations = {
+        'Use a wider bandgap for the top cell.': '顶电池带隙必须大于底电池带隙。',
+        'No Jsc match bracketed at 100 and 1200 nm. Adjust optical inputs.':
+          '顶电池厚度在 100 和 1200 nm 两端未形成电流匹配区间，请调整带隙或吸收系数。',
+        'Generation exceeds 100 mW/cm². Reduce generation or thickness.':
+          '光生率超过 100 mW/cm² 的入射功率预算。请降低光生率或减小厚度。',
+        '2T needs decreasing subcell J(V). Check the stack, offsets or bias grid.':
+          '2T 要求子电池电流随电压单调下降，请检查层序、带边偏移或偏压步长。',
+      }
+      notify(t(err.message, translations[err.message] || err.message))
     } finally {
       setBusy(false)
     }
@@ -229,7 +221,12 @@ export default function Device() {
         <select
           disabled={busy}
           value={mode}
-          onChange={(e) => setMode(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value
+            if (next === '2T')
+              setPair({ ...pair, bottom: { ...pair.bottom, architecture: pair.top.architecture } })
+            setMode(next)
+          }}
           aria-label="Device model"
         >
           {Object.entries(names).map(([k, label]) => (
@@ -241,7 +238,9 @@ export default function Device() {
           <option value="sweep">{t('Thickness sweep · 1D', '一维厚度扫描')}</option>
           <option value="diode">{t('Single diode', '单二极管')}</option>
         </select>
-        {fitting ? (
+        {tandem ? (
+          <TandemFields data={pair} update={setPair} connection={mode} absorberFields={ddNames} />
+        ) : fitting ? (
           <FitFields source={source} setSource={setSource} data={fit} update={setFit} />
         ) : (
           <>
@@ -249,17 +248,17 @@ export default function Device() {
               {stack
                 ? mode === 'hysteresis'
                   ? t(
-                      'HTL / perovskite / ETL. Quasistatic electrons and holes coupled to time-dependent ionic drift and diffusion.',
-                      '空穴层 / 钙钛矿 / 电子层。准静态电子、空穴与随时间演化的离子漂移扩散耦合。',
+                      'Quasistatic electrons and holes coupled to time-dependent ionic drift and diffusion.',
+                      '准静态电子、空穴与随时间演化的离子漂移扩散耦合。',
                     )
                   : external
                     ? t(
-                        'Run a local SIMsalabim 5.37 binary. Use a maximum bias above Voc. ZimT uses an equilibrium initial state.',
-                        '调用本机 SIMsalabim 5.37，最高偏压须高于开路电压。ZimT 从稳态开始扫描。',
+                        'Local SIMsalabim 5.37 · fixed HTL / PVK / ETL only, uniform generation. Use a maximum bias above Voc. ZimT uses an equilibrium initial state.',
+                        '本机 SIMsalabim 5.37 仅支持固定的 HTL / PVK / ETL 三层结构、均匀光生率。最高偏压须高于开路电压。ZimT 从稳态开始扫描。',
                       )
                     : t(
-                        'HTL / perovskite / ETL. Coupled Poisson and carrier transport with bulk and interface SRH recombination.',
-                        '空穴层 / 钙钛矿 / 电子层。自洽求解泊松方程与载流子输运，包含体相及界面 SRH 复合。',
+                        'Coupled Poisson and carrier transport with bulk and interface SRH recombination.',
+                        '自洽求解泊松方程与载流子输运，包含体相及界面 SRH 复合。',
                       )
                 : fast
                   ? t('Equivalent circuit. No spatially resolved layers.', '等效电路，不解析空间分布。')
@@ -283,6 +282,7 @@ export default function Device() {
                 </a>
               </p>
             )}
+            {stack && !external && <Structure data={{ ...extra, ...dd }} update={setExtra} />}
             {stack && <h3>{t('Absorber', '吸收层')}</h3>}
             {multi && (
               <label>
@@ -311,6 +311,7 @@ export default function Device() {
               ))}
             </div>
             {!fast && gapHint && <p className="notice">{gapHint}</p>}
+            {stack && !external && <OpticalFields data={extra} update={setExtra} />}
             {stack && <StackFields mode={mode} data={extra} update={setExtra} />}
             <small>
               {t('Incident power', '入射功率')} 100 mW/cm² ·{' '}
@@ -322,17 +323,24 @@ export default function Device() {
             </small>
           </>
         )}
-        <button
-          disabled={busy || (fitting && !source) || (external && !api.simsalabim?.[mode])}
-          className="primary"
-        >
-          <Play size={16} />
-          {busy
-            ? t('Solving…', '计算中…')
-            : fitting
-              ? t('Fit curve', '拟合曲线')
-              : t('Run simulation', '运行仿真')}
-        </button>
+        <div className={tandem || stack ? 'device-submit' : ''}>
+          <button
+            disabled={busy || (fitting && !source) || (external && !api.simsalabim?.[mode])}
+            className="primary full"
+          >
+            <Play size={16} />
+            {busy
+              ? t('Solving…', '计算中…')
+              : fitting
+                ? t('Fit curve', '拟合曲线')
+                : t('Run simulation', '运行仿真')}
+          </button>
+        </div>
+        {mode === '2T' && (
+          <button type="submit" value="match" disabled={busy} className="outline">
+            {t('Match Jsc by varying top thickness', '调节顶电池厚度匹配短路电流')}
+          </button>
+        )}
         <button
           type="button"
           className="link"
@@ -342,7 +350,11 @@ export default function Device() {
               setFit({ temp: 300, pin: measured?.metrics.pin || 100 })
               return
             }
-            if (stack) setExtra({ ...stackDefaults, vmax: 1.3 })
+            if (tandem) {
+              setPair(tandemInputs)
+              return
+            }
+            if (stack) setExtra(deviceDefaults)
             update(fast ? initialDiode : initialDD)
             if (!fast) setGapHint('')
             setDs('300, 500, 700')
@@ -367,7 +379,7 @@ export default function Device() {
         {deviceRun.reverse && (
           <small>{t('Forward scan · see both directions below', '正向扫描 · 下方对照正反扫')}</small>
         )}
-        <JV s={deviceRun} />
+        {deviceRun.curve && <JV s={deviceRun} />}
         <DeviceDetails s={deviceRun} />
         <details className="card">
           <summary>{t('Parameters used for this result', '本次结果实际使用的参数')}</summary>

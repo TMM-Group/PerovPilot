@@ -2,18 +2,119 @@ import React, { useState } from 'react'
 import { BookOpen, Globe2, Upload, Search, ArrowUpRight, Download } from 'lucide-react'
 import { usePP, save, post } from './util.js'
 import { shanHaiPapers, crossref, parseRIS, extractPaper, findPapers, mergePapers } from './scholar.js'
+import { evidenceCSV } from './scholarEvidence.js'
+import { DocumentTools } from './ScholarCurve.jsx'
 
-export async function readDocs(file, api) {
-  if (file.size > 10 * 1024 ** 2) throw Error('Use a document under 10 MiB.')
+export async function readDocs(file, _api, progress) {
+  if (file.size > 10 * 1024 ** 2) throw Error('Use a document under 10 MiB. 文件不能超过 10 MiB。')
   if (/\.pdf$/i.test(file.name)) {
-    if (!api)
-      throw Error(
-        'PDF 需要本地 Python 服务。请用源码包启动服务，或导入 RIS / TXT。 PDF requires the local Python server.',
-      )
-    return [extractPaper((await post('pdf', file, true)).pages, file.name)]
+    const { readPDF } = await import('./pdfReader.js')
+    return [await readPDF(file, progress)]
   }
   const text = await file.text()
   return /\.ris$/i.test(file.name) ? parseRIS(text) : [extractPaper(text.split('\f'), file.name)]
+}
+
+const labels = {
+  Temperature: '温度',
+  Duration: '时间',
+  Rotation: '转速',
+  Concentration: '浓度',
+  Method: '工艺',
+  'Scan rate': '扫描速率',
+  Illumination: '光强',
+  Thickness: '厚度',
+  Area: '面积',
+  Architecture: '结构',
+  Stack: '层序',
+  'Band gap': '带隙',
+  Humidity: '湿度',
+  Solvent: '溶剂线索',
+  Atmosphere: '气氛',
+  Spectrum: '光谱',
+}
+function Evidence({ paper, initial }) {
+  const { t } = usePP()
+  const [count, setCount] = useState(10)
+  const [category, choose] = useState('all')
+  const categories = [
+    ['all', 'All', '全部'],
+    ['device', 'Device', '器件参数'],
+    ['process', 'Process', '工艺与测试'],
+    ['stack', 'Layers', '器件结构'],
+  ]
+  const matches = (c) =>
+    c === 'all' ? paper.evidence : paper.evidence.filter((e) => (e.category || 'device') === c)
+  const list = matches(category)
+  return (
+    <details open={initial}>
+      <summary>
+        {t('Candidate values · verify against source', '候选数据 · 请对照原文核实')} ({paper.evidence.length})
+      </summary>
+      {paper.documents?.length > 0 && (
+        <>
+          <p>
+            {t(
+              'Candidates can refer to different samples or cited studies. Check the page and sample before combining values.',
+              '候选项可能来自不同样品或引用文献。合并前请核实页码和样品。',
+            )}
+          </p>
+          <div className="inline">
+            {categories.map(([key, en, zh]) => (
+              <button
+                className={category === key ? 'link badge' : 'link'}
+                key={key}
+                aria-pressed={category === key}
+                disabled={!matches(key).length}
+                onClick={() => {
+                  choose(key)
+                  setCount(10)
+                }}
+              >
+                {t(en, zh)} · {matches(key).length}
+              </button>
+            ))}
+            <button
+              className="link"
+              onClick={() =>
+                save('Scholar-evidence.csv', '\uFEFF' + evidenceCSV(paper, list), 'text/csv;charset=utf-8')
+              }
+            >
+              <Download size={15} />
+              {t('Filtered evidence', '当前类别')} CSV
+            </button>
+          </div>
+        </>
+      )}
+      {list.slice(0, count).map((e, j) => (
+        <div key={j} className="evidence" style={{ marginTop: 7, fontSize: 14 }}>
+          {e.layers ? (
+            <div className="inline scholar-stack">
+              {e.layers.map((layer, n) => (
+                <React.Fragment key={n}>
+                  {n > 0 && '→'}
+                  <span className="badge">{layer}</span>
+                </React.Fragment>
+              ))}
+            </div>
+          ) : (
+            <b>
+              {t(e.field, labels[e.field] || e.field)} {e.value} {e.unit}
+            </b>
+          )}
+          {e.sample && <> · {e.sample}</>} · {e.page ? 'p. ' + e.page : t('Abstract', '摘要')}
+          {paper.documents?.length > 1 && e.source && <> · {e.source}</>}
+          <br />
+          {e.snippet}
+        </div>
+      ))}
+      {count < list.length && (
+        <button className="link" onClick={() => setCount((n) => n + 20)}>
+          {t('Show more candidates', '显示更多候选项')}
+        </button>
+      )}
+    </details>
+  )
 }
 export function Papers({ items }) {
   const { t } = usePP()
@@ -52,27 +153,10 @@ export function Papers({ items }) {
               <p>{p.abstract}</p>
             </details>
           )}
-          {p.evidence.length > 0 && (
-            <details open={i === 0}>
-              <summary>
-                {t('Candidate values · verify against source', '候选数据 · 请对照原文核实')} (
-                {p.evidence.length})
-              </summary>
-              {p.evidence.slice(0, 30).map((e, j) => (
-                <p className="evidence" key={j}>
-                  <b>
-                    {e.field} {e.value} {e.unit}
-                  </b>{' '}
-                  · {e.page ? 'p. ' + e.page : t('Abstract', '摘要')}
-                  <br />
-                  {e.snippet}
-                </p>
-              ))}
-              {p.evidence.length > 30 && (
-                <small>{t('Export JSON to see all candidates.', '导出 JSON 查看所有候选数据。')}</small>
-              )}
-            </details>
-          )}
+          {p.documents?.map((doc) => (
+            <DocumentTools doc={doc} paper={p} key={doc.source} />
+          ))}
+          {p.evidence.length > 0 && <Evidence paper={p} initial={i === 0} />}
         </article>
       ))}
       {show < items.length && (
@@ -147,8 +231,22 @@ export default function Scholar() {
         setOnline(null)
         setStatus('')
         setOffset(0)
-      } else add(await readDocs(file, api.ok))
+      } else {
+        const isPDF = /\.pdf$/i.test(file.name)
+        if (isPDF) setStatus(t('Opening PDF…', '正在打开 PDF…'))
+        const items = await readDocs(file, api.ok, (n, total) =>
+          setStatus(t('Reading PDF', '正在读取 PDF') + ' · ' + n + ' / ' + total),
+        )
+        add(items)
+        if (isPDF) {
+          setCatalog(null)
+          setOnline(null)
+          setQuery('')
+          setOffset(0)
+        }
+      }
     } catch (e) {
+      setStatus('')
       notify(e.message)
     } finally {
       setBusy(false)
@@ -223,8 +321,8 @@ export default function Scholar() {
         </div>
         <small>
           {t(
-            'Local filtering is automatic. Only a Crossref search sends keywords online. Load ShanHai’s catalog.json to preview records and import matching pages. PDF extraction uses the local service.',
-            '输入时自动筛选本地文献。仅点击 Crossref 才联网发送关键词。导入山海 catalog.json 可预览并分批合并题录。解析 PDF 需要本地服务。',
+            'Local filtering is automatic. Only a Crossref search sends keywords online. Load ShanHai’s catalog.json to preview records and import matching pages. PDFs are read in this browser. Extracted values and excerpts are saved locally.',
+            '输入时自动筛选本地文献。仅点击 Crossref 才联网发送关键词。导入山海 catalog.json 可预览并分批合并题录。在浏览器内解析 PDF，提取值和原文片段保存在本机。',
           )}
         </small>
         {api.shanhai ? (

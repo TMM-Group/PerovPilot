@@ -1,0 +1,128 @@
+.thread {
+  margin: 0 0 15px;
+  overflow-wrap: anywhere;
+}
+.thread > .row {
+  border-bottom: 1px solid #dce5e8;
+  padding: 0 0 10px;
+}
+.thread > .row b,
+.answer-label {
+  color: var(--green);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.messages {
+  max-height: min(53vh, 680px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-right: 9px;
+  scrollbar-width: thin;
+}
+.messages article {
+  margin: 14px 0;
+}
+.messages p {
+  white-space: pre-wrap;
+  line-height: 1.65;
+  font-size: 16px;
+  color: inherit;
+}
+.messages .question {
+  margin: 0 0 12px auto;
+  background: #e0f3ef;
+  border-radius: 15px 15px 2px 15px;
+  padding: 9px 16px;
+  width: fit-content;
+  max-width: 88%;
+}
+.answer-label {
+  font-size: 13px;
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+.grounding {
+  padding: 6px 0 3px;
+  display: block;
+  max-width: 100%;
+  font-size: 14px;
+  color: var(--dim);
+}
+.grounding summary {
+  font-size: 14px;
+  font-weight: 500;
+}
+.grounding > div {
+  padding: 12px 14px;
+  margin-top: 6px;
+  border-left: 2px solid #87cfc2;
+  background: #fff;
+}
+.grounding p,
+.messages a,
+.warning,
+.warning button.link {
+  font-size: 14px;
+}
+.messages a {
+  display: block;
+  margin-top: 5px;
+}
+.messages .warning {
+  display: block;
+  color: #96590b;
+  margin: 7px 0;
+}
+.prompt .toggles {
+  display: flex;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+}
+.prompt .toggles label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dim);
+  font-size: 13px;
+  cursor: pointer;
+}
+.prompt .toggles input {
+  margin: 0;
+}
+.samples {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 18px;
+  margin: 12px 0;
+}
+.samples .link {
+  font-size: 14px;
+  white-space: normal;
+  text-align: left;
+}
+@media (max-width: 600px) {
+  .messages p {
+    font-size: 15px;
+  }
+  .messages {
+    max-height: 43vh;
+  }
+  .prompt .privacy {
+    line-height: 1.45;
+  }
+  .samples {
+    gap: 5px 12px;
+  }
+  .samples .link {
+    font-size: 13px;
+  }
+  .grounding > div {
+    padding: 8px;
+  }
+  .messages .question {
+    max-width: 95%;
+  }
+}

@@ -14,7 +14,7 @@ Direct
 0 0.5 0.5
 `
 
-const atomElements = new Set(
+export const atomElements = new Set(
   (
     'H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr ' +
     'Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm ' +
@@ -27,7 +27,7 @@ function atomVerify(allowed, message) {
   if (!allowed) throw new Error(message)
 }
 
-function atomNumber(token) {
+export function atomNumber(token) {
   const s = String(token).trim().replace(/[Dd]/, 'e')
   const n = Number(s)
   atomVerify(
@@ -148,23 +148,9 @@ export function analyzePOSCAR(text) {
   }
 }
 
-/** Draft PBE nonmagnetic bulk settings. Confirm convergence and supply licensed POTCAR separately. */
-export function vaspInputs(text, settings = {}) {
-  const x = analyzePOSCAR(text)
-  const encut = atomNumber(settings.encut ?? 520)
-  const spacing = atomNumber(settings.kspacing ?? 0.2)
-  const mode = settings.mode ?? 'static'
-  atomVerify(encut > 0 && spacing > 0, 'ENCUT and reciprocal spacing must both be positive.')
-  atomVerify(['static', 'relax'].includes(mode), 'Select static or relax.')
-  const grid = atomReciprocal(x.lattice, x.volume).map((v) =>
-    Math.max(1, Math.ceil((2 * Math.PI * atomNorm(v)) / spacing)),
-  )
-  atomVerify(
-    grid.every((n) => Number.isSafeInteger(n) && n <= 1000),
-    'Unreasonable k mesh. Check spacing and cell units.',
-  )
+export function directPOSCAR(x) {
   const format = (vector) => vector.map((v) => v.toPrecision(16)).join(' ')
-  const POSCAR = [
+  return [
     (x.title || x.formula).slice(0, 40),
     '1.0',
     ...x.lattice.map(format),
@@ -175,6 +161,31 @@ export function vaspInputs(text, settings = {}) {
     ...x.sites.map(({ frac, flags }) => format(frac) + (flags ? ' ' + flags.join(' ') : '')),
     '',
   ].join('\n')
+}
+
+/** Draft PBE nonmagnetic bulk settings. Confirm convergence and supply licensed POTCAR separately. */
+export function vaspInputs(text, settings = {}) {
+  const x = analyzePOSCAR(text)
+  const encut = atomNumber(settings.encut ?? 520)
+  const spacing = atomNumber(settings.kspacing ?? 0.2)
+  const mode = settings.mode ?? 'static'
+  atomVerify(encut > 0 && spacing > 0, 'ENCUT and reciprocal spacing must both be positive.')
+  const sampling = settings.sampling ?? 'mesh'
+  atomVerify(['static', 'relax', 'dos', 'optics'].includes(mode), 'Select static, relax, dos or optics.')
+  atomVerify(['mesh', 'spacing'].includes(sampling), 'Use an explicit mesh or KSPACING.')
+  const nbands = mode === 'optics' ? atomNumber(settings.nbands) : null
+  atomVerify(
+    nbands === null || (Number.isSafeInteger(nbands) && nbands > 0),
+    'Set a positive integer NBANDS for optics.',
+  )
+  const grid = atomReciprocal(x.lattice, x.volume).map((v) =>
+    Math.max(1, Math.ceil((2 * Math.PI * atomNorm(v)) / spacing)),
+  )
+  atomVerify(
+    grid.every((n) => Number.isSafeInteger(n) && n <= 1000),
+    'Unreasonable k mesh. Check spacing and cell units.',
+  )
+  const POSCAR = directPOSCAR(x)
   const INCAR = [
     `SYSTEM = ${x.formula} PBE ${mode}`,
     '# Draft bulk settings. Check POTCAR order, ENMAX, k mesh, spin and SOC.',
@@ -187,7 +198,10 @@ export function vaspInputs(text, settings = {}) {
     'SIGMA = 0.05',
     'LASPH = .TRUE.',
     'LREAL = .FALSE.',
-    ...(mode === 'static'
+    ...(sampling === 'spacing' ? [`KSPACING = ${spacing}`, 'KGAMMA = .TRUE.'] : []),
+    ...(['dos', 'optics'].includes(mode) ? ['NEDOS = 2001'] : []),
+    ...(mode === 'optics' ? ['LOPTICS = .TRUE.', `NBANDS = ${nbands}`, 'CSHIFT = 0.1'] : []),
+    ...(mode !== 'relax'
       ? ['IBRION = -1', 'NSW = 0']
       : ['IBRION = 2', 'NSW = 100', 'ISIF = 2', 'EDIFFG = -0.02']),
     'LWAVE = .FALSE.',
@@ -195,11 +209,11 @@ export function vaspInputs(text, settings = {}) {
     '',
   ].join('\n')
   const KPOINTS = ['PerovPilot bulk mesh', '0', 'Gamma', grid.join(' '), '0 0 0', ''].join('\n')
-  return { POSCAR, INCAR, KPOINTS }
+  return sampling === 'spacing' ? { POSCAR, INCAR } : { POSCAR, INCAR, KPOINTS }
 }
 
 /** Kohn–Sham gap from sampled points in a nonmagnetic, spin-degenerate band insulator. */
-export function parseEIGENVAL(text) {
+export function parseEIGENVAL(text, { includeBands = false } = {}) {
   atomVerify(typeof text === 'string' && text.length <= 40_000_000, 'Provide an EIGENVAL under 40 MB.')
   const lines = text.replace(/^\uFEFF/, '').split(/\r\n?|\n/)
   const header = lines[0].trim().split(/\s+/)
@@ -225,22 +239,30 @@ export function parseEIGENVAL(text) {
   let vbm = -Infinity,
     cbm = Infinity,
     directGap = Infinity
-  let kVbm, kCbm, kDirect
+  let kVbm, kCbm, kDirect, filled
+  const bandRows = []
+  const startBand = Math.max(1, nelect / 2 - 1)
+  const endBand = Math.min(nbands, nelect / 2 + 2)
   for (let k = 0; k < nkpoints; k++) {
     const coord = numbers(4).slice(0, 3)
+    const energies = []
     let valence = -Infinity,
       conduction = Infinity
     for (let b = 1; b <= nbands; b++) {
       const [id, energy, occupation] = numbers(3)
       atomVerify(id === b, `Wrong band index at EIGENVAL line ${index}.`)
+      // VASP versions use either unit or double occupation in spin-degenerate files.
+      if (filled === undefined) filled = occupation < 1.5 ? 1 : 2
+      if (includeBands && b >= startBand && b <= endBand) energies.push(energy)
       const occupied = b <= nelect / 2
       atomVerify(
-        Math.abs(occupation - (occupied ? 2 : 0)) <= 1e-3,
+        Math.abs(occupation - (occupied ? filled : 0)) <= 1e-3,
         'Partial or inconsistent occupations. Use a spin-degenerate insulator without SOC.',
       )
       if (occupied) valence = Math.max(valence, energy)
       else conduction = Math.min(conduction, energy)
     }
+    if (includeBands) bandRows.push({ coord, energies })
     if (valence > vbm) {
       vbm = valence
       kVbm = coord
@@ -262,5 +284,38 @@ export function parseEIGENVAL(text) {
   )
   const direct = Math.abs(gap - directGap) < 1e-6
   if (direct) kVbm = kCbm = kDirect // Use a common representative in a degenerate valley.
-  return { gap, directGap, direct, vbm, cbm, kVbm, kCbm, kDirect, nkpoints, nbands, nelect }
+  return {
+    gap,
+    directGap,
+    direct,
+    vbm,
+    cbm,
+    kVbm,
+    kCbm,
+    kDirect,
+    nkpoints,
+    nbands,
+    nelect,
+    ...(includeBands ? { bandRows, startBand } : {}),
+  }
+}
+
+// Relaxed CONTCAR commonly ends in a separate velocities block.
+// Strip only an unambiguous, complete block. Leave other trailing data for strict validation.
+export function geometryOnly(text) {
+  const pieces = text.trimEnd().split(/\r?\n[ \t]*\r?\n/)
+  if (pieces.length !== 2) return text
+  try {
+    const geometry = pieces[0] + '\n'
+    const cell = analyzePOSCAR(geometry)
+    const velocities = pieces[1].trim().split(/\r?\n/)
+    if (
+      velocities.length === cell.sites.length &&
+      velocities.every((row) => row.trim().split(/\s+/).map(atomNumber).length === 3)
+    )
+      return geometry
+  } catch {
+    /* Preserve editable input if geometry validation failed. */
+  }
+  return text
 }

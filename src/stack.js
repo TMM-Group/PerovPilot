@@ -29,11 +29,69 @@ export const stackDefaults = {
   cells: 80,
   steps: 96,
 }
+// Keep the legacy three-layer parameters separate from browser-only inputs.
+// The local SimSS/ZimT adapter accepts only fields from stackDefaults.
+export const geometryDefaults = {
+  architecture: 'pin',
+  alpha_cm: 0,
+  area_cm2: 0.1,
+  doping_cm3: 0,
+  htl_acceptors: 1e17,
+  etl_donors: 1e17,
+  interlayers: [],
+}
+export const layerPresets = {
+  hole: {
+    side: 'p',
+    thickness_nm: 10,
+    mobility: 0.3,
+    epsilon_r: 10,
+    ec_shift: 0.3,
+    ev_shift: 0.02,
+    doping_cm3: -5e16,
+    lifetime_ns: 500,
+  },
+  spacer: {
+    side: 'p',
+    thickness_nm: 5,
+    mobility: 1,
+    epsilon_r: 15,
+    ec_shift: 0.03,
+    ev_shift: -0.03,
+    doping_cm3: 0,
+    lifetime_ns: 100,
+  },
+  electron: {
+    side: 'n',
+    thickness_nm: 10,
+    mobility: 0.6,
+    epsilon_r: 10,
+    ec_shift: -0.02,
+    ev_shift: -0.3,
+    doping_cm3: 5e16,
+    lifetime_ns: 500,
+  },
+}
+const layerRanges = {
+  thickness_nm: [1, 200],
+  mobility: [0.001, 100],
+  epsilon_r: [2, 80],
+  ec_shift: [-0.3, 0.6],
+  ev_shift: [-0.6, 0.3],
+  doping_cm3: [-5e17, 5e17],
+  lifetime_ns: [1, 2000],
+}
 const ranges = {
+  alpha_cm: [0, 5e5],
+  area_cm2: [1e-5, 10000],
+  doping_cm3: [-5e17, 5e17],
+  htl_acceptors: [0, 5e17],
+  etl_donors: [0, 5e17],
   thickness_nm: [100, 1200],
   mobility: [0.1, 100],
   lifetime_ns: [1, 2000],
-  generation: [1e19, 1e22],
+  // Filtered AM1.5G can be much weaker, or concentrated into a thin film.
+  generation: [1e16, 5e22],
   epsilon_r: [5, 80],
   bandgap_ev: [1, 2.3],
   temperature_k: [250, 350],
@@ -52,9 +110,8 @@ const ranges = {
   steps: [60, 400],
 }
 
-export function stackParameters(input = {}, transient = false) {
-  const p = { ...stackDefaults, ...input }
-  for (const [k, [lo, hi]] of Object.entries(ranges)) {
+function checkRanges(p, bounds) {
+  for (const [k, [lo, hi]] of Object.entries(bounds)) {
     if (
       !Number.isFinite(p[k]) ||
       p[k] < lo ||
@@ -63,6 +120,19 @@ export function stackParameters(input = {}, transient = false) {
     )
       throw RangeError(k + ' must be in [' + lo + ', ' + hi + ']')
   }
+}
+export function stackParameters(input = {}, transient = false) {
+  const p = { ...stackDefaults, ...geometryDefaults, ...input }
+  checkRanges(p, ranges)
+  if (!['pin', 'nip'].includes(p.architecture)) throw RangeError('Choose pin or nip.')
+  if (!Array.isArray(p.interlayers) || p.interlayers.length > 6)
+    throw RangeError('Use up to six extra layers.')
+  p.interlayers = p.interlayers.map((a) => {
+    if (!['p', 'n'].includes(a?.side)) throw RangeError('Choose the p or n side for each layer.')
+    checkRanges(a, layerRanges)
+    if (p.bandgap_ev + a.ec_shift - a.ev_shift < 0.7) throw RangeError('Interlayer gap below 0.7 eV.')
+    return { ...a }
+  })
   if (p.generation * p.thickness_nm * 1e-7 * q * p.bandgap_ev > 0.1)
     throw RangeError('Generation exceeds 100 mW/cm². Reduce generation or thickness.')
   if (!transient) {
@@ -73,9 +143,50 @@ export function stackParameters(input = {}, transient = false) {
   return p
 }
 
+// Internally the p contact is always on the left. Inputs are ordered
+// from p to n. Displayed positions run from the illuminated face to the rear.
+export function layout(p) {
+  const extras = (side) =>
+    p.interlayers.flatMap((a, i) =>
+      a.side === side ? [{ ...a, label: side.toUpperCase() + (i + 1), index: i }] : [],
+    )
+  const htl = {
+    label: 'HTL',
+    thickness_nm: p.htl_nm,
+    mobility: p.htl_mu,
+    ec_shift: 0.5,
+    ev_shift: p.htl_offset,
+    epsilon_r: 10,
+    doping_cm3: -p.htl_acceptors,
+    lifetime_ns: 1000,
+  }
+  const etl = {
+    label: 'ETL',
+    thickness_nm: p.etl_nm,
+    mobility: p.etl_mu,
+    ec_shift: -p.etl_offset,
+    ev_shift: -0.5,
+    epsilon_r: 10,
+    doping_cm3: p.etl_donors,
+    lifetime_ns: 1000,
+  }
+  const pvk = {
+    label: 'PVK',
+    thickness_nm: p.thickness_nm,
+    mobility: p.mobility,
+    ec_shift: 0,
+    ev_shift: 0,
+    epsilon_r: p.epsilon_r,
+    doping_cm3: p.doping_cm3,
+    lifetime_ns: p.lifetime_ns,
+  }
+  const layers = [htl, ...extras('p'), pvk, ...extras('n'), etl]
+  return p.architecture === 'nip' ? layers.reverse() : layers
+}
+
 // Positive carrier/ion flux uses minus the electron potential drop in B(x).
 // Taking the sign in d makes one flux routine usable for all species.
-function junction(input, transient) {
+function junction(input, transient, reverseBias = 0, shortCircuitOnly = false) {
   const p = stackParameters(input, transient)
   const vt = 8.617333262145e-5 * p.temperature_k,
     L = p.thickness_nm * 1e-7,
@@ -84,16 +195,38 @@ function junction(input, transient) {
     g = p.generation / (contact * rate),
     gap = p.bandgap_ev,
     ionic = p.ion_cm3 / contact
+  const tolerance = 1e-4 * Math.min(1, g * scale)
   const built = (gap - p.etl_offset - p.htl_offset) / vt - 2 * Math.log(10)
   const cells = []
-  function add(layer, n, width, ec, ev, mu, eps, doping) {
+  const mirrored = p.architecture === 'nip'
+  const opticalDepth = p.alpha_cm * L
+  function add(material, n, width = material.thickness_nm) {
+    const {
+      label: layer,
+      mobility: mu,
+      epsilon_r: eps,
+      lifetime_ns,
+      doping_cm3,
+      ec_shift,
+      ev_shift: ev,
+    } = material
+    const ec = gap + ec_shift
+    const doping = doping_cm3 / contact
     const active = layer === 'PVK'
     for (let i = 0; i < n; i++) {
       const h = width / n / p.thickness_nm
       const traps = active ? (i === 0 ? p.trap_left : i === n - 1 ? p.trap_right : 0) : 0
-      const srh = h / (rate * 1e-9 * (active ? p.lifetime_ns : 1000)) + (capture * traps) / (rate * L)
+      const srh = h / (rate * 1e-9 * lifetime_ns) + (capture * traps) / (rate * L)
       const x = cells.length ? cells.at(-1).x + (h + cells.at(-1).h) / 2 : 0
+      // Bin-integrated Beer–Lambert fractions conserve the prescribed
+      // mean generation, even when the optical skin depth is sub-grid.
+      const illuminatedIndex = mirrored ? n - 1 - i : i
+      const weight = opticalDepth
+        ? (Math.exp((-opticalDepth * illuminatedIndex) / n) * Math.expm1(-opticalDepth / n)) /
+          Math.expm1(-opticalDepth)
+        : h
       cells.push({
+        source: active ? g * weight : 0,
         layer,
         active,
         h,
@@ -109,11 +242,11 @@ function junction(input, transient) {
     }
   }
   const nt = Math.ceil(p.cells / 8)
-  add('HTL', 1, 0, gap + 0.5, p.htl_offset, p.htl_mu, 10, -1)
-  add('HTL', nt, p.htl_nm, gap + 0.5, p.htl_offset, p.htl_mu, 10, -1)
-  add('PVK', p.cells, p.thickness_nm, gap, 0, p.mobility, p.epsilon_r, 0)
-  add('ETL', nt, p.etl_nm, gap - p.etl_offset, -0.5, p.etl_mu, 10, 1)
-  add('ETL', 1, 0, gap - p.etl_offset, -0.5, p.etl_mu, 10, 1)
+  const layers = layout(p)
+  const order = mirrored ? layers.slice().reverse() : layers
+  add(order[0], 1, 0)
+  for (const material of order) add(material, material.label === 'PVK' ? p.cells : nt)
+  add(order.at(-1), 1, 0)
   const edges = cells.slice(1).map((z, i) => {
     const a = cells[i]
     return {
@@ -163,7 +296,7 @@ function junction(input, transient) {
         const n = u[a + 1],
           b = u[a + 2],
           s = n + b + 2 * ni
-        const generation = (active ? g * h : 0) - (srh * (n * b - ni * ni)) / s
+        const generation = cells[i].source - (srh * (n * b - ni * ni)) / s
         F[a + 1] = F[a + 2] = generation
         net += generation
         A[a + 1][a + 1] = A[a + 2][a + 1] = -srh * ((b + ni) / s) ** 2
@@ -228,7 +361,7 @@ function junction(input, transient) {
         span = (max - min) * scale,
         balance = Math.abs(mean - net) * scale
       const ionDeviation = ionic ? Math.abs(ions / ionic - 1) : 0
-      if (residual < 1e-8 && span < 1e-4 && balance < 1e-4 && ionDeviation < 1e-6) {
+      if (residual < 1e-8 && span < tolerance && balance < tolerance && ionDeviation < 1e-6) {
         currentError = Math.max(currentError, span)
         balanceError = Math.max(balanceError, balance)
         ionError = Math.max(ionError, ionDeviation)
@@ -247,12 +380,15 @@ function junction(input, transient) {
     )
   }
   function profile(u) {
-    return cells.map((c, i) => {
+    const rows = cells.map((c, i) => {
       const phi = u[4 * i] * vt,
         offset = p.htl_offset + Math.log(10) * vt + phi
       return {
         layer: c.layer,
-        x: c.x * p.thickness_nm,
+        x: (mirrored ? cells.at(-1).x - c.x : c.x) * p.thickness_nm,
+        width_nm: c.h * p.thickness_nm,
+        doping_cm3: c.doping * contact,
+        generation: c.active ? (c.source * contact * rate) / c.h : 0,
         phi,
         n: u[4 * i + 1] * contact,
         p: u[4 * i + 2] * contact,
@@ -261,12 +397,14 @@ function junction(input, transient) {
         ion: u[4 * i + 3] * contact,
       }
     })
+    return mirrored ? rows.reverse() : rows
   }
   const step = gap / p.steps,
     dt = transient ? step / p.scan_rate : 0
   const first = solve(0, null, 0),
     curve = [{ v: 0, j: first.j }]
   if (!(first.j > 0)) throw Error('No positive short-circuit current.')
+  if (shortCircuitOnly) return first.j
   let point = first
   for (let i = 1; i <= p.steps; i++) {
     point = solve(i * step, point.u, dt)
@@ -277,9 +415,13 @@ function junction(input, transient) {
   const result = {
     kind: transient ? 'hysteresis' : 'stack',
     model:
-      'HTL / PVK / ETL · ' +
+      (mirrored ? 'n-i-p' : 'p-i-n') +
+      ' · ' +
+      layers.map((l) => l.label).join(' / ') +
+      ' · ' +
       (transient ? 'quasistatic carriers + ion drift–diffusion' : 'steady-state drift–diffusion'),
     parameters: p,
+    layers,
     curve,
     metrics: metrics(curve),
     profile: profile(first.u),
@@ -287,6 +429,21 @@ function junction(input, transient) {
     built_in_v: built * vt,
     input_power_mw_cm2: 100,
     j_generation: g * scale,
+  }
+  // Keep the generating branch through the interpolated zero crossing.
+  // A transient scan must retain its actual turnaround sample.
+  if (!transient) curve[curve.length - 1] = { v: result.metrics.voc, j: 0 }
+  if (reverseBias) {
+    // Separate reverse-bias extension for a current-limiting series cell.
+    // This is a static solution, not the return leg of an ion scan.
+    let reverse = first
+    result.reverse_bias = []
+    const steps = Math.ceil(reverseBias / 0.04)
+    for (let i = 1; i <= steps; i++) {
+      const v = (-i * reverseBias) / steps
+      reverse = solve(v, reverse.u, 0)
+      result.reverse_bias.unshift({ v, j: reverse.j })
+    }
   }
   if (transient) {
     const backward = [curve.at(-1)]
@@ -303,8 +460,13 @@ function junction(input, transient) {
   return { ...result, current_error: currentError, balance_error: balanceError }
 }
 
-export function solveStack(input = {}) {
-  return junction(input, false)
+export function stackJsc(input) {
+  return junction(input, false, 0, true)
+}
+export function solveStack(input = {}, reverseBias = 0) {
+  if (!Number.isFinite(reverseBias) || reverseBias < 0 || reverseBias > 2.3)
+    throw RangeError('Use a reverse-bias magnitude in [0, 2.3] V.')
+  return junction(input, false, reverseBias)
 }
 export function scanStack(input = {}) {
   return junction(input, true)

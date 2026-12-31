@@ -26,6 +26,7 @@ Use `python -m perovpilot.start` for optional session-only key entry. The [agent
 | POST /api/shanhai | Query and optional result offset | Up to 25 read-only metadata matches with main-text and SI page numbers. |
 | POST /api/simsalabim | Typed device and scan parameters including engine, up to 8 KiB | SimSS or ZimT J–V points with explicit units and time for transients. |
 | POST /api/solve | `application/json`, e.g. `{"thickness_nm":500,"lifetime_ns":100}` | See [drift model](drift.md) for input ranges, defaults, units and physical limitations. |
+| POST /api/answer | Provider, question, language, bounded history and evidence | Plain text answer, model and truncation flag. This local endpoint uses your chosen provider. |
 | POST /api/pdf | Raw `application/pdf` bytes | `{"pages":["first page","second page"]}`, in document order with blank pages preserved. |
 | POST /api/plan | `application/json`, e.g. `{"prompt":"Compare 300, 500 and 700 nm","lang":"en"}` | Constrained routing action, plain text summary, steps, and thickness list. Languages are `zh` and `en`. |
 

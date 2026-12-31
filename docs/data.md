@@ -3,10 +3,11 @@
 ## 中文操作
 
 1. 打开 **数据与机器学习 → Perovskite Atlas → 同步器件**。首次下载公开器件表并校验行数、列名和 SHA-256。以后进入此页自动检查版本。上游按完整 Parquet 文件发布，内容变化时需下载新版文件，浏览器按器件 ID 增量写入新增、修改和撤回的记录。无网络时仍可查询已有缓存。浏览器禁用 IndexedDB 时仅当次会话可用。
-2. 按组分、传输层、结构或 DOI 筛选。勾选 **文献库中已有 DOI** 查看已导入文献对应的器件。点击论文年份可在 Scholar 查 DOI。同篇论文可能包含多个器件，请对照样品编号和测试条件。
+2. 按数据集（PDP v1.0.1、NOMAD、PERLA Extract v2）、组分、传输层、结构或 DOI 筛选。点击器件 ID，查看层序、Jsc、FF、T80 和测试条件。缺失值显示为破折号。勾选 **文献库中已有 DOI** 查看已导入文献对应的器件。点击论文年份可在 Scholar 查 DOI。同篇论文可能包含多个器件，请对照样品编号和测试条件。
 3. 点击 **用于 PCE 训练 → 训练 3 个模型**。默认按 DOI 分组交叉验证，比较岭回归、随机森林和梯度提升树。点击模型名称切换预测图、残差图和 SHAP。CSV 包含全部折外预测及 Atlas 编号。SHAP 的 JSON 包含特征顺序、背景样本行号、所解释的样本及其预测与贡献值。更换页面前请导出，历史记录只存摘要。
 4. 打开 Atlas 页下方 **剑桥实验 J–V 曲线 → 获取曲线**，选择实验曲线后可进入器件仿真进行拟合。数据来自 D. Kim 等人，限非商业用途，请保留来源和许可说明。
-5. 在 **文献与知识** 导入山海 RIS，或选择文献根目录的 `.shanhai/catalog.json` 本地预览并按页合并。重复导入时优先使用 DOI，再按山海编号或规范化标题和年份去重。不同 DOI 分开保留。仅导入题录及可用摘要，正文与私有笔记留在山海。不要导入含本地令牌的 HTML。
+5. 在 **实验曲线与老化** 选择数据集并点击 **加载序列**。可查看剑桥 EQE 或原始电流符号的 J–V、PERLA 稳定性及 Hartono 老化曲线。选择样品和指标后下载 CSV。老化数据按输入的样品编号分块读取，每 10 分钟采样一次，保持率以首次 PCE 为基准。请保留导出文件内的 DOI、来源和使用条款。
+6. 在 **文献与知识** 导入山海 RIS，或选择文献根目录的 `.shanhai/catalog.json` 本地预览并按页合并。重复导入时优先使用 DOI，再按山海编号或规范化标题和年份去重。不同 DOI 分开保留。仅导入题录及可用摘要，正文与私有笔记留在山海。不要导入含本地令牌的 HTML。
 
 ### 直接连接山海全文索引
 
@@ -24,9 +25,17 @@ $env:PEROVPILOT_LIBRARY = 'D:\Papers'
 
 **Analyst → Perovskite Atlas → Sync devices** requests the [manifest](https://tmm-group.github.io/Perovskite-Atlas/data/manifest.json) and the corresponding Parquet snapshot over HTTPS. Search and training run in the browser. A cached snapshot is checked each time the Atlas tab opens. An unchanged digest skips the Parquet download. A changed digest triggers a full download, validation and an incremental transaction for the selected columns in IndexedDB. The previous snapshot remains available after an integrity or network failure. Settings can clear the cache. No background service runs with the tab closed.
 
-Device search accepts combinations of labels, article metadata and identifiers. **DOIs in Scholar** matches imported references to device publications. Check the original sample, stack and measurement protocol before combining records. A shared DOI does not identify a unique device or curve.
+Select PDP v1.0.1, NOMAD or PERLA Extract v2 by dataset name. This filter applies to the training subset as well as the device table. Click an ID to inspect the reported stack, Jsc, FF, T80 and experimental conditions. Missing values appear as a dash. Device search accepts combinations of labels, article metadata and identifiers. **DOIs in Scholar** matches imported references to device publications. Check the original sample, stack and measurement protocol before combining records. A shared DOI does not identify a unique device or curve.
 
 Training takes rows with a DOI, absorber and both transport layer labels, a known p–i–n or n–i–p architecture, single-cell status, PCE in [0,100] percent and AM 1.5 illumination at 100 mW/cm². The 11 binary inputs encode p–i–n architecture and the presence of Cs, FA, Br, Sn, TiO2, SnO2, PCBM, Spiro, PTAA or NiO in the relevant layer labels. A missing token does not rule out the material. These simple descriptors omit process details, stoichiometry and many chemical differences. Treat this as a screening baseline. Predicted PCE can be imprecise.
+
+### Experimental curves and ageing
+
+Choose a collection and click **Load series**. The browser fetches the selected resource separately from the Parquet table. These collections have their own IDs. CSV exports contain the selected points, units, attribution, DOI, terms and any retention calculation. Check the source terms before reuse.
+
+- Cambridge [Apollo](https://doi.org/10.17863/CAM.120938) provides EQE versus wavelength and J–V with the original current sign. The separate **Cambridge experimental J–V** controls normalize the current sign before analysis and fitting. Both uses are subject to [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
+- PERLA Extract contains [control and modified devices](https://doi.org/10.1021/acsaem.9b01928). Select daily PCE, Voc, Jsc or FF. Consult the [Atlas source notices](https://github.com/TMM-Group/Perovskite-Atlas/blob/main/public/notices.txt).
+- [Hartono et al. (2023), Zenodo](https://doi.org/10.5281/zenodo.8185883), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The browser requests the index and a block containing the chosen sample. Enter its numeric ID and click **Show**. Sample time is i/6 hours from the first observation. Retention is 100 times the current PCE divided by the first PCE. CSV retains all sample points.
 
 ## Model comparison and interpretation
 

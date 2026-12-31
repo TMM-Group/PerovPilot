@@ -1,28 +1,80 @@
-# Device models in v0.2.0
+# Device models in v0.3.0
 
-**Multilayer heterojunction** is the default when entering Device without imported J–V data. **Ion migration & hysteresis** adds a forward and reverse scan. Both modes work in the browser, including the GitHub Pages build. The other choices are experimental J–V fitting, local SimSS and ZimT runs, the original single-absorber model, thickness sweeps, and a single diode.
+**Multilayer heterojunction** is the default when entering Device without imported J–V data. Choose p-i-n or n-i-p from the illuminated face, insert films, and run a steady-state simulation. **Ion migration & hysteresis** scans the same geometry forward and backward. **2T tandem** and **4T tandem** connect two steady-state junctions under one filtered spectrum. All four run directly in the browser, including the GitHub Pages build. Device also supports experimental J–V fitting, local SimSS and ZimT, the original single absorber, thickness sweeps and a single diode.
+
+## Device geometry and illumination
+
+[stack.js](../src/stack.js) resolves a generic hole transport layer (HTL), a perovskite absorber (PVK), an electron transport layer (ETL) and up to six extra films. Calibrate material parameters independently. The colored strip gives **order and thickness in nm**. It is schematic. The profile plot and exported coordinates use the physical widths.
+
+- **p-i-n** places the HTL toward the light. **n-i-p** places the ETL toward the light. Displayed x is measured from the illuminated face. The potential reference stays at the hole electrode, so n-i-p has the opposite potential slope. The voltage and power convention stays output positive.
+- Insert **p layer**, **Spacer** or **n layer** as an editable starting point. Move a film to the other side of the absorber or reorder it within its side. Each film contributes its own displacement field, carrier transport, bulk SRH loss and fixed charge. All extra films are optically transparent and ion blocking. The absorber is the only photogenerating and ion-conducting film. Its two interface trap sheets remain at the PVK boundaries.
+- In a single junction the specified generation is the **volume mean**. The UI uses α = 5 × 10⁴ cm⁻¹ initially. The solver assigns the exact fractional generation in an absorber bin from depth a to b, with lengths in cm, as $(e^{-αa}-e^{-αb})/(1-e^{-αL})$. Varying α redistributes the same total generation. For uniform generation, set α to zero. That is also the default for direct calls omitting `alpha_cm`, preserving v0.2 numerical controls. A uniform source and unchanged electrical inputs give identical J–V for mirrored geometries. An asymmetric stack under directional illumination can collect different currents.
+- The active area A defaults to 0.1 cm². J is in mA/cm², I = AJ is in mA and P = VI in mW. Area scales current and power while leaving current density, FF and efficiency unchanged. Use **CSV** in the current or tandem panel to download all circuits, including both scan directions when present. The profile export contains the physical grid and local generation and doping. The two zero-width nodes are contact boundary values.
+- To see the illumination effect clearly, set the absorber mobility to 0.5 cm²/Vs, α to 10⁵ cm⁻¹ and the p-side trap density to 10¹² cm⁻². The other defaults give simulated Jsc ≈ 22.42 mA/cm² for p-i-n and 23.87 mA/cm² for n-i-p. These are illustrative calculations.
+
+Programmatic inputs use `architecture: 'pin' | 'nip'`, `area_cm2`, `alpha_cm`, and `interlayers`. The interlayer list is ordered from hole to electron contact within each `side`, independent of illumination. A signed `doping_cm3` is ionized donors minus acceptors. Positive `ec_shift` and `ev_shift` raise the corresponding band edge relative to the absorber, before electrostatic shifts. A nonpositive layer thickness, invalid side, out-of-range parameter or extra film gap below 0.7 eV fails validation.
+
+```js
+import { layerPresets, solveStack, scanStack } from './src/stack.js'
+const geometry = {
+  architecture: 'nip',
+  alpha_cm: 5e4,
+  area_cm2: 0.1,
+  interlayers: [
+    { ...layerPresets.hole, thickness_nm: 12, doping_cm3: -5e16 },
+    { ...layerPresets.spacer, side: 'n', ec_shift: 0.02 },
+  ],
+}
+const steady = solveStack(geometry)
+const scan = scanStack({ ...geometry, scan_rate: 0.01, ion_cm3: 5e16 })
+```
+
+## Two-junction tandems
+
+[tandem.js](../src/tandem.js) evaluates both junctions using the same multilayer drift–diffusion model. The top absorber must have a larger gap. The two areas are equal. The default cells are 400 nm / 1.75 eV and 800 nm / 1.20 eV with α = 5 × 10⁴ cm⁻¹, interlayer transmission 0.95 and 2T interconnect resistance 0.5 Ω cm².
+
+**Optical coupling.** The [bundled ASTM G173 AM1.5G spectrum](../src/am15g.js) covers 280–4000 nm and is normalized once to 100 mW/cm². See [data provenance](../THIRD_PARTY.md). Piecewise-linear irradiance is integrated analytically with breakpoints at both absorption edges. Each absorber has a constant above-gap absorptance $A_i=1-e^{-α_i L_i}$ and zero subgap absorptance. For incident spectral irradiance S and interlayer transmission T, the top absorbs $S A_1$ and the bottom absorbs $S(1-A_1)T A_2$. One absorbed photon creates one pair. Photon flux divided by absorber thickness sets the mean G and supersedes manual generation values. The profile inside each absorber follows the bin integral above. Optical absorption, interlayer loss and transmitted power sum to the one incident budget. The bottom cell receives only residual light.
+
+**2T.** The junctions have the same orientation and carry the same current density. Both static J–V solutions include a reverse-bias extension to the opposite cell's gap voltage, so the weaker junction may have a negative bias near stack short circuit. Each monotone curve is inverted by linear interpolation. The union of the current knots yields the piecewise-linear terminal curve $V(J)=V_1(J)+V_2(J)-J R/1000$ for J in mA/cm². Terminal Jsc is obtained at zero total voltage. Voc is the sum of subcell open-circuit voltages. Pmax uses the quadratic maximum within each linear segment. CSV includes subcell bias at each series point, and the extended individual branches. A nonmonotone branch or missing zero crossing stops the calculation.
+
+**Match Jsc by varying top thickness** bisects 100–1200 nm. Every trial recomputes the filtered spectrum and both collected short-circuit currents. A full 2T solve verifies an absolute mismatch below 0.001 mA/cm² and updates the top thickness. Matching may fail if the endpoints do not bracket a root. This search targets Jsc agreement. Maximum tandem PCE may occur at a different thickness.
+
+**4T.** Each cell has independent terminals, orientation and maximum-power point. The shared-area efficiency is $100(P_{max,1}+P_{max,2})/P_{in}$ using power densities. The result contains two separate curves. There is no aggregate Voc, Jsc or FF. When viewing subcell PCE, both contributions use the original common-aperture power denominator. Subcell profiles are at their individual short circuits in both connection modes.
+
+```js
+import { solveTandem, matchTandem } from './src/tandem.js'
+const series = solveTandem()
+const independent = solveTandem({ connection: '4T', bottom: { architecture: 'nip' } })
+const matched = matchTandem({ top: { bandgap_ev: 1.75 } })
+```
+
+**Numerical checks.** Default 2T gives 2.178 V, 18.20 mA/cm² and 34.27% simulated PCE. Default 4T gives 34.80% combined PCE. Matching the default 2T inputs yields about 494.7 nm for the top thickness. Reproduce with `node --test tests/stack.test.mjs tests/device-structures.test.mjs`.
+
+**Scope.** The optical approximation neglects reflection, interference, wavelength-dependent above-gap absorption, radiative coupling and photon recycling. The series connection uses a lumped ohmic interconnect and omits tunnelling physics and reverse breakdown. These simulations use SRH-only recombination and ideal selective contacts. They are illustrative, uncalibrated calculations. The 2T/4T distinction and filtered bottom illumination follow the modeling context of [D. Jayan K, Advanced Theory and Simulations (2022)](https://doi.org/10.1002/adts.202100611). The calculation uses generic layers and independently chosen parameters.
 
 ## Multilayer and ion physics
 
-[stack.js](../src/stack.js) resolves a hole transport layer (HTL), a perovskite absorber (PVK) and an electron transport layer (ETL). These are three generic layers. Calibrate their parameters independently before making material-specific claims. The absorber uses the same units, energy budget and bulk SRH model as the single-layer solver below. Only the absorber generates free pairs.
+The absorber uses the same units, incident energy budget and bulk SRH model as the single-layer solver below. The browser stack solver permits an extended generation range of 10¹⁶–5 × 10²² cm⁻³s⁻¹ for spectrally filtered or thin films. The manual UI and the local adapter use 10¹⁹–10²² cm⁻³s⁻¹. All inputs remain subject to the energy bound.
 
 | Parameter | Default | Meaning |
 |---|---:|---|
 | htl_nm, etl_nm | 25, 30 | Transport layer thicknesses (nm) |
 | htl_mu, etl_mu | 0.5, 1 | Equal electron and hole mobilities within each transport material (cm²/Vs) |
 | htl_offset, etl_offset | 0.05, 0.05 | HTL valence edge rise and ETL conduction edge drop from PVK (eV) |
-| trap_left, trap_right | 10¹⁰ each | Neutral midgap traps at HTL/PVK and PVK/ETL (cm⁻²) |
+| trap_left, trap_right | 10¹⁰ each | Neutral midgap traps at PVK on the p and n sides, respectively (cm⁻²) |
+| htl_acceptors, etl_donors | 10¹⁷ each | HTL acceptors and ETL donors (cm⁻³) |
+| doping_cm3 | 0 | Absorber net ionized donor density (cm⁻³) |
 | ion_cm3 | 5 × 10¹⁵ | Mobile monovalent cation density with fixed negative background (cm⁻³) |
 | ion_diffusion | 10⁻¹² | Cation diffusion coefficient (cm²/s) |
 | scan_rate | 0.1 | Voltage ramp magnitude in both directions (V/s) |
 
-Transport layers have relative permittivity 10, minority-carrier blocking offsets of 0.5 eV, bulk lifetime 1 µs and ionized acceptor (HTL) or donor (ETL) concentration 10¹⁷ cm⁻³. Majority contact densities and DOS follow the homogeneous model. The built-in voltage is reduced by the sum of the two signed offsets. The neutral interface recombination flux is the midgap SRH expression evaluated in the adjacent absorber cell with inverse lifetime replaced by surface velocity $S = C N_{it}$, where $C=10^{-8}$ cm³/s. This approximation neglects trap charging and explicit carrier transfer kinetics.
+The outer transport layers have relative permittivity 10, minority-carrier blocking offsets of 0.5 eV, bulk lifetime 1 µs and default ionized acceptor (HTL) or donor (ETL) concentration 10¹⁷ cm⁻³. Majority contact densities and DOS follow the homogeneous model. The built-in voltage is reduced by the sum of the two signed offsets. The neutral interface recombination flux is the midgap SRH expression evaluated in the adjacent absorber cell with inverse lifetime replaced by surface velocity $S = C N_{it}$, where $C=10^{-8}$ cm³/s. This approximation neglects trap charging and explicit carrier transfer kinetics.
 
 At every voltage a damped Newton solve couples electron and hole continuity to Poisson's equation with dielectric discontinuities and local net charge. Harmonic conductances join cell centers. Scharfetter–Gummel fluxes use the actual conduction and valence edge differences, including the material offsets. In scan mode the same Newton step includes a backward Euler drift–diffusion equation for the cations with flux $-D(∂_x c+c ∂_x φ/V_T)$, confined to the absorber by blocking boundaries. The fixed background subtracts the initial concentration from the Poisson charge. Static mode excludes mobile ions.
 
 The scan starts at short circuit with uniform ions, advances at the requested rate up to the first nonpositive delivered current, then retraces the same biases without resetting the ions. Reported current is quasistatic electronic current. Dynamic electronic accumulation, displacement current, electrochemical reactions and degradation are excluded. Inspect both curves and the ion profiles at start, turnaround and end. The signed hysteresis index is $100(1-η_\mathrm{forward}/η_\mathrm{reverse})$ in percent. Its sign can change with conditioning, scan rate and material parameters. Download both directions from the hysteresis panel and spatial data from the profile panel.
 
-**Reproducible control.** Set cation density to 5e16 cm⁻³ and scan rate to 0.01 V/s. With the other defaults, simulated forward and reverse PCE are approximately 21.96% and 23.04%, giving HI ≈ 4.71%. Set density to zero and repeat. The two traces coincide to numerical accuracy. The default mesh uses 80 PVK cells and 10 cells in each transport layer, with voltage increment Eg/96. Halving that increment gives HI ≈ 4.68% for the same ionic case. Doubling mesh resolution instead gives ≈ 4.65%. Script users can change `cells` and `steps` with `scanStack` or `solveStack`. Recheck convergence for your inputs. The solver rejects nonconvergence, current or generation discrepancy of 10⁻⁴ mA/cm² or above, and relative ion conservation error of 10⁻⁶ or above.
+**Reproducible control.** Set α = 0 for the uniform-generation control. Set cation density to 5e16 cm⁻³ and scan rate to 0.01 V/s. With the other defaults, simulated forward and reverse PCE are approximately 21.96% and 23.04%, giving HI ≈ 4.71%. With the browser default α = 5 × 10⁴ cm⁻¹, HI ≈ 5.10% for the same slow scan. Set density to zero and repeat. The two traces coincide to numerical accuracy. The default mesh uses 80 PVK cells and 10 cells in each transport layer, with voltage increment Eg/96. Halving that increment gives HI ≈ 4.68% for the same ionic case. Doubling mesh resolution instead gives ≈ 4.65%. Script users can change `cells` and `steps` with `scanStack` or `solveStack`. Recheck convergence for your inputs. The solver rejects nonconvergence, current or generation discrepancy of 10⁻⁴ mA/cm² or above, and relative ion conservation error of 10⁻⁶ or above.
 
 ## Experimental J–V fitting
 
@@ -36,7 +88,7 @@ Each fifth sample starting at index 2 is withheld during validation, preserving 
 
 ## Local SIMsalabim 5.37
 
-The optional [adapter](../perovpilot/simsalabim.py) supports the upstream [5.37 input format](https://github.com/kostergroup/SIMsalabim/tree/cb60f4de75ac3945d47f48a10339b19840ada8c3). Install [the upstream binaries or compile the source](https://github.com/kostergroup/SIMsalabim#quickstart-guide) separately. Place the executables in `SimSS/simss` and `ZimT/zimt` under the same root, with .exe on Windows. Use trusted binaries matching that version. In the same shell, set the absolute installation path and start the local backend from the PerovPilot root after installing dependencies and building the app.
+The native modes use only the fixed three-layer HTL / PVK / ETL geometry with uniform generation. They do not accept browser architecture, interlayers, area, dopant or spectral controls. The optional [adapter](../perovpilot/simsalabim.py) supports the upstream [5.37 input format](https://github.com/kostergroup/SIMsalabim/tree/cb60f4de75ac3945d47f48a10339b19840ada8c3). Install [the upstream binaries or compile the source](https://github.com/kostergroup/SIMsalabim#quickstart-guide) separately. Place the executables in `SimSS/simss` and `ZimT/zimt` under the same root, with .exe on Windows. Use trusted binaries matching that version. In the same shell, set the absolute installation path and start the local backend from the PerovPilot root after installing dependencies and building the app.
 
 Linux or macOS:
 

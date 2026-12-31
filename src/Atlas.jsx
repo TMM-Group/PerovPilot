@@ -12,6 +12,7 @@ import {
   cambridge,
 } from './atlas.js'
 import './data.css'
+import AtlasCurves from './AtlasCurves.jsx'
 
 export default function Atlas({ onCurve }) {
   const { t, setMlFile, setAnalysisTab, papers, setQuery, visit, notify } = usePP()
@@ -20,6 +21,8 @@ export default function Atlas({ onCurve }) {
     [error, setError] = useState('')
   const [q, setQ] = useState(''),
     [arch, setArch] = useState(''),
+    [dataset, setDataset] = useState(''),
+    [expanded, setExpanded] = useState(''),
     [linked, setLinked] = useState(false),
     [page, setPage] = useState(0)
   const [curves, setCurves] = useState([]),
@@ -54,12 +57,17 @@ export default function Atlas({ onCurve }) {
     [data, linked, papers],
   )
   const query = React.useDeferredValue(q)
-  const rows = useMemo(() => filterAtlas(source, query, arch), [source, query, arch])
+  const datasets = useMemo(() => [...new Set(data?.rows.map((r) => r.dataset).filter(Boolean))], [data])
+  const filtered = useMemo(
+    () => (dataset ? source.filter((r) => r.dataset === dataset) : source),
+    [source, dataset],
+  )
+  const rows = useMemo(() => filterAtlas(filtered, query, arch), [filtered, query, arch])
   const available = useMemo(() => rows.filter(eligible), [rows])
   function train() {
     try {
       const file = atlasTraining(available)
-      setMlFile({ ...file, manifest: data.manifest.sha256, query, arch, linked })
+      setMlFile({ ...file, manifest: data.manifest.sha256, query, arch, linked, dataset })
       setAnalysisTab(1)
     } catch (e) {
       notify(e.message)
@@ -133,7 +141,7 @@ export default function Atlas({ onCurve }) {
                   t(' · Session only. Browser cache unavailable.', ' · 浏览器未允许持久化，仅限本次会话。')}
               </small>
             )}
-            <div className="atlas-filter">
+            <div className="atlas-filter atlas-dataset-filter">
               <div className="search">
                 <Search size={17} />
                 <input
@@ -146,6 +154,19 @@ export default function Atlas({ onCurve }) {
                   }}
                 />
               </div>
+              <select
+                aria-label={t('Device dataset', '器件数据集')}
+                value={dataset}
+                onChange={(e) => {
+                  setDataset(e.target.value)
+                  setPage(0)
+                }}
+              >
+                <option value="">{t('All datasets', '全部数据集')}</option>
+                {datasets.map((d) => (
+                  <option key={d}>{d}</option>
+                ))}
+              </select>
               <select
                 aria-label={t('Architecture', '器件结构')}
                 value={arch}
@@ -191,7 +212,7 @@ export default function Atlas({ onCurve }) {
                   <table className="atlas-table">
                     <thead>
                       <tr>
-                        <th>ID</th>
+                        <th>ID · {t('Details', '详情')}</th>
                         <th>{t('Absorber', '吸收层')}</th>
                         <th>{t('Stack', '结构')}</th>
                         <th>PCE (%)</th>
@@ -201,30 +222,84 @@ export default function Atlas({ onCurve }) {
                     </thead>
                     <tbody>
                       {rows.slice(current * size, (current + 1) * size).map((r) => (
-                        <tr key={r.id}>
-                          <td>{r.id}</td>
-                          <td>{r.composition || '—'}</td>
-                          <td title={[r.etl, r.htl].join(' / ')}>{r.architecture}</td>
-                          <td>{r.pce ?? '—'}</td>
-                          <td>{r.voc ?? '—'}</td>
-                          <td>
-                            {r.doi ? (
+                        <React.Fragment key={r.id}>
+                          <tr>
+                            <td>
                               <button
+                                type="button"
                                 className="link"
-                                title={r.doi}
-                                onClick={() => {
-                                  setQuery(r.doi)
-                                  visit('Scholar')
-                                }}
+                                aria-expanded={expanded === r.id}
+                                onClick={() => setExpanded(expanded === r.id ? '' : r.id)}
                               >
-                                <BookOpen size={14} />
-                                {r.year || 'DOI'}
+                                {expanded === r.id ? '▾' : '▸'} {r.id}
                               </button>
-                            ) : (
-                              '—'
-                            )}
-                          </td>
-                        </tr>
+                            </td>
+                            <td>{r.composition || '—'}</td>
+                            <td title={[r.etl, r.htl].join(' / ')}>{r.architecture}</td>
+                            <td>{r.pce ?? '—'}</td>
+                            <td>{r.voc ?? '—'}</td>
+                            <td>
+                              {r.doi ? (
+                                <button
+                                  className="link"
+                                  title={r.doi}
+                                  onClick={() => {
+                                    setQuery(r.doi)
+                                    visit('Scholar')
+                                  }}
+                                >
+                                  <BookOpen size={14} />
+                                  {r.year || 'DOI'}
+                                </button>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          </tr>
+                          {expanded === r.id && (
+                            <tr className="atlas-expanded">
+                              <td colSpan={6}>
+                                <div className="atlas-device-detail">
+                                  <b>
+                                    {r.dataset} · {r.id}
+                                  </b>
+                                  <span>
+                                    {t('Stack', '层序')} · {r.stack || '—'}
+                                  </span>
+                                  <div className="inline">
+                                    <span>ETL · {r.etl || '—'}</span>
+                                    <span>HTL · {r.htl || '—'}</span>
+                                    <span>
+                                      {t('Additives', '添加剂')} · {r.additives || '—'}
+                                    </span>
+                                  </div>
+                                  <div className="inline">
+                                    <span>Jsc {r.jsc ?? '—'} mA/cm²</span>
+                                    <span>FF {r.ff ?? '—'}%</span>
+                                    <span>Eg {r.gap ?? '—'} eV</span>
+                                    <span>
+                                      {t('Area', '面积')} {r.area ?? '—'} cm²
+                                    </span>
+                                  </div>
+                                  <div className="inline">
+                                    <span>T80 {r.t80 ?? '—'} h</span>
+                                    <span>
+                                      {t('Duration', '测试时长')} {r.duration ?? '—'} h
+                                    </span>
+                                    <span>
+                                      {t('Protocol', '测试方案')} · {r.protocol || '—'}
+                                    </span>
+                                  </div>
+                                  <small>
+                                    {[r.author, r.journal, r.year, r.doi, r.license]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </small>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
                       ))}
                     </tbody>
                   </table>
@@ -283,6 +358,7 @@ export default function Atlas({ onCurve }) {
           </div>
         )}
       </section>
+      <AtlasCurves />
     </div>
   )
 }

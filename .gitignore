@@ -11,3 +11,4 @@ __pycache__/
 POTCAR*
 work/
 release/
+web-dist/
