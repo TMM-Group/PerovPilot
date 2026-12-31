@@ -1,0 +1,227 @@
+"""Optional loopback API for PerovPilot. Start with python -m perovpilot.server."""
+
+import asyncio
+import json
+import os
+import subprocess
+import sys
+import threading
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+
+import httpx
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from starlette.concurrency import run_in_threadpool
+
+from . import drift
+
+INDEX = Path(__file__).resolve().parents[1] / "dist" / "index.html"
+PDF_LIMIT = 10 * 1024 * 1024
+_PDF_WORKERS = threading.BoundedSemaphore(2)
+HOSTS = {f"{name}:{port}" for name in ("localhost", "127.0.0.1", "[::1]") for port in (5173, 8765)}
+ORIGINS = {f"http://{name}" for name in HOSTS}
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(CORSMiddleware, allow_origins=sorted(ORIGINS),
+                   allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+
+
+@app.middleware("http")
+async def local_browser_only(request: Request, call_next):
+    host = request.headers.get("host", "").lower()
+    origin = request.headers.get("origin")
+    is_test = request.client and request.client.host == "testclient" and host == "testserver"
+    if ((host not in HOSTS and not is_test)
+            or (origin is not None and origin not in ORIGINS)
+            or (not origin and request.headers.get("sec-fetch-site") == "cross-site")):
+        return JSONResponse({"detail": "Use the local PerovPilot origin."}, status_code=403)
+    response = await call_next(request)
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+async def read_body(request, media_type, limit):
+    if request.headers.get("content-type", "").partition(";")[0].strip().lower() != media_type:
+        raise HTTPException(422, f"Send the request as {media_type}.")
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > limit:
+            raise HTTPException(422, f"Input exceeds the {limit}-byte limit.")
+        data.extend(chunk)
+    return bytes(data)
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False, str_strip_whitespace=True)
+
+
+class SolveInput(Strict):
+    thickness_nm: float = 500
+    mobility: float = 10
+    lifetime_ns: float = 100
+    generation: float = 3e21
+    epsilon_r: float = 25
+    bandgap_ev: float = 1.55
+    temperature_k: float = 300
+    cells: int = 100
+
+
+class PlanInput(Strict):
+    prompt: str = Field(min_length=1, max_length=4000)
+    lang: Literal["en", "zh"]
+
+
+class PlanResult(Strict):
+    action: Literal["sweep", "device", "scholar", "atom", "analyst", "plan"]
+    summary: str = Field(min_length=1, max_length=1000)
+    steps: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(min_length=1, max_length=8)
+    thicknesses: list[Annotated[float, Field(ge=100, le=1200)]] = Field(max_length=7)
+
+
+async def read_json(request, schema):
+    raw = await read_body(request, "application/json", 32 * 1024)
+    try:
+        return schema.model_validate_json(raw)
+    except ValidationError:
+        raise HTTPException(422, "Check JSON field names, values and units.") from None
+
+
+@dataclass(frozen=True)
+class Provider:
+    url: str
+    model: str
+    key: str = field(repr=False)
+
+
+def provider():
+    base = os.environ.get("PEROVPILOT_BASE_URL", "").strip().rstrip("/")
+    model = os.environ.get("PEROVPILOT_MODEL", "").strip()
+    key = os.environ.get("PEROVPILOT_API_KEY", "").strip()
+    if not base or not model:
+        return None
+    try:
+        parts = urlsplit(base)
+        local = parts.hostname in {"localhost", "127.0.0.1", "::1"}
+        if (not parts.hostname or parts.username is not None or parts.password is not None
+                or parts.query or parts.fragment or not (parts.scheme == "https"
+                or (local and parts.scheme == "http"))):
+            return None
+        _ = parts.port  # Validate the optional port before advertising the model.
+    except ValueError:
+        return None
+    return Provider(base + "/chat/completions", model, key)
+
+
+@app.get("/")
+def frontend():
+    if not INDEX.is_file():
+        raise HTTPException(404, "Build the web app with npm run build first.")
+    return FileResponse(INDEX, media_type="text/html")
+
+
+@app.get("/api/health")
+def health():
+    p = provider()
+    return {"ok": True, "planner": bool(p), "model": p.model if p else None}
+
+
+@app.post("/api/solve")
+async def solve(request: Request):
+    parameters = await read_json(request, SolveInput)
+    try:
+        return await run_in_threadpool(drift.simulate, **parameters.model_dump())
+    except ValueError as err:
+        # Only expose unit/range checks constructed by the solver, never tracebacks.
+        if str(err).startswith((*SolveInput.model_fields, "Generation exceeds")):
+            raise HTTPException(422, str(err)) from None
+    except (RuntimeError, ArithmeticError):
+        pass
+    raise HTTPException(422, "No converged J–V curve. Check units and try less extreme parameters.")
+
+
+def extract_pages(data):
+    with _PDF_WORKERS:
+        return run_pdf_worker(data)
+
+
+def run_pdf_worker(data):
+    if not data.startswith(b"%PDF-"):
+        raise HTTPException(422, "Upload a PDF file with a valid header.")
+    env = {k: v for k, v in os.environ.items() if k.upper() in {"SYSTEMROOT", "WINDIR", "TEMP", "TMP"}}
+    try:
+        task = subprocess.run(
+            [sys.executable, "-I", str(Path(__file__).with_name("pdf_worker.py"))],
+            input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env=env, timeout=15, check=True,
+        )
+        result = json.loads(task.stdout)
+    except (subprocess.SubprocessError, OSError, ValueError):
+        raise HTTPException(422, "PDF could not be read within the local resource limits.") from None
+    if "error" in result:
+        raise HTTPException(422, result["error"])
+    return result
+
+
+@app.post("/api/pdf")
+async def pdf(request: Request):
+    data = await read_body(request, "application/pdf", PDF_LIMIT)
+    return await run_in_threadpool(extract_pages, data)
+
+
+async def request_model(p, goal):
+    language = "Chinese" if goal.lang == "zh" else "English"
+    instruction = (
+        f"You plan perovskite photovoltaic research. Write all text in {language}. "
+        "Return one JSON object and no other output. Choose action sweep for comparing device "
+        "thickness, device for one simulation, scholar for literature, atom for VASP structural "
+        "work, analyst for J-V data and ML, or plan for a general study. Use plain text. "
+        "Do not invent completed work, data or references. Do not request credentials, "
+        "write commands, or include executable content. Use exactly these keys: "
+        "action (string), summary (1-1000 characters), steps (1-8 strings each at most 500 "
+        "characters), thicknesses (2-7 distinct numerical values in nm between 100 and 1200 "
+        "for a sweep, otherwise an empty list)."
+    )
+    payload = {"model": p.model, "messages": [{"role": "system", "content": instruction},
+                                             {"role": "user", "content": goal.prompt}]}
+    headers = {"Authorization": f"Bearer {p.key}"} if p.key else {}
+    async with httpx.AsyncClient(timeout=25, follow_redirects=False, trust_env=False) as client:
+        async with client.stream("POST", p.url, json=payload, headers=headers) as response:
+            response.raise_for_status()
+            data = bytearray()
+            async for chunk in response.aiter_bytes():
+                if len(data) + len(chunk) > 256 * 1024:
+                    raise ValueError("Response too large")
+                data.extend(chunk)
+    reply = json.loads(data)["choices"][0]["message"]["content"]
+    result = PlanResult.model_validate_json(reply)
+    if result.action == "sweep":
+        if len(result.thicknesses) < 2 or len(result.thicknesses) != len(set(result.thicknesses)):
+            raise ValueError("Invalid sweep")
+    elif result.thicknesses:
+        raise ValueError("Only sweeps accept thicknesses")
+    return result
+
+
+@app.post("/api/plan")
+async def plan(request: Request):
+    goal = await read_json(request, PlanInput)
+    p = provider()
+    if p is None:
+        raise HTTPException(503, "Optional planner is not configured. Use the local workflow.")
+    try:
+        return await asyncio.wait_for(request_model(p, goal), timeout=30)
+    except (TimeoutError, httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, IndexError,
+            TypeError, RecursionError):
+        raise HTTPException(502, "Model unavailable or invalid response. Use the local workflow.") from None
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8765, proxy_headers=False, access_log=False)

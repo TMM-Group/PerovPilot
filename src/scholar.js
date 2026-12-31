@@ -1,0 +1,299 @@
+// Local bibliography management. Only crossref() issues a network request.
+function cleanText(value) {
+  return String(value ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function plainJATS(value) {
+  const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+  return cleanText(
+    String(value ?? '')
+      .replace(/<\/(?:jats:)?p>/gi, ' ')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (_, name) => entities[name]),
+  )
+}
+
+function paperDOI(value) {
+  let id = String(value ?? '').match(/\b10\.\d{4,9}\/[^\s"<>，。；【】]+/i)?.[0] || ''
+  id = id.replace(/[.,;:\]}]+$/, '')
+  if (id.endsWith(')')) {
+    const excess = id.split(')').length - id.split('(').length
+    if (excess > 0) id = id.replace(new RegExp('\\){1,' + excess + '}$'), '')
+  }
+  return id.toLowerCase()
+}
+
+function paperYear(value) {
+  return String(value ?? '').match(/(?:^|\D)((?:19|20)\d\d)(?!\d)/)?.[1] || ''
+}
+
+// Explicit units only. Every match is a candidate for human review, not a validated device record.
+const paperFields = [
+  ['PCE', /\bpce\b|power\s+conversion\s+efficiency|光电?转化效率|光电?转换效率/giu, /%/i, '%'],
+  ['Voc', /\bv[ _-]*oc\b|open[- ]circuit voltage|开路电压/giu, /m?v(?![a-z])/i, 'V'],
+  [
+    'Jsc',
+    /\bj[ _-]*sc\b|short[- ]circuit current density|短路电流密度/giu,
+    /[mμu]?a\s*(?:\/|·|\*)?\s*c?m\s*\^?\s*[-−]?2(?!\d)/i,
+    'mA/cm²',
+  ],
+  ['FF', /\bff\b|fill factor|填充因子/giu, /%/i, '%'],
+  ['T80', /\bt[ _-]*80\b/giu, /(?:hours?|hrs?|h|days?|d|minutes?|min)(?![a-z])|小时|时|天|分钟/i, 'h'],
+]
+const paperLink =
+  '(?:[\\s:：=><~≈≃≥≤±–—,()（）-]|的|为|达|到|超过|约|是|高|至|可|了|of|is|was|reached|exceeded|up to|over|at|about|a maximum of){0,25}'
+const paperNumber = '((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)'
+
+function paperEvidence(raw, page) {
+  const text = cleanText(raw.normalize('NFKC'))
+  const hits = []
+  const used = new Set()
+  for (const [field, label, unit, standard] of paperFields) {
+    const after = new RegExp('^' + paperLink + paperNumber + '\\s*(' + unit.source + ')', 'iu')
+    const before = new RegExp('(?:^|[^\\d.,])' + paperNumber + '\\s*(' + unit.source + ')[\\s(（]*$', 'iu')
+    for (const m of text.matchAll(label)) {
+      const start = m.index,
+        end = start + m[0].length
+      const forward = after.exec(text.slice(end, end + 80))
+      const result = forward || before.exec(text.slice(Math.max(0, start - 38), start))
+      if (!result) continue
+      const rawUnit = result[2].toLowerCase()
+      let value = Number(result[1].replaceAll(',', ''))
+      if (field === 'Voc' && rawUnit === 'mv') value /= 1000
+      if (field === 'Jsc') {
+        const prefix = rawUnit[0]
+        const factor = prefix === 'm' ? 1 : prefix === 'a' ? 1000 : 0.001
+        value *= factor * (rawUnit.includes('cm') ? 1 : 0.0001)
+      }
+      if (field === 'T80') {
+        if (/^d|天/.test(rawUnit)) value *= 24
+        if (/^m|分钟/.test(rawUnit)) value /= 60
+      }
+      if (
+        !Number.isFinite(value) ||
+        value <= 0 ||
+        (standard === '%' && value > 100) ||
+        (field === 'Voc' && value > 10)
+      )
+        continue
+      const key = [field, value].join('|')
+      if (used.has(key)) continue
+      used.add(key)
+      const snippet = text.slice(Math.max(0, start - 55), end + 85)
+      hits.push({ field, value, unit: standard, page, snippet, candidate: true, start })
+      if (hits.length >= 100) break
+    }
+  }
+  return hits.sort((a, b) => a.start - b.start).map(({ start, ...e }) => e)
+}
+
+/** Extract local, page-addressable evidence from PDF page text or a plain text document. */
+export function extractPaper(pages, filename = '') {
+  if (!Array.isArray(pages) || !pages.length || pages.some((p) => typeof p !== 'string'))
+    throw Error('Provide an array of PDF page texts.')
+  if (!pages.some((p) => p.trim()))
+    throw Error('No selectable text. Run OCR on scanned pages before importing.')
+  const first = pages.find((p) => p.trim()).trim()
+  const head = first.slice(0, 2800).split(/\n\s*(?:references|参考文献)\s*\n/i)[0]
+  const title = head
+    .split(/\r?\n/)
+    .map(cleanText)
+    .find(
+      (l) =>
+        l.length >= 6 &&
+        l.length <= 280 &&
+        !/^(?:https?:|doi\b|abstract\b|摘要|research article\b|article\b|open access\b|journal of\b|copyright\b|©|10\.\d+\/)/i.test(
+          l,
+        ),
+    )
+  const abstract = pages
+    .slice(0, 2)
+    .join('\n')
+    .slice(0, 12000)
+    .match(
+      /(?:^|\n)\s*(?:abstract\b|摘要)\s*[:：.-]?\s*([\s\S]{1,4000}?)(?=\n\s*(?:(?:1\.?\s*)?introduction\b|key\s*words?\b|关键词|引言)|$)/i,
+    )?.[1]
+  const evidence = []
+  for (let i = 0; i < pages.length && evidence.length < 500; i++)
+    evidence.push(...paperEvidence(pages[i], i + 1))
+  const labelledDOI = head.match(/(?:doi\s*[:：]?\s*|doi\.org\/)(10\.\d{4,9}\/\S+)/i)?.[1]
+  return {
+    title: title || filename.replace(/\.[^.]+$/, '') || 'Untitled',
+    doi: paperDOI(labelledDOI || head),
+    year: paperYear(head.replace(/10\.\d{4,9}\/\S+/g, '')),
+    journal: '',
+    authors: [],
+    abstract: cleanText(abstract),
+    source: filename || 'Document',
+    evidence: evidence.slice(0, 500),
+  }
+}
+
+/** RIS records exported from ShanHai or reference managers. Unknown tags are ignored. */
+export function parseRIS(text) {
+  if (typeof text !== 'string' || text.length > 8_000_000) throw Error('Provide a RIS file under 8 MB.')
+  const papers = []
+  let tags = {},
+    current = ''
+  function finish() {
+    const get = (...keys) => cleanText(keys.map((k) => tags[k]?.[0]).find(Boolean))
+    const title = get('TI', 'T1', 'CT')
+    const doi = paperDOI(get('DO', 'DI')) || paperDOI(get('UR'))
+    if (title || doi) {
+      const abstract = get('AB', 'N2')
+      papers.push({
+        title,
+        doi,
+        year: paperYear(get('PY', 'Y1', 'DA')),
+        journal: get('JO', 'JF', 'T2', 'JA', 'J2'),
+        authors: [...new Set([...(tags.AU || []), ...(tags.A1 || [])].map(cleanText).filter(Boolean))],
+        abstract,
+        source: 'RIS',
+        evidence: paperEvidence(abstract, 0),
+      })
+    }
+    tags = {}
+    current = ''
+  }
+  for (const line of text.trim().split(/\r\n?|\n/)) {
+    const match = line.match(/^\s*([A-Z0-9]{2})\s+-\s*(.*)$/)
+    if (match) {
+      const [, tag, value] = match
+      if (tag === 'TY' || tag === 'ER') finish()
+      if (tag === 'ER') continue
+      current = tag
+      ;(tags[tag] ??= []).push(value)
+    } else if (current && line.trim()) {
+      const fields = tags[current]
+      fields[fields.length - 1] += ' ' + line.trim()
+    }
+  }
+  finish()
+  if (!papers.length) throw Error('No RIS record with a title or DOI. Check the export format.')
+  return papers
+}
+
+function paperKey(value) {
+  return String(value ?? '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+}
+
+/** Preserve distinct DOIs. Fall back to exact normalized titles when an identifier is missing. */
+export function mergePapers(existing, added) {
+  const out = [],
+    byDOI = new Map(),
+    byTitle = new Map()
+  for (const r of [...existing, ...added]) {
+    const doi = paperDOI(r.doi),
+      key = paperKey(r.title)
+    const previous =
+      byDOI.get(doi) ??
+      byTitle
+        .get(key)
+        ?.find((p) => !(p.doi && doi) && (!p.year || !r.year || String(p.year) === String(r.year)))
+    if (!previous) {
+      const next = { ...r, doi, authors: [...(r.authors || [])], evidence: [...(r.evidence || [])] }
+      out.push(next)
+      if (doi) byDOI.set(doi, next)
+      if (key) {
+        if (!byTitle.has(key)) byTitle.set(key, [])
+        byTitle.get(key).push(next)
+      }
+      continue
+    }
+    if (doi) {
+      previous.doi = doi
+      byDOI.set(doi, previous)
+    }
+    for (const name of ['title', 'year', 'journal', 'abstract', 'source'])
+      if (!previous[name] && r[name]) previous[name] = r[name]
+    if (!previous.authors.length && r.authors?.length) previous.authors = [...r.authors]
+    const seen = new Set(previous.evidence.map((e) => JSON.stringify(e)))
+    for (const item of r.evidence || []) {
+      const id = JSON.stringify(item)
+      if (!seen.has(id)) {
+        previous.evidence.push(item)
+        seen.add(id)
+      }
+    }
+  }
+  return out
+}
+
+export function findPapers(records, query) {
+  const tokens = cleanText(query)
+    .replace(/https?:\/\/(?:dx\.)?doi\.org\//gi, '')
+    .split(/\s+/)
+    .map(paperKey)
+    .filter(Boolean)
+  if (!tokens.length) return records.slice()
+  return records.filter((r) => {
+    const haystack = [
+      r.title,
+      r.year,
+      r.journal,
+      r.doi,
+      r.abstract,
+      r.source,
+      ...(r.authors || []),
+      ...(r.evidence || []).map((e) => [e.field, e.value, e.unit, e.snippet].join(' ')),
+    ]
+      .map(paperKey)
+      .join(' ')
+    return tokens.every((q) => haystack.includes(q))
+  })
+}
+
+/** Sends only the explicit search terms to Crossref. No file contents are attached. */
+export async function crossref(query) {
+  const q = cleanText(query)
+  if (!q || q.length > 400) throw Error('Use 1–400 characters for a Crossref query.')
+  const args = new URLSearchParams({ 'query.bibliographic': q, rows: '12' })
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), 12_000)
+  try {
+    const response = await fetch('https://api.crossref.org/works?' + args, {
+      signal: abort.signal,
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    })
+    if (!response.ok)
+      throw Error(
+        'Crossref HTTP ' +
+          response.status +
+          (response.status === 429 ? '. Rate limited, try later.' : '. Try again later.'),
+      )
+    const data = await response.json()
+    if (!Array.isArray(data?.message?.items)) throw Error('Crossref returned an unexpected response.')
+    return data.message.items
+      .map((r) => {
+        const year = (r.published || r.issued || r['published-online'])?.['date-parts']?.[0]?.[0]
+        const abstract = plainJATS(r.abstract)
+        return {
+          title: plainJATS(r.title?.[0]),
+          doi: paperDOI(r.DOI),
+          year: paperYear(year),
+          authors: (r.author || [])
+            .map((a) => cleanText(a.name || [a.given, a.family].filter(Boolean).join(' ')))
+            .filter(Boolean),
+          journal: plainJATS(r['container-title']?.[0]),
+          abstract,
+          source: 'Crossref',
+          evidence: paperEvidence(abstract, 0),
+        }
+      })
+      .filter((r) => r.title || r.doi)
+  } catch (err) {
+    if (abort.signal.aborted)
+      throw Error('Crossref timed out after 12 seconds. Retry or import a local RIS file.')
+    if (err.message?.startsWith('Crossref')) throw err
+    throw Error('Crossref unavailable. Check your network or import a local RIS file.')
+  } finally {
+    clearTimeout(timer)
+  }
+}
