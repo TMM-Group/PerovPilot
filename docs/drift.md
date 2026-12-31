@@ -1,4 +1,4 @@
-# Device models in v0.3.0
+# Device models in v0.4.0
 
 **Multilayer heterojunction** is the default when entering Device without imported J–V data. Choose p-i-n or n-i-p from the illuminated face, insert films, and run a steady-state simulation. **Ion migration & hysteresis** scans the same geometry forward and backward. **2T tandem** and **4T tandem** connect two steady-state junctions under one filtered spectrum. All four run directly in the browser, including the GitHub Pages build. Device also supports experimental J–V fitting, local SimSS and ZimT, the original single absorber, thickness sweeps and a single diode.
 

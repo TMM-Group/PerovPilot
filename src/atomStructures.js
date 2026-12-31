@@ -3,9 +3,15 @@ import { analyzePOSCAR, atomElements, atomNumber, directPOSCAR } from './atom.js
 export const database = 'https://alexandria.icams.rub.de/pbe/v1/structures'
 export const referenceLicense = 'https://creativecommons.org/licenses/by/4.0/'
 
+const subscripts = '₀₁₂₃₄₅₆₇₈₉'
+export const displayFormula = (formula) => formula.replace(/\d/g, (digit) => subscripts[+digit])
+
 // OPTIMADE requires a reduced formula with lexicographic element order.
 export function reducedFormula(formula) {
-  const s = formula.trim().replace(/\s/g, '')
+  const s = formula
+    .trim()
+    .replace(/\s/g, '')
+    .replace(/[₀-₉]/g, (digit) => subscripts.indexOf(digit))
   if (s.length > 100 || !/^(?:[A-Z][a-z]?\d*)+$/.test(s))
     throw Error('Use element symbols and integer counts, e.g. CsPbI3 or CH6PbI3N.')
   const counts = new Map()

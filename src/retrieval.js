@@ -192,7 +192,8 @@ export function atlasStats(rows, f, lang = 'zh') {
     .filter(Boolean)
     .join(' · ')
   const links = [],
-    groups = []
+    groups = [],
+    summary = []
   for (const a of f.archs.length ? f.archs : ['']) {
     const all = filtered.filter((r) => !a || r.architecture === a)
     const values = all.filter((r) => Number.isFinite(r[f.metric])).sort((l, r) => l[f.metric] - r[f.metric])
@@ -206,6 +207,7 @@ export function atlasStats(rows, f, lang = 'zh') {
       ' ' +
       n.toLocaleString('en-US')
     if (!n) {
+      summary.push({ arch: a, count: all.length, valid: 0 })
       const r = all[0]
       if (r && (f.id || f.doi)) {
         groups.push(counts + '\n' + [r.id, r.composition, r.stack, r.year].filter(Boolean).join(' · '))
@@ -216,6 +218,17 @@ export function atlasStats(rows, f, lang = 'zh') {
     const mid = (values[Math.floor((n - 1) / 2)][f.metric] + values[n >> 1][f.metric]) / 2
     const mean = values.reduce((s, r) => s + r[f.metric], 0) / n
     const r = f.stat === 'min' ? values[0] : values.at(-1)
+    summary.push({
+      arch: a,
+      count: all.length,
+      valid: n,
+      mid: numerical(mid) + u,
+      mean: numerical(mean) + u,
+      low: numerical(values[0][f.metric]) + u,
+      high: numerical(values.at(-1)[f.metric]) + u,
+      id: r.id,
+      composition: r.composition,
+    })
     let line =
       counts +
       '\n' +
@@ -261,6 +274,7 @@ export function atlasStats(rows, f, lang = 'zh') {
       ),
     links,
     conditions,
+    table: f.id || f.doi ? undefined : { metric, conditions, summary, lowest: f.stat === 'min' },
   }
 }
 

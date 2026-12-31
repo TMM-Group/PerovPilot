@@ -129,16 +129,17 @@ function CurveReview({ paper, doc, scan }) {
   )
 }
 
-function Digitizer({ paper, doc, page }) {
+function Digitizer({ paper, doc, page, panel }) {
   const { t } = usePP()
-  const [limits, setLimits] = useState({ x0: '0', x1: '', y0: '0', y1: '' })
+  const [automatic, setAutomatic] = useState(!!panel)
+  const [limits, setLimits] = useState(panel?.limits || { x0: '0', x1: '', y0: '0', y1: '' })
   const [xUnit, setX] = useState('V'),
     [yUnit, setY] = useState('mA/cm²')
   const [anchors, setAnchors] = useState([]),
     [pixels, setPixels] = useState([])
   const [snap, setSnap] = useState(false),
-    [mode, setMode] = useState('manual')
-  const [zoom, setZoom] = useState('1')
+    [mode, setMode] = useState(panel ? 'color' : 'manual')
+  const [zoom, setZoom] = useState(panel ? '3' : '1')
   const [extend, setExtend] = useState(false)
   const holder = useRef(null)
   const [canvas, setCanvas] = useState(null),
@@ -152,13 +153,22 @@ function Digitizer({ paper, doc, page }) {
         if (ctrl.signal.aborted) return
         holder.current.replaceChildren(image)
         setCanvas(image)
+        if (panel) {
+          const anchors = panel.anchors.map(({ x, y }) => ({ x: x * image.width, y: y * image.height }))
+          setAnchors(anchors)
+          const viewport = holder.current.parentElement.parentElement
+          viewport.scrollLeft =
+            ((panel.anchors[0].x + panel.anchors[1].x) / 2) * image.clientWidth - viewport.clientWidth / 2
+          viewport.scrollTop =
+            ((panel.anchors[0].y + panel.anchors[2].y) / 2) * image.clientHeight - viewport.clientHeight / 2
+        }
       } catch (e) {
         if (!ctrl.signal.aborted) setError(e.message)
       }
     }
     render()
     return () => ctrl.abort()
-  }, [doc, page])
+  }, [doc, page, panel])
   let axis, axisError
   if (anchors.length === 3) {
     try {
@@ -187,7 +197,12 @@ function Digitizer({ paper, doc, page }) {
     }
     try {
       const image = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
-      setPixels(traceColor(image, point, anchors))
+      // The last labelled tick can be below the frame. A small margin
+      // allows tracing visible pixels above this tick without changing scale.
+      const bounds = automatic
+        ? [anchors[0], anchors[1], { ...anchors[2], y: anchors[2].y - 0.12 * (anchors[0].y - anchors[2].y) }]
+        : anchors
+      setPixels(traceColor(image, point, bounds))
     } catch (e) {
       setError(e.message)
     }
@@ -215,10 +230,15 @@ function Digitizer({ paper, doc, page }) {
   return (
     <div className="flow">
       <small>
-        {t(
-          'Linear axes only. Enter the printed limits and mark three corners on the page. Zoom in for precise selection.',
-          '仅支持线性坐标。输入图中轴的起止刻度，再在原图上标出三个角。可放大精确定位。',
-        )}
+        {automatic
+          ? t(
+              'Estimated from the printed ticks. Check all three markers before tracing.',
+              '已根据图中刻度预标定。请先核对三个标记点。',
+            )
+          : t(
+              'Linear axes only. Enter the printed limits and mark three corners on the page. Zoom in for precise selection.',
+              '仅支持线性坐标。输入图中轴的起止刻度，再在原图上标出三个角。可放大精确定位。',
+            )}
       </small>
       <div className="scholar-axes">
         {['x', 'y'].map((axis, i) => (
@@ -274,6 +294,7 @@ function Digitizer({ paper, doc, page }) {
         </button>
         <button
           onClick={() => {
+            setAutomatic(false)
             setAnchors([])
             setPixels([])
             setError('')
@@ -369,7 +390,15 @@ function Digitizer({ paper, doc, page }) {
                 xUnit,
                 yUnit,
                 points: digitize(pixels, axis, snap),
-                calibration: { limits, anchors, snap, pixels, width: canvas.width, height: canvas.height },
+                calibration: {
+                  automatic,
+                  limits,
+                  anchors,
+                  snap,
+                  pixels,
+                  width: canvas.width,
+                  height: canvas.height,
+                },
               }}
             />
           )}
@@ -382,14 +411,19 @@ function Digitizer({ paper, doc, page }) {
 export function DocumentTools({ doc, paper }) {
   const { t } = usePP()
   const [open, setOpen] = useState(false),
-    [page, setPage] = useState(doc.figurePages[0] || 1)
+    [page, setPage] = useState(doc.panels?.[0]?.page || doc.figurePages[0] || 1)
+  const [panelIndex, setPanelIndex] = useState(0)
+  const panels = doc.panels?.filter((p) => p.page === page) || []
   const [table, setTable] = useState(doc.tables.length ? 0 : null)
   if (!doc.pdf && !doc.tables.length) return null
   return (
     <div className="scholar-doc flow">
       <div className="row">
         <small>
-          {doc.source} · {doc.pages} {t('pages', '页')} · {doc.tables.length} {t('scan tables', '扫描数据表')}
+          {doc.source} · {doc.pages} {t('pages', '页')}
+          {doc.tables.length > 0 && ' · ' + doc.tables.length + ' ' + t('scan tables', '扫描表')}
+          {doc.panels?.length > 0 &&
+            ' · ' + doc.panels.length + ' ' + t('J–V (axes detected)', '张图可预标定')}
         </small>
         {doc[pdfFile] && (
           <button className="outline" onClick={() => setOpen(!open)}>
@@ -419,15 +453,37 @@ export function DocumentTools({ doc, paper }) {
           <div className="inline">
             <label>
               {t('PDF page', 'PDF 页码')}{' '}
-              <select value={page} onChange={(e) => setPage(+e.target.value)}>
+              <select
+                value={page}
+                onChange={(e) => {
+                  setPage(+e.target.value)
+                  setPanelIndex(0)
+                }}
+              >
                 {Array.from({ length: doc.pages }, (_, i) => (
                   <option key={i} value={i + 1}>
                     {i + 1}
-                    {doc.figurePages.includes(i + 1) ? ' · J–V ?' : ''}
+                    {doc.panels?.some((p) => p.page === i + 1)
+                      ? ' · ' + t('Axes', '刻度')
+                      : doc.figurePages.includes(i + 1)
+                        ? ' · J–V ?'
+                        : ''}
                   </option>
                 ))}
               </select>
             </label>
+            {panels.length > 1 && (
+              <label>
+                {t('Plot', '图表')}
+                <select value={panelIndex} onChange={(e) => setPanelIndex(+e.target.value)}>
+                  {panels.map((p, i) => (
+                    <option key={i} value={i}>
+                      #{i + 1} · {p.limits.x0} – {p.limits.x1} V
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <small>
               {t(
                 '“?” marks a page mentioning J–V or I–V. Check the actual panel. Changing pages clears selections.',
@@ -435,7 +491,13 @@ export function DocumentTools({ doc, paper }) {
               )}
             </small>
           </div>
-          <Digitizer key={page} paper={paper} doc={doc} page={page} />
+          <Digitizer
+            key={page + ':' + panelIndex}
+            paper={paper}
+            doc={doc}
+            page={page}
+            panel={panels[panelIndex]}
+          />
         </>
       )}
       {table !== null && (

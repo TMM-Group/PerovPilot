@@ -29,6 +29,11 @@ test('Atlas numbers keep illumination, architecture, missingness and certificati
   assert.match(a.answer, /3 条记录，?\s*有效 PCE 2/)
   assert.match(a.answer, /中位数 19%/)
   assert.equal(a.links[0].label, 'PDP-1 · 10.1000/test')
+  assert.equal(a.table.summary[0].count, 3)
+  assert.equal(a.table.summary[0].valid, 2)
+  assert.equal(a.table.summary[0].mid, '19%')
+  assert.equal(a.table.summary[0].id, 'PDP-1')
+  assert.equal(atlasStats(rows, parseFilter('PDP-1')).table, undefined)
   const next = parseFilter('那 n-i-p 呢？', f)
   assert.equal(next.year, 2021)
   assert.deepEqual(next.terms, ['mapbi3'])
@@ -117,4 +122,43 @@ test('private attachments and easy questions never contact the public model by d
   } finally {
     global.fetch = old
   }
+})
+
+test('paper follow-ups stay on the originating study and separate stability from preparation', async () => {
+  const paper = {
+    title: 'Original sample',
+    evidence: [
+      {
+        group: 'p1',
+        field: 'Temperature',
+        category: 'process',
+        operation: 'Annealing',
+        value: 110,
+        unit: '°C',
+        page: 2,
+      },
+      {
+        group: 't1',
+        field: 'Temperature',
+        category: 'test',
+        operation: 'Stability',
+        value: 65,
+        unit: '°C',
+        page: 3,
+      },
+    ],
+  }
+  const reply = await respond({
+    question: '这篇论文的测试条件呢？',
+    lang: 'zh',
+    turns: [{ private: true, evidence: [{ title: 'unrelated', text: 'other', private: true }] }],
+    studies: [{ kind: 'scholar', records: [paper] }],
+    papers: [{ title: 'Other paper' }],
+    model: 'auto',
+    signal: new AbortController().signal,
+    status: () => {},
+  })
+  assert.equal(reply.private, true)
+  assert.match(reply.answer, /65 °C/)
+  assert.doesNotMatch(reply.answer, /110 °C|unrelated/)
 })

@@ -210,19 +210,44 @@ export function parseVasprun(xml) {
   return result
 }
 
+// Prefer strong content signatures so renamed exports still open correctly.
+// Keep filename fallbacks for short excerpts and incomplete runs.
+export function resultFormat(name, text) {
+  const head = text.slice(0, 65536)
+  if (/<modeling\s*>/.test(head)) return 'vasprun.xml'
+  if (
+    /^\s*vasp\.\d|FREE ENERGIE OF THE ION-ELECTRON SYSTEM|frequency dependent\s+(?:IMAGINARY|REAL) DIELECTRIC FUNCTION|E-fermi\s*:/im.test(
+      head,
+    )
+  )
+    return 'OUTCAR'
+  if (/^\s*\d+\s+F=\s*\S+/m.test(head)) return 'OSZICAR'
+  const lines = head.split(/\r?\n/, 6)
+  if (lines[3]?.trim() === 'CAR' && lines[5]) {
+    const fields = lines[5].trim().split(/\s+/)
+    if (fields.length === 3 && fields.every((f) => /^\d+$/.test(f))) return 'EIGENVAL'
+    if (fields.length >= 4 && /^\d+$/.test(fields[2])) return 'DOSCAR'
+  }
+  const format = name.match(/eigenval|doscar|outcar|oszicar/i)?.[0]
+  if (format) return format.toUpperCase()
+  if (/\.xml$/i.test(name)) return 'vasprun.xml'
+  if (/\.(?:csv|txt|dat|tsv)$/i.test(name)) return 'spectrum'
+  throw Error('Use EIGENVAL, DOSCAR, OUTCAR, OSZICAR, vasprun.xml or an absorption CSV.')
+}
+
 export function parseResult(name, text) {
   requireData(typeof text === 'string' && text.length <= 80000000, 'Use a text file up to 80 MB.')
-  if (/eigenval/i.test(name)) return { bands: parseEIGENVAL(text, { includeBands: true }) }
-  if (/doscar/i.test(name)) return { dos: parseDOSCAR(text) }
-  if (/outcar/i.test(name)) return parseOUTCAR(text)
-  if (/oszicar/i.test(name)) {
+  const format = resultFormat(name, text)
+  if (format === 'EIGENVAL') return { format, bands: parseEIGENVAL(text, { includeBands: true }) }
+  if (format === 'DOSCAR') return { format, dos: parseDOSCAR(text) }
+  if (format === 'OUTCAR') return { format, ...parseOUTCAR(text) }
+  if (format === 'OSZICAR') {
     const energies = [...text.matchAll(/^\s*\d+\s+F=\s*(\S+)/gm)].map((m) => atomNumber(m[1]))
     requireData(energies.length, 'Expected ionic steps with F= in OSZICAR.')
-    return { energies }
+    return { format, energies }
   }
-  if (/\.xml$/i.test(name)) return parseVasprun(text)
-  if (/\.(?:csv|txt|dat|tsv)$/i.test(name)) return { spectrum: parseAbsorption(text) }
-  throw Error('Use EIGENVAL, DOSCAR, OUTCAR, OSZICAR, vasprun.xml or an absorption CSV.')
+  if (format === 'vasprun.xml') return { format, ...parseVasprun(text) }
+  return { format, spectrum: parseAbsorption(text) }
 }
 
 // SLME after Yu & Zunger. Energy in eV, thickness in nm, alpha in cm^-1.

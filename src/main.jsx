@@ -1,28 +1,11 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import {
-  Plus,
-  Sparkle,
-  BookOpen,
-  ChartNoAxesColumnIncreasing,
-  Atom as AtomIcon,
-  Layers3,
-  FileText,
-  FlaskConical,
-  Settings,
-  Download,
-  Paperclip,
-  ArrowRight,
-  Search,
-  Menu,
-  X,
-  ChartSpline,
-  Database,
-  Network,
-  Trash2,
-  ArrowUpRight,
-} from 'lucide-react'
-import { Logo, JV, Stack, Plot } from './visuals.jsx'
+import { X, Trash2, ArrowUpRight } from 'lucide-react'
+import Navigation from './Navigation.jsx'
+import { agents, getChats, saveChat, dropChat, appendTurn, listRecent, studyAgent } from './dialogs.js'
+import { isPersonal } from './personalModel.js'
+import { paperSummary } from './paperSummary.js'
+import { JV, Stack, Plot } from './visuals.jsx'
 import { save, Context, usePP, readStore, writeStore } from './util.js'
 import { planLocal, reviewSweep, report, baseline, initialDD, refs } from './pilot.js'
 import { parseJV, metrics, csvHeaders } from './analyst.js'
@@ -32,10 +15,10 @@ import Device, { DeviceDetails, sweep, simulate } from './Device.jsx'
 import Analysis from './Analysis.jsx'
 import Atom from './Atom.jsx'
 import Scholar, { Papers, readDocs } from './Scholar.jsx'
-import { RuntimeSettings, Activity, providerNames } from './Connections.jsx'
+import { RuntimeSettings, Activity } from './Connections.jsx'
 import { Explain, methods, Residuals } from './Models.jsx'
 import { runAgents } from './agents.js'
-import { Messages, transcript } from './Messages.jsx'
+import { Messages, Composer, transcript } from './Messages.jsx'
 import { hosted, respond, route, simulationOptions } from './conversation.js'
 import { studyDoc } from './knowledge.js'
 import { scanStack, solveStack } from './stack.js'
@@ -44,14 +27,8 @@ import { clearAtlas } from './atlas.js'
 import notices from '../THIRD_PARTY.md?raw'
 import license from '../LICENSE?raw'
 import './styles.css'
+import './shell.css'
 
-const agents = [
-  ['Pilot', Sparkle],
-  ['Scholar', BookOpen],
-  ['Analyst', ChartNoAxesColumnIncreasing],
-  ['Atom', AtomIcon],
-  ['Device', Layers3],
-]
 const path = { scholar: 'Scholar', analyst: 'Analyst', atom: 'Atom', device: 'Device' }
 const ff = (x) => (Number.isFinite(x) ? x.toFixed(3) : '—')
 function Help() {
@@ -61,8 +38,8 @@ function Help() {
       <h3>{t('How Pilot works', 'Pilot 如何工作')}</h3>
       <p>
         {t(
-          'Run a supported task with keywords or a file. Try “Compare 300, 500 and 700 nm” or “Search papers about stability”. Pilot searches Atlas, the local library and method notes. Auto mode sends harder questions and selected evidence to DeepSeek. Choose DeepSeek or Kimi in Settings for planning, specialist tool calls and iterative review.',
-          '通过关键词或附件执行任务，例如“比较 300、500 和 700 nm”或“检索 stability 论文”。优先检索 Atlas、本地文献和方法说明，自动模式将复杂问题及相关依据交给 DeepSeek。在设置中选用 DeepSeek 或 Kimi 后，智能体将分解任务、调用工具，并根据复核意见迭代。',
+          'Run a supported task with keywords or a file. Try “Compare 300, 500 and 700 nm” or “Search papers about stability”. Pilot searches Atlas, the local library and method notes. Auto mode sends harder questions and selected evidence to DeepSeek. Connect the optional Python service for model planning, tool calls and iterative review.',
+          '通过关键词或附件执行任务，例如“比较 300、500 和 700 nm”或“检索 stability 论文”。优先检索 Atlas、本地文献和方法说明，自动模式将复杂问题及相关依据交给 DeepSeek。接入本机 Python 服务并选择服务商后，智能体将分解任务、调用工具，并根据复核意见迭代。',
         )}
       </p>
       <h3>Scholar</h3>
@@ -146,8 +123,8 @@ function Options() {
         <h3>{t('Local data', '本地数据')}</h3>
         <p>
           {t(
-            'Recent studies and library entries, including imported values and excerpts, are stored in this browser when space permits. Export important reports separately. New study resets the working inputs but keeps recent results and the library.',
-            '空间允许时，最近任务和文献保存在当前浏览器中，包含导入的数值和摘录。重要结果请另行导出。新建研究会重置工作输入并保留历史和文献库。',
+            'Recent studies and library entries, including imported values and excerpts, are stored in this browser when space permits. Export important reports separately. New chat starts a separate thread. Saved chats and results stay on this device.',
+            '空间允许时，最近任务和文献保存在当前浏览器中，包含导入的数值和摘录。重要结果请另行导出。新对话单独保存，不会清空已导入的资料。',
           )}
         </p>
         <button className="outline" onClick={clear}>
@@ -185,7 +162,7 @@ function Result({ s }) {
       <Activity events={s.trace} verified={s.verified} provider={s.provider} />
       {(s.curve || s.kind === 'tandem') && (
         <div className={demo ? 'charts' : 'flow'}>
-          {s.curve && <JV s={s} />}
+          {demo && <JV s={s} />}
           {demo ? <Stack /> : <DeviceDetails s={s} />}
         </div>
       )}
@@ -271,7 +248,7 @@ function Result({ s }) {
             ))}
           </ol>
           <div className="inline">
-            {agents.slice(1).map(([name]) => (
+            {agents.slice(1).map((name) => (
               <button className="outline" key={name} onClick={() => visit(name)}>
                 {name} <ArrowUpRight size={16} />
               </button>
@@ -314,21 +291,23 @@ function Pilot() {
     lang,
     gapHint,
     turns,
-    setTurns,
+    append,
+    share,
     history,
   } = usePP()
   const [pending, setPending] = useState(''),
-    [status, setStatus] = useState(''),
-    [share, setShare] = useState(false),
-    [force, setForce] = useState(false)
+    [status, setStatus] = useState('')
   function add(m) {
-    setTurns((old) => [...old, m].slice(-20))
+    append(m)
   }
   function note(result, question, simulation) {
     const doc = studyDoc(result)
     add({
       question,
       source: result.provider || doc?.page || 'Scholar',
+      provider: result.provider,
+      agent: studyAgent(result),
+      studyTime: result.time,
       answer: [
         result.plan?.summary,
         doc?.text || result.description,
@@ -341,7 +320,7 @@ function Pilot() {
       simulation,
     })
   }
-  const localAgent = model && model !== 'auto'
+  const localAgent = model && model !== 'auto' && !isPersonal(model)
 
   const [text, setText] = useState(''),
     [file, setFile] = useState(null),
@@ -373,17 +352,15 @@ function Pilot() {
     notify('')
     try {
       const plan = prompt ? planLocal(prompt, lang) : {}
-      const action = route(prompt, plan, turns.at(-1), force)
+      const action = route(prompt, plan, turns.at(-1))
       if (
         localAgent &&
         prompt &&
         (!file || share) &&
-        !force &&
         (file ||
           action === 'run' ||
           action === 'papers' ||
           (/训练|拟合|回归|执行|train |fit |run a study|analy[sz]e my/i.test(prompt) &&
-            !force &&
             !/什么|为何|怎么|如何|what|how|why/i.test(prompt)))
       ) {
         const context = share
@@ -465,15 +442,13 @@ function Pilot() {
             attached: true,
             studies: [],
             model,
-            force,
             share,
             signal: task.signal,
             status: setStatus,
           })
           task.signal.throwIfAborted()
-          add({ ...reply, private: true })
           setQuery('')
-          record({
+          const saved = record({
             kind: 'scholar',
             title: name,
             model: 'Scholar',
@@ -484,19 +459,30 @@ function Pilot() {
             records: records.slice(0, 12),
             prompt,
           })
+          const doc = records[0]
+          add({
+            ...reply,
+            agent: 'Scholar',
+            studyTime: saved.time,
+            question: prompt ? name + ' · ' + prompt : name,
+            paperTitle: doc?.title || name,
+            answer: doc && !reply.provider ? paperSummary(doc, replyLang, prompt) : reply.answer,
+            private: true,
+          })
         } else {
           const raw = await file.text()
           task.signal.throwIfAborted()
           if (/poscar|contcar|\.vasp|结构|晶格/i.test(name + ' ' + prompt)) {
             const c = analyzePOSCAR(raw)
             setAtomFile({ text: raw, name })
-            record({
+            const item = record({
               title: c.formula,
               kind: 'atom',
               model: 'POSCAR',
               parameters: { file: name, a_b_c: c.lengths, volume: c.volume, angles: c.angles },
               description: c.formula + ' · ' + c.volume.toFixed(3) + ' Å³',
             })
+            note(item, prompt || name)
             visit('Atom')
           } else if (/ridge|机器学习|回归|train|模型/i.test(prompt)) {
             csvHeaders(raw)
@@ -592,10 +578,9 @@ function Pilot() {
           question: prompt,
           lang: replyLang,
           turns,
-          papers,
-          studies: [study, ...history.filter((x) => x.time !== study.time)],
+          papers: study.records?.length ? mergePapers(study.records, papers) : papers,
+          studies: [study, ...history.filter((x) => !x.thread && x.time !== study.time)],
           model,
-          force,
           share,
           signal: task.signal,
           status: setStatus,
@@ -608,187 +593,24 @@ function Pilot() {
       if (!task.signal.aborted) notify(e.message)
       else setProgress([])
     } finally {
-      setForce(false)
-      setShare(false)
       controller.current = null
       setBusy(false)
     }
   }
   return (
     <>
-      <Messages busy={busy} pending={pending} status={status} retry={setText} />
-      <div className="prompt" aria-busy={busy}>
-        <textarea
-          rows="2"
-          disabled={busy}
-          maxLength="1800"
-          aria-label="Pilot"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (!e.nativeEvent.isComposing && !e.shiftKey && e.key === 'Enter') {
-              e.preventDefault()
-              run()
-            }
-          }}
-          placeholder={
-            turns.length
-              ? t('Ask a follow-up…', '继续追问…')
-              : t(
-                  'Ask about materials, compare Atlas devices or run a simulation…',
-                  '提问、对比 Atlas 器件数据，或运行仿真…',
-                )
-          }
-        />
-        <div className="row">
-          <div className="prompt-controls">
-            {file ? (
-              <button className="link" onClick={() => setFile(null)}>
-                {file.name} <X size={16} />
-              </button>
-            ) : (
-              <label className="btn plain">
-                <Paperclip size={19} />
-                {t('Attach file', '添加文件')}
-                <input
-                  disabled={busy}
-                  type="file"
-                  hidden
-                  onChange={(e) => {
-                    setFile(e.target.files[0])
-                    e.target.value = ''
-                  }}
-                />
-              </label>
-            )}
-            <button className="link engine" disabled={busy} onClick={() => visit('Settings')}>
-              <Network size={17} />
-              {model ? providerNames[model] : t('Set up DeepSeek / Kimi', '接入 DeepSeek / Kimi')}
-            </button>
-          </div>
-          {busy ? (
-            <button onClick={() => controller.current?.abort()}>
-              <X size={16} />
-              {t('Stop', '停止')}
-            </button>
-          ) : (
-            <button className="primary" disabled={busy} onClick={() => run()}>
-              {busy ? t('Running…', '运行中…') : t('Run study', '开始研究')} <ArrowRight size={18} />
-            </button>
-          )}
-        </div>
-        {model && (
-          <div className="toggles">
-            <label>
-              <input
-                type="checkbox"
-                checked={force}
-                disabled={busy}
-                onChange={(e) => setForce(e.target.checked)}
-              />
-              {t('Ask the model this turn', '本轮直接问模型')}
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={share}
-                disabled={busy}
-                onChange={(e) => setShare(e.target.checked)}
-              />
-              {t(
-                'Include local excerpts and study summaries this turn',
-                '本轮允许发送本地文献摘录与研究摘要',
-              )}
-            </label>
-          </div>
-        )}
-        {model === 'auto' ? (
-          <p className="privacy">
-            {t(
-              'Local search first. Difficult questions send up to five recent exchanges and selected evidence to DeepSeek. 10 requests per browser daily.',
-              '优先本地检索。复杂问题会将最近最多 5 轮对话及相关依据发送至 DeepSeek。每个浏览器每天 10 次。',
-            )}
-          </p>
-        ) : (
-          model && (
-            <p className="privacy">
-              {file && !text.trim()
-                ? t(
-                    'Attachment only · import locally. Add a question for agent analysis.',
-                    '仅附件会在本地导入，输入问题后可由智能体分析。',
-                  )
-                : t('Sends your question and tool summaries to ', '问题及工具结果摘要将发送至 ') +
-                  providerNames[model] +
-                  t('. Usage charges may apply.', '，可能产生调用费用。')}
-            </p>
-          )
-        )}
-      </div>
-      {!file && !busy && (
-        <div className="samples">
-          {(turns.at(-1)?.filter
-            ? [
-                t('Only certified devices', '只看认证器件'),
-                t('What about Voc?', '那 Voc 呢？'),
-                t('Why is there a difference?', '为什么会有差异？'),
-              ]
-            : [
-                t(
-                  'Compare p-i-n and n-i-p median PCE in Atlas',
-                  '比较 Atlas 中 p-i-n 和 n-i-p 的 PCE 中位数',
-                ),
-                t('Simulate a 2T tandem', '模拟两端叠层电池'),
-                t('What is SLME?', '什么是 SLME？'),
-              ]
-          ).map((q) => (
-            <button key={q} className="link" onClick={() => run(q)}>
-              {q} ↗
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="shortcuts">
-        <button
-          disabled={busy}
-          onClick={() => {
-            if (file) {
-              notify(t('Remove the attachment before starting a sweep.', '请先移除附件再运行扫描。'))
-              return
-            }
-            run('Compare 300, 500 and 700 nm')
-          }}
-        >
-          <Layers3 />
-          {t('Compare thicknesses', '对比吸收层厚度')}
-        </button>
-        <button
-          onClick={() => {
-            setAnalysisTab(0)
-            visit('Analyst')
-          }}
-        >
-          <ChartSpline />
-          {t('Analyze a J–V curve', '分析 J–V 曲线')}
-        </button>
-        <button onClick={() => visit('Scholar')}>
-          <Search />
-          {t('Search papers', '检索文献')}
-        </button>
-        <button
-          onClick={() => {
-            setAnalysisTab(2)
-            visit('Analyst')
-          }}
-        >
-          <Database />
-          {t('Perovskite Atlas', '钙钛矿 Atlas')}
-        </button>
-      </div>
-      {(busy && localAgent) || progress.length ? (
-        <Activity events={progress} running={busy} provider={model} />
-      ) : (
-        (!turns.length || study.kind !== 'demo') && <Result s={study} />
-      )}
+      <Messages run={run} busy={busy} pending={pending} status={status} retry={setText} Result={Result}>
+        {busy && progress.length > 0 && <Activity events={progress} running={busy} provider={model} />}
+      </Messages>
+      <Composer
+        text={text}
+        setText={setText}
+        file={file}
+        setFile={setFile}
+        busy={busy}
+        run={run}
+        stop={() => controller.current?.abort()}
+      />
     </>
   )
 }
@@ -797,7 +619,6 @@ function App() {
   const [lang, langChange] = useState(() => readStore('lang', 'en')),
     t = (a, b) => (lang === 'zh' ? b : a)
   const [page, setPage] = useState('Pilot'),
-    [open, setOpen] = useState(false),
     [session, setSession] = useState(0)
   const [history, historyChange] = useState(() => readStore('history', [])),
     [study, setStudy] = useState(baseline)
@@ -813,17 +634,70 @@ function App() {
   const [error, notify] = useState(''),
     [api, setApi] = useState({}),
     [model, changeModel] = useState(() => (hosted && readStore('online', true) ? 'auto' : '')),
-    [turns, setTurns] = useState(() => readStore('turns', [])),
+    [chats, changeChats] = useState([]),
+    [ready, setReady] = useState(false),
+    [active, setActive] = useState(() => readStore('activeChat', null) || crypto.randomUUID()),
+    [share, setShare] = useState(false),
     [enableShanhai, setEnableShanhai] = useState(false),
     [python, setPython] = useState(false)
   function setModel(value) {
-    if (hosted) writeStore('online', value === 'auto')
+    if (hosted && !isPersonal(value)) writeStore('online', value === 'auto')
     changeModel(value)
   }
+  // A response can finish after a rename or deletion in the sidebar.
+  const currentChats = useRef(chats)
+  currentChats.current = chats
+  const recents = listRecent(chats, history)
+  const turns = chats.find((x) => x.id === active)?.turns || []
+  const origin = history.find((x) => x.time === active)
+  const linked = history.find((x) => x.thread === active || x.time === active) || baseline
   useEffect(() => {
-    if (!writeStore('turns', turns))
-      notify(t('Chat not saved. Browser storage full.', '存储空间不足，对话未保存。'))
-  }, [turns])
+    getChats(lang)
+      .then((all) => {
+        changeChats(all)
+        if (readStore('activeChat', null) === null && all[0]?.id === 'legacy') {
+          setActive('legacy')
+          saveChat(all[0])
+        }
+        setReady(true)
+      })
+      .catch(() => setReady(true))
+  }, [])
+  useEffect(() => {
+    if (ready) writeStore('activeChat', active)
+  }, [ready, active])
+  function persist(items, changed) {
+    changeChats(items)
+    saveChat(changed).then((ok) => {
+      if (!ok) notify(t('Storage full. Export your chat.', '存储已满，请导出对话。'))
+    })
+  }
+  function append(m) {
+    const items = appendTurn(currentChats.current, active, m, lang, undefined, origin)
+    persist(items, items[0])
+  }
+  function select(item) {
+    setActive(item.id)
+    setStudy(history.find((x) => x.time === item.id || x.thread === item.id) || baseline)
+    setSession((n) => n + 1)
+    visit('Pilot')
+  }
+  function rename(item, title) {
+    const changed = { ...(chats.find((c) => c.id === item.id) || item), title, manual: true }
+    if (changed.turns)
+      persist(
+        chats.map((c) => (c.id === item.id ? changed : c)),
+        changed,
+      )
+    if (item.study || history.some((x) => x.time === item.id))
+      historyChange((old) => old.map((s) => (s.time === item.id ? { ...s, title } : s)))
+  }
+  function remove(item) {
+    dropChat(item.id)
+    changeChats((old) => old.filter((x) => x.id !== item.id))
+    historyChange((old) => old.filter((x) => x.thread !== item.id && x.time !== item.id))
+    if (active === item.id) reset()
+  }
   async function refresh() {
     if (
       !['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) ||
@@ -836,12 +710,12 @@ function App() {
       if (!response.ok || !info.ok) throw Error()
       setApi(info)
       if (!info.shanhai) setEnableShanhai(false)
-      setModel((old) => (info.providers?.some((p) => p.id === old) ? old : ''))
+      changeModel((old) => (isPersonal(old) || info.providers?.some((p) => p.id === old) ? old : ''))
     } catch {
       setApi({})
       setEnableShanhai(false)
       setPython(false)
-      setModel('')
+      changeModel((old) => (isPersonal(old) ? old : ''))
     }
   }
   useEffect(() => {
@@ -861,7 +735,7 @@ function App() {
       )
   }, [history, papers])
   const titles = {
-    Pilot: t('Research workspace', '科研工作台'),
+    Pilot: 'Pilot',
     Scholar: t('Scholar', '文献与知识'),
     Analyst: t('Analyst', '数据与机器学习'),
     Atom: t('Atom', '原子尺度计算'),
@@ -871,12 +745,17 @@ function App() {
   }
   function visit(p) {
     setPage(p)
-    setOpen(false)
+
     notify('')
     window.scrollTo(0, 0)
   }
   function record(r) {
-    const item = { ...r, time: new Date().toISOString() }
+    const item = {
+      ...r,
+      agent: page === 'Pilot' ? studyAgent(r) : page,
+      time: new Date().toISOString(),
+      thread: page === 'Pilot' ? active : undefined,
+    }
     if (r.fit?.shap && !r.fit.plotStride) {
       const stride = Math.ceil(r.fit.actual.length / 2500) || 1
       const keep = (_, i) => i % stride === 0
@@ -893,7 +772,12 @@ function App() {
     return item
   }
   function reset() {
-    setTurns([])
+    setActive(crypto.randomUUID())
+    setStudy(baseline)
+    setSession((n) => n + 1)
+    visit('Pilot')
+  }
+  function resetTools() {
     setDD(initialDD)
     setGapHint('')
     setDeviceRun(baseline)
@@ -910,12 +794,16 @@ function App() {
     if (
       !window.confirm(
         t(
-          'Remove all studies, imported papers and the Atlas cache from this browser?',
-          '从本浏览器删除全部研究记录、导入的文献和 Atlas 缓存？',
+          'Remove all conversations, studies, imported papers and the Atlas cache from this browser?',
+          '从本浏览器删除全部对话、研究记录、导入的文献和 Atlas 缓存？',
         ),
       )
     )
       return
+    await dropChat()
+    changeChats([])
+    resetTools()
+    setShare(false)
     historyChange([])
     setEnableShanhai(false)
     setPapers(refs)
@@ -956,9 +844,13 @@ function App() {
     clear,
     visit,
     record,
-    study,
+    active,
+    study: page === 'Pilot' ? linked : study,
     turns,
-    setTurns,
+    append,
+    share,
+    setShare,
+    origin,
     history,
     papers,
     setPapers,
@@ -984,116 +876,28 @@ function App() {
   const Page = pages[page]
   return (
     <Context.Provider value={content}>
-      {open && <div className="overlay" onClick={() => setOpen(false)} />}
-      <aside className={open ? 'visible' : ''}>
-        <button className="brand" onClick={() => visit('Pilot')}>
-          <Logo />
-          PerovPilot
-        </button>
-        <button className="new" onClick={reset}>
-          <Plus size={19} />
-          {t('New study', '新建研究')}
-        </button>
-        <div className="navtitle">{t('AGENTS', '智能体')}</div>
-        <nav>
-          {agents.map(([name, I]) => (
-            <button
-              key={name}
-              aria-current={page === name ? 'page' : undefined}
-              className={page === name ? 'active' : ''}
-              onClick={() => visit(name)}
-            >
-              <I />
-              {name}
+      <Navigation
+        {...{ page, titles, active, recents, select, reset, rename, remove }}
+        hasReport={!!turns.length || linked !== baseline}
+        exportReport={() =>
+          save(
+            'PerovPilot-report.md',
+            [turns.length && transcript(turns), linked !== baseline && report(linked)]
+              .filter(Boolean)
+              .join('\n\n'),
+          )
+        }
+      >
+        {error && (
+          <div role="alert" className="notice row">
+            <span>{error}</span>
+            <button className="icon" aria-label={t('Close', '关闭')} onClick={() => notify('')}>
+              <X size={16} />
             </button>
-          ))}
-        </nav>
-        <div className="navtitle recent">{t('RECENT', '最近研究')}</div>
-        <div className="history">
-          {[...history, baseline].map((s, i) => (
-            <button
-              key={i}
-              title={s.title}
-              onClick={() => {
-                setStudy(s)
-                visit('Pilot')
-              }}
-            >
-              <FileText size={18} />
-              <span>{s === baseline ? t('Baseline cell', '基准器件') : s.title}</span>
-            </button>
-          ))}
-        </div>
-        <footer>
-          {[
-            ['Methodology', FlaskConical],
-            ['Settings', Settings],
-          ].map(([name, I]) => (
-            <button key={name} className={page === name ? 'active' : ''} onClick={() => visit(name)}>
-              <I />
-              {titles[name]}
-            </button>
-          ))}
-        </footer>
-      </aside>
-      <main>
-        <header>
-          <div className="inline">
-            <button className="icon mobile" aria-label="Menu" onClick={() => setOpen(true)}>
-              <Menu />
-            </button>
-            <span className="crumb">
-              {t('Workspace', '工作区')} <em>/</em>
-            </span>
-            <b>{page}</b>
           </div>
-          <div className="inline">
-            <button className="mode" onClick={() => visit('Settings')}>
-              <i />
-              {model ? providerNames[model] : t('Local rules', '本地规则')}
-            </button>
-            <div className="lang">
-              <button className={lang === 'en' ? 'on' : ''} onClick={() => langChange('en')}>
-                EN
-              </button>{' '}
-              /{' '}
-              <button className={lang === 'zh' ? 'on' : ''} onClick={() => langChange('zh')}>
-                中文
-              </button>
-            </div>
-          </div>
-        </header>
-        <div className="workspace">
-          <div className="row top">
-            <h1>{titles[page]}</h1>
-            {page === 'Pilot' && (
-              <button
-                title={t('Export report', '导出报告')}
-                className="export"
-                onClick={() =>
-                  save(
-                    'PerovPilot-report.md',
-                    (turns.length ? transcript(turns) + '\n\n' : '') +
-                      (study.kind === 'demo' && turns.length ? '' : report(study)),
-                  )
-                }
-              >
-                <Download size={18} />
-                {t('Export report', '导出报告')}
-              </button>
-            )}
-          </div>
-          {error && (
-            <div role="alert" className="notice row">
-              <span>{error}</span>
-              <button className="icon" onClick={() => notify('')}>
-                <X size={16} />
-              </button>
-            </div>
-          )}
-          <Page key={page + session} />
-        </div>
-      </main>
+        )}
+        {ready && <Page key={page + session} />}
+      </Navigation>
     </Context.Provider>
   )
 }

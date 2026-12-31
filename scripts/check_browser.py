@@ -57,42 +57,112 @@ def exercise(browser):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
 
-    def click(text):
-        page.get_by_text(text, exact=True).first.click()
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
 
     def check_layout():
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.title()
+        assert not page.locator('[role="alert"]').count(), page.locator('[role="alert"]').all_text_contents()
+
+    turns = page.locator(".chat-turn")
+    recents = page.locator(".recent-open")
+    composer = page.locator(".prompt textarea")
+
+    def ask(question, provider, enter=False):
+        count = turns.count()
+        composer.fill(question)
+        if enter:
+            composer.press("Enter")
+        else:
+            button("Send").click()
+        page.locator('.prompt[aria-busy="false"]').wait_for()
+        check_layout()
+        assert turns.count() == count + 1
+        turn = turns.last
+        assert turn.locator(".question").inner_text() == question
+        assert turn.locator(".answer-label b").inner_text() == "Device"
+        assert turn.locator(".provider-name").inner_text() == provider
+        assert page.locator('.recent-open[aria-current="true"] [data-agent="Device"]').is_visible()
+        return turn
+
+    def new_chat():
+        page.locator("aside").get_by_role("button", name="New chat", exact=True).click()
+        page.locator(".intro").wait_for()
+        assert not turns.count() and not composer.input_value()
 
     page.goto("http://127.0.0.1:8765/")
+    page.locator(".intro").wait_for()
     check_layout()
-    click("Compare thicknesses")
-    page.get_by_text("Thickness comparison").wait_for()
+    first = "Compare 300, 500 and 700 nm."
+    local = ask(first, "Local knowledge", enter=True)
+    local.get_by_text("Thickness comparison", exact=True).click()
+    assert local.locator(".device-results tbody tr").count() == 3
+    tandem = ask("Simulate a 2T tandem", "Local knowledge")
+    assert tandem.locator(".device-results .chart").count() == 1
+    tandem.get_by_text("Profiles", exact=True).click()
+    tandem.get_by_role("button", name="Bottom cell").click()
+    assert tandem.locator(".device-results .chart").count() == 1
     assert not calls
+
+    # Long conversations scroll independently of the composer and the sidebar.
+    log = page.get_by_role("log")
+    assert log.evaluate("el => el.scrollHeight > el.clientHeight + 180")
+    log.evaluate("el => el.scrollTop = 0")
+    button("Latest message").click()
+    assert log.evaluate("el => el.scrollHeight - el.scrollTop - el.clientHeight < 2")
+    assert composer.evaluate("el => el.getBoundingClientRect().bottom <= innerHeight")
+    button("Toggle sidebar").click()
+    assert not recents.first.is_visible()
+    button("Toggle sidebar").click()
+    assert recents.first.is_visible()
+
     for name in ("DeepSeek", "Kimi"):
-        page.locator("footer").get_by_text("Settings").click()
+        new_chat()
+        button("Settings").click()
         page.locator(".engine-grid").get_by_text(name, exact=True).click()
         page.locator("nav").get_by_text("Pilot", exact=True).click()
-        page.locator("textarea").fill("Compare 300, 500 and 700 nm, then refine the result.")
-        click("Run study")
-        page.get_by_text("Agent reviewed", exact=True).wait_for()
-        assert len(page.locator(".trace-list li").all()) == 5
+        turn = ask("Compare 300, 500 and 700 nm, then refine the result.", name)
+        turn.get_by_text("Agent reviewed", exact=True).wait_for()
+        assert turn.locator(".trace-list li").count() == 5
         assert calls[-5:] == ["plan_study", "sweep", "review_study", "sweep", "review_study"]
-        assert "650 nm" in page.locator(".result").inner_text()
+        assert "650 nm" in turn.locator(".result").inner_text()
         assert "session-fixture" not in page.evaluate("JSON.stringify(localStorage)")
         with page.expect_download() as download:
-            click("Export report")
+            button("Export report").click()
         report = Path(download.value.path()).read_text(encoding="utf-8")
         assert "Reviewed with second sweep" in report and "650" in report
+        assert "Simulate a 2T tandem" not in report
         check_layout()
     assert len(calls) == 10
+    assert recents.count() == 3
+    recents.last.click()
+    assert turns.count() == 2 and turns.first.locator(".question").inner_text() == first
+    recents.nth(1).click()
+    assert turns.count() == 1 and turns.first.locator(".provider-name").inner_text() == "DeepSeek"
+
     page.reload()
-    page.get_by_text("Local rules", exact=True).wait_for()
+    turns.first.get_by_text("Agent reviewed", exact=True).wait_for()
+    assert recents.count() == 3 and turns.first.locator(".provider-name").inner_text() == "DeepSeek"
+    button("Settings").click()
+    page.locator(".engine-grid").get_by_text("Kimi", exact=True).wait_for()
+    assert page.locator('.engine-grid [aria-pressed="true"] b').inner_text() == "Local only"
+    page.locator("nav").get_by_text("Pilot", exact=True).click()
     page.set_viewport_size({"width": 375, "height": 812})
-    click("中文")
+    button("中文").click()
     check_layout()
-    click("接入 DeepSeek / Kimi")
+    button("Menu").click()
+    recents.first.click()
+    assert turns.first.locator(".provider-name").inner_text() == "Kimi"
     check_layout()
-    assert not errors, errors
+    button("新对话").click()
+    page.locator(".intro").wait_for()
+    check_layout()
+    button("Menu").click()
+    button("设置").click()
+    for name in ("DeepSeek", "Kimi"):
+        assert page.get_by_label(name + " API Key").is_visible()
+    check_layout()
+    assert len(calls) == 10 and not errors, errors
     page.close()
 
 
@@ -117,7 +187,7 @@ def main():
         finally:
             service.should_exit = True
             worker.join(timeout=4)
-    print("Browser checks passed · local mode, DeepSeek/Kimi mock review loops, export and mobile layout")
+    print("Browser checks passed · local mode, mock review loops, chat history, scrolling, export and mobile layout")
 
 
 if __name__ == "__main__":

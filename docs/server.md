@@ -15,7 +15,7 @@ python -m perovpilot.server
 
 Visit [127.0.0.1:8765](http://127.0.0.1:8765/). Stop with Ctrl+C. The CLI binds to loopback only and supports one local researcher. Keep it off shared networks. Only localhost, 127.0.0.1 and [::1] hosts and HTTP origins on ports 8765 and 5173 are allowed. The Vite port is reserved for development. A file URL has an opaque origin and cannot call this server directly.
 
-Use `python -m perovpilot.start` for optional session-only key entry. The [agent guide](agents.md) covers the DeepSeek and Kimi presets. The service can also call the [ShanHai index](data.md) and [SIMsalabim 5.37](drift.md) when their paths are configured. The public HTML never receives these credentials or invokes local processes.
+Use `python -m perovpilot.start` for optional session-only key entry. The [agent guide](agents.md) covers the DeepSeek and Kimi presets. The service can also call the [ShanHai index](data.md) and [SIMsalabim 5.37](drift.md) when their paths are configured. The public HTML never receives server credentials or invokes local processes. Personal keys entered in browser Settings are separate and used only for direct chat with the selected provider.
 
 ## API
 

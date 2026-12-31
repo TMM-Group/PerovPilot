@@ -28,13 +28,15 @@ const fitFields = [
   ['pin', 'Input power', '入射功率', 'mW/cm²', 0.01, 10000],
 ]
 
-export function Fields({ fields, data, update }) {
+export function Fields({ fields, data, update, onFieldChange }) {
   const { t } = usePP()
   return (
     <div className="formgrid">
       {fields.map(([k, en, zh, u, min, max]) => (
         <label key={k}>
-          {t(en, zh)} <em>{u}</em>
+          <span>
+            {t(en, zh)} {u && <em>{u}</em>}
+          </span>
           <input
             type="number"
             step="any"
@@ -44,7 +46,10 @@ export function Fields({ fields, data, update }) {
             value={
               typeof data[k] === 'number' && Math.abs(data[k]) >= 1e8 ? data[k].toExponential() : data[k]
             }
-            onChange={(e) => update({ ...data, [k]: e.target.value })}
+            onChange={(e) => {
+              update({ ...data, [k]: e.target.value })
+              onFieldChange?.(k)
+            }}
           />
         </label>
       ))}
@@ -58,26 +63,30 @@ export function StackFields({ mode, data, update }) {
   const external = mode === 'simss' || mode === 'zimt'
   return (
     <>
-      <h3>{t('Transport layers', '传输层')}</h3>
-      <Fields fields={layerFields} data={data} update={update} />
-      <small>
-        {t(
-          'Positive offsets raise the HTL valence edge and lower the ETL conduction edge relative to the absorber.',
-          '正偏移表示空穴层价带相对吸收层上移、电子层导带相对吸收层下移。',
-        )}
-      </small>
-      {!external && (
-        <Fields
-          fields={[
-            ['htl_acceptors', 'HTL acceptors', '空穴层受主', 'cm⁻³', 0, 5e17],
-            ['etl_donors', 'ETL donors', '电子层施主', 'cm⁻³', 0, 5e17],
-          ]}
-          data={data}
-          update={update}
-        />
-      )}
-      <h3>{t('Interface defect density', '界面缺陷密度')}</h3>
-      <Fields fields={trapFields} data={data} update={update} />
+      <details className="device-group">
+        <summary>{t('Transport layers and interfaces', '传输层与界面')}</summary>
+        <div className="flow">
+          <Fields fields={layerFields} data={data} update={update} />
+          <small>
+            {t(
+              'Positive offsets raise the HTL valence edge and lower the ETL conduction edge relative to the absorber.',
+              '正偏移表示空穴层价带相对吸收层上移、电子层导带相对吸收层下移。',
+            )}
+          </small>
+          {!external && (
+            <Fields
+              fields={[
+                ['htl_acceptors', 'HTL acceptors', '空穴层受主', 'cm⁻³', 0, 5e17],
+                ['etl_donors', 'ETL donors', '电子层施主', 'cm⁻³', 0, 5e17],
+              ]}
+              data={data}
+              update={update}
+            />
+          )}
+          <h3>{t('Interface defect density', '界面缺陷密度')}</h3>
+          <Fields fields={trapFields} data={data} update={update} />
+        </div>
+      </details>
       {transient && (
         <>
           <h3>{t('Mobile ions', '离子迁移')}</h3>
@@ -197,7 +206,7 @@ export function FitFields({ data, update, source, setSource }) {
   )
 }
 
-function FitDetails({ s }) {
+function FitDetails({ s, residuals }) {
   const { t } = usePP(),
     d = s.diagnostics
   const fmt = (v) => Number(v.toPrecision(5))
@@ -206,19 +215,31 @@ function FitDetails({ s }) {
     save('PerovPilot-fit.csv', ['V,J_observed_mA_cm2,J_fitted_mA_cm2,residual_mA_cm2', ...rows].join('\n'))
   }
   return (
-    <section className="card flow">
+    <section className="flow">
       <div className="row">
-        <h3>{t('Measured vs fitted', '导入曲线与拟合结果')}</h3>
+        <h3>{residuals ? t('Fit residuals', '拟合残差') : t('Measured vs fitted', '导入曲线与拟合结果')}</h3>
         <button className="outline" onClick={download}>
           <Download size={16} /> CSV
         </button>
       </div>
-      <Plot
-        series={[
-          { label: t('Input', '导入'), curve: s.residuals },
-          { label: t('Fitted', '拟合'), curve: s.residuals.map((p) => ({ v: p.v, j: p.predicted })) },
-        ]}
-      />
+      {residuals ? (
+        <Plot
+          key="residuals"
+          yLabel="ΔJ (mA cm⁻²)"
+          series={[{ curve: s.residuals.map((p) => ({ v: p.v, j: p.residual })) }]}
+        />
+      ) : (
+        <Plot
+          key="fit"
+          series={[
+            { label: t('Input', '导入'), curve: s.residuals },
+            { label: t('Fitted', '拟合'), curve: s.residuals.map((p) => ({ v: p.v, j: p.predicted })) },
+          ]}
+        />
+      )}
+      {s.metrics.warnings?.map((w) => (
+        <small key={w}>{w}</small>
+      ))}
       <div className="stats">
         <span>R² {fmt(d.r2)}</span>
         <span>RMSE {fmt(d.rmse)}</span>
@@ -256,13 +277,6 @@ function FitDetails({ s }) {
           {t('Parameters at search bounds', '触及拟合边界的参数')} · {d.at_bounds.join(', ')}
         </p>
       )}
-      <details>
-        <summary>{t('Residuals', '拟合残差')}</summary>
-        <Plot
-          yLabel="ΔJ (mA cm⁻²)"
-          series={[{ curve: s.residuals.map((p) => ({ v: p.v, j: p.residual })) }]}
-        />
-      </details>
     </section>
   )
 }
@@ -280,7 +294,7 @@ function LoopDetails({ s }) {
     save('PerovPilot-hysteresis.csv', ['scan,time_s,V,J_mA_cm2', ...rows].join('\n'))
   }
   return (
-    <section className="card flow">
+    <section className="flow">
       <div className="row">
         <h3>
           {t('Hysteresis', '迟滞')} · {s.hysteresis.toFixed(3)}%
@@ -289,12 +303,6 @@ function LoopDetails({ s }) {
           <Download size={16} /> CSV
         </button>
       </div>
-      <Plot
-        series={[
-          { label: up, curve: s.curve },
-          { label: down, curve: s.reverse.curve },
-        ]}
-      />
       <div className="tablewrap">
         <table>
           <thead>
@@ -350,8 +358,8 @@ function LoopDetails({ s }) {
     </section>
   )
 }
-export function DeviceExtras({ s }) {
-  if (s.kind === 'jvfit') return <FitDetails s={s} />
+export function DeviceExtras({ s, view }) {
+  if (s.kind === 'jvfit') return <FitDetails s={s} residuals={view === 'residuals'} />
   if (s.reverse) return <LoopDetails s={s} />
   return null
 }

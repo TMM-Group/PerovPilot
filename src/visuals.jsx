@@ -3,10 +3,11 @@ import { ArrowUpRight, Download } from 'lucide-react'
 import { usePP, curveCSV, save } from './util.js'
 
 export function Logo() {
+  const gradient = useId()
   return (
     <svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true">
       <defs>
-        <linearGradient id="logo" x2="80%" y2="100%">
+        <linearGradient id={gradient} x2="80%" y2="100%">
           <stop stopColor="#c6fff3" />
           <stop offset="1" stopColor="#19ad91" />
         </linearGradient>
@@ -14,7 +15,7 @@ export function Logo() {
       {[
         ['#008378', 10],
         ['#0db398', 3],
-        ['url(#logo)', -4],
+        ['url(#' + gradient + ')', -4],
       ].map(([c, y]) => (
         <path
           key={y}

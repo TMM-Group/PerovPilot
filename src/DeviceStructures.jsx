@@ -194,47 +194,59 @@ export function TandemFields({ data, update, connection, absorberFields }) {
       <small>
         {series
           ? t(
-              '2T · Series junctions share current. The interconnect transmits residual light and adds resistance.',
-              '2T · 两结串联，同一电流流经两结。中间连接层透过剩余光，并引入串联电阻。',
+              'Series junctions share current. The interconnect transmits residual light and adds resistance.',
+              '两结串联，同一电流流经两结。中间连接层透过剩余光，并引入串联电阻。',
             )
           : t(
-              '4T · Separate circuits track each cell’s maximum power. The bottom cell receives filtered light.',
-              '4T · 两个独立电路分别跟踪各自的最大功率。底电池接收经过滤的光。',
+              'Separate circuits track each cell’s maximum power. The bottom cell receives filtered light.',
+              '两个独立电路分别跟踪各自的最大功率。底电池接收经过滤的光。',
             )}
       </small>
-      <Fields
-        fields={[
-          area,
-          ['transmission', 'Interlayer T', '中间层透射率', '0–1', 0.001, 1],
-          ...(series ? [['series_ohm_cm2', 'Interconnect R', '连接层电阻', 'Ω cm²', 0, 100]] : []),
-        ]}
-        data={data}
-        update={update}
-      />
+      <div className="device-interconnect">
+        <Fields
+          fields={[
+            area,
+            ['transmission', 'Interlayer T', '中间层透射率', '0–1', 0.001, 1],
+            ...(series ? [['series_ohm_cm2', 'Interconnect R', '连接层电阻', 'Ω cm²', 0, 100]] : []),
+          ]}
+          data={data}
+          update={update}
+        />
+      </div>
       {['top', 'bottom'].map((key, i) => {
         const p = data[key],
           put = (v) => changeCell(key, v)
         return (
-          <React.Fragment key={key}>
+          <section
+            className="flow device-cell"
+            key={key}
+            aria-label={i ? t('Bottom cell', '底电池') : t('Top cell', '顶电池')}
+          >
             <h3>{i ? t('Bottom cell', '底电池') : t('Top cell', '顶电池')}</h3>
-            <Structure data={p} update={put} showOrientation={!i || !series} />
-            <Fields
-              fields={[...absorberFields.slice(0, 2), [...alpha.slice(0, 4), 1, 5e5], absorberFields[3]]}
-              data={p}
-              update={put}
-            />
+            <Fields fields={absorberFields.slice(0, 2)} data={p} update={put} />
             <details className="device-group">
-              <summary>{t('Transport, contacts and traps', '输运、接触和缺陷')}</summary>
+              <summary>
+                {t('Layer stack and transport', '层结构与输运参数')} ·{' '}
+                {p.architecture === 'pin' ? 'p-i-n' : 'n-i-p'}
+              </summary>
               <div className="flow">
+                <Structure data={p} update={put} showOrientation={!i || !series} />
                 <Fields
-                  fields={[absorberFields[2], absorberFields[5], absorberFields[6], doping]}
+                  fields={[
+                    [...alpha.slice(0, 4), 1, 5e5],
+                    absorberFields[3],
+                    absorberFields[2],
+                    absorberFields[5],
+                    absorberFields[6],
+                    doping,
+                  ]}
                   data={p}
                   update={put}
                 />
                 <StackFields mode="stack" data={p} update={put} />
               </div>
             </details>
-          </React.Fragment>
+          </section>
         )
       })}
       <small>

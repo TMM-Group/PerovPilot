@@ -1,63 +1,188 @@
-import React from 'react'
+import React, { useState, useRef } from 'react'
+import { configure, connection, removeConnection, isPersonal, destinations } from './personalModel.js'
+import { KeyRound, Check, Trash2 } from 'lucide-react'
 import { hosted } from './conversation.js'
 import { ArrowUpRight, CircleCheck, CircleDashed, Cpu, Network, RefreshCw } from 'lucide-react'
 import { usePP } from './util.js'
 
 const repo = 'https://github.com/TMM-Group/PerovPilot'
-export const providerNames = { auto: 'Auto · DeepSeek', deepseek: 'DeepSeek', kimi: 'Kimi', custom: 'Custom' }
+export const providerNames = {
+  auto: 'Auto · DeepSeek',
+  'personal-deepseek': 'DeepSeek',
+  'personal-kimi': 'Kimi',
+  deepseek: 'DeepSeek',
+  kimi: 'Kimi',
+  custom: 'Custom',
+}
 
-export function RuntimeSettings() {
-  const { t, model, setModel, api, refresh, enableShanhai, setEnableShanhai } = usePP()
-  const selectable = api.providers || []
-  const integrations = [
-    ['deepseek', 'DEEPSEEK_API_KEY'],
-    ['kimi', 'MOONSHOT_API_KEY'],
-    ...(selectable.some((p) => p.id === 'custom') ? [['custom', 'PEROVPILOT_MODEL']] : []),
-  ]
+function KeyForm({ provider }) {
+  const { model, setModel, t } = usePP()
+  const id = 'personal-' + provider,
+    config = destinations[provider]
+  const [selected, setSelected] = useState(connection(id) || config.model)
+  const [saved, setSaved] = useState(connection(id)),
+    [error, setError] = useState('')
+  const key = useRef()
+  function apply(e) {
+    e.preventDefault()
+    try {
+      configure(id, key.current.value, selected)
+      key.current.value = ''
+      setSaved(connection(id))
+      setSelected(connection(id))
+      setModel(id)
+      setError('')
+    } catch (e) {
+      setError(
+        e.message === 'model'
+          ? t('Enter a valid model ID.', '请输入有效模型名。')
+          : t('Check the key format.', '请检查密钥格式。'),
+      )
+    }
+  }
   return (
-    <section className="card flow">
+    <form className="key-form" autoComplete="off" onSubmit={apply}>
       <div className="row">
-        <h3>{t('Pilot orchestration', 'Pilot 任务调度')}</h3>
-        <span className="badge">v0.3.0</span>
+        <h4>{config.name}</h4>
+        {saved && (
+          <span className="badge">{model === id ? t('In use', '使用中') : t('Configured', '已配置')}</span>
+        )}
+      </div>
+      <label>
+        API Key
+        <input
+          ref={key}
+          name={'key-' + provider}
+          aria-label={config.name + ' API Key'}
+          type="password"
+          placeholder={
+            saved
+              ? t('Enter a replacement key', '输入新密钥替换')
+              : t('Enter your API key', '输入个人 API 密钥')
+          }
+          autoComplete="new-password"
+          required
+          spellCheck="false"
+        />
+      </label>
+      <label>
+        {t('Model', '模型')}
+        <input
+          aria-label={config.name + ' model'}
+          value={selected}
+          onChange={(e) => setSelected(e.target.value)}
+          placeholder={config.model}
+          autoComplete="off"
+          spellCheck="false"
+        />
+      </label>
+      <div className="row">
+        <small>{new URL(config.host).hostname}</small>
+        <div className="inline">
+          {saved && (
+            <button
+              className="icon"
+              type="button"
+              title={t('Remove key', '移除密钥')}
+              aria-label={t('Remove key', '移除密钥')}
+              onClick={() => {
+                removeConnection(id)
+                setSaved('')
+                setError('')
+                key.current.value = ''
+                if (model === id) setModel('')
+              }}
+            >
+              <Trash2 size={16} />
+            </button>
+          )}
+          {saved && model !== id && (
+            <button className="outline" type="button" onClick={() => setModel(id)}>
+              {t('Use', '启用')}
+            </button>
+          )}
+          <button className="primary" type="submit">
+            <Check size={15} />
+            {saved ? t('Replace', '替换') : t('Use key', '应用密钥')}
+          </button>
+        </div>
+      </div>
+      {error && <small role="alert">{error}</small>}
+    </form>
+  )
+}
+export function RuntimeSettings() {
+  const { t, model, setModel, api, refresh, enableShanhai, setEnableShanhai, share, setShare } = usePP()
+  const selectable = api.providers || []
+  return (
+    <section className="card flow connection-card">
+      <div className="row">
+        <h3>{t('Answers', '回答方式')}</h3>
+        <span className="badge">
+          {isPersonal(model)
+            ? providerNames[model] + ' · ' + t('Personal', '个人密钥')
+            : providerNames[model] || t('Local only', '仅本地')}
+        </span>
       </div>
       <div className="engine-grid" role="group" aria-label={t('Select a model', '选择模型')}>
-        <button aria-pressed={!model} onClick={() => setModel('')}>
-          <Cpu size={19} />
-          <span>
-            <b>{t('Local rules', '本地规则')}</b>
-            <small>{t('Browser · no model calls', '浏览器检索，无模型调用')}</small>
-          </span>
-        </button>
         {hosted && (
           <button aria-pressed={model === 'auto'} onClick={() => setModel('auto')}>
             <Network size={19} />
             <span>
-              <b>Auto · DeepSeek</b>
+              <b>{t('Automatic', '自动')}</b>
               <small>
-                {t('Local first · 10 requests per browser per day', '优先本地检索 · 每个浏览器每天 10 次')}
+                {t(
+                  'Local knowledge, then DeepSeek · 10 per browser, 100 site-wide each day',
+                  '优先本地知识，复杂问题调用 DeepSeek · 每天每浏览器 10 次，全站 100 次',
+                )}
               </small>
             </span>
           </button>
         )}
-        {integrations.map(([id, key]) => {
-          const active = selectable.find((p) => p.id === id)
-          return (
-            <button key={id} aria-pressed={id === model} disabled={!active} onClick={() => setModel(id)}>
-              <Network size={19} />
-              <span>
-                <b>{providerNames[id]}</b>
-                <small>{active?.model || t('Requires ', '需配置 ') + key}</small>
-              </span>
-            </button>
-          )
-        })}
+        <button aria-pressed={!model} onClick={() => setModel('')}>
+          <Cpu size={19} />
+          <span>
+            <b>{t('Local only', '仅本地')}</b>
+            <small>{t('Search and calculate without a model', '使用内置检索和计算，关闭模型调用')}</small>
+          </span>
+        </button>
+        {selectable.map(({ id, model: vendor }) => (
+          <button key={id} aria-pressed={id === model} onClick={() => setModel(id)}>
+            <Network size={19} />
+            <span>
+              <b>{providerNames[id]}</b>
+              <small>{vendor} · Python</small>
+            </span>
+          </button>
+        ))}
       </div>
-      <p>
+      <label className="inline">
+        <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
         {t(
-          'With a model selected, Pilot sends the question and summaries of tool results to that provider. Summaries may include matched titles and DOIs, column names, structure and device values. Raw files stay on this computer. A study can involve multiple billable calls.',
-          '选用大模型后，Pilot 会把问题及工具结果摘要发送给对应服务商，可能包括匹配的题名和 DOI、列名、结构及器件数值。原始文件保留在本机。一次研究可能产生多次计费调用。',
+          'Allow relevant local excerpts and study summaries in model requests for this session',
+          '本次会话允许向模型发送相关文献摘录和研究摘要',
         )}
-      </p>
+      </label>
+      <small>
+        {t(
+          'For complex questions, the selected model can receive your question, up to 5 recent exchanges and 6 relevant sources. Original files stay local.',
+          '复杂问题会向所选模型发送问题、最近最多 5 轮对话和 6 条检索依据。原始文件留在本机。',
+        )}
+      </small>
+      <h3 className="inline">
+        <KeyRound size={18} />
+        {t('Personal API keys', '个人 API 密钥')}
+      </h3>
+      <small>
+        {t(
+          'Optional. Keys go directly to the named provider and stay in memory until reload. Personal calls use your own balance. Local search remains automatic.',
+          '选填。密钥仅保留在当前页面内存，刷新即清除。请求直连对应服务商，费用由个人账户承担，仍优先本地检索。',
+        )}
+      </small>
+      <div className="key-grid">
+        <KeyForm provider="deepseek" />
+        <KeyForm provider="kimi" />
+      </div>
       {api.shanhai && (
         <label className="inline">
           <input
@@ -71,57 +196,60 @@ export function RuntimeSettings() {
           )}
         </label>
       )}
-      <div className="service-info flow">
-        <div className="row">
-          <b>
-            {api.ok
-              ? t('Local service connected', '已连接本地服务')
-              : t('Enable local tools', '启用本地工具')}
-          </b>
-          {api.ok && (
-            <button className="link" onClick={refresh}>
-              <RefreshCw size={15} />
-              {t('Refresh', '刷新')}
-            </button>
-          )}
-        </div>
-        <div className="inline service-list">
-          {[
-            [t('Python solver', 'Python 求解器'), api.ok],
-            ['PDF.js', true],
-            ['ShanHai', api.shanhai],
-            ['SimSS', api.simsalabim?.simss],
-            ['ZimT', api.simsalabim?.zimt],
-          ].map(([name, ready]) => (
-            <span key={name} className={ready ? 'configured' : ''}>
-              {ready ? <CircleCheck size={15} /> : <CircleDashed size={15} />}
-              {name} · {ready ? t('Configured', '已配置') : t('Offline', '未连接')}
-            </span>
-          ))}
-        </div>
-        <p>
-          {t(
-            'Extract the release ZIP. On Windows, run start-local.cmd with Python 3.11+. Choose 1 for DeepSeek, 2 for Kimi or 3 for both in the terminal, enter keys at the hidden prompts and open the local workspace. Select the provider above there.',
-            '解压发布包。Windows 安装 Python 3.11 或更新版本后，运行 start-local.cmd。在终端选择 1 启用 DeepSeek、2 启用 Kimi 或 3 同时配置两者。按提示隐藏输入密钥，打开本地工作台，在设置中选择模型。',
-          )}
-        </p>
-        <div className="inline">
-          <a href={repo + '/releases/tag/v0.3.0'} target="_blank" rel="noreferrer">
-            {t('Download v0.3.0', '下载 v0.3.0')}
-            <ArrowUpRight size={15} />
-          </a>
-          <a href={repo + '/blob/main/docs/quickstart.zh-CN.md'} target="_blank" rel="noreferrer">
-            {t('Setup guide', '配置说明')}
-            <ArrowUpRight size={15} />
-          </a>
-          {!api.ok && (
-            <a href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer">
-              {t('Open local workspace', '打开本地工作台')}
+      <details className="service-info">
+        <summary>{t('Local tools and installation', '本地工具与安装')}</summary>
+        <div className="flow">
+          <div className="row">
+            <b>
+              {api.ok
+                ? t('Local service connected', '已连接本地服务')
+                : t('Enable local tools', '启用本地工具')}
+            </b>
+            {api.ok && (
+              <button className="link" onClick={refresh}>
+                <RefreshCw size={15} />
+                {t('Refresh', '刷新')}
+              </button>
+            )}
+          </div>
+          <div className="inline service-list">
+            {[
+              [t('Python solver', 'Python 求解器'), api.ok],
+              ['PDF.js', true],
+              ['ShanHai', api.shanhai],
+              ['SimSS', api.simsalabim?.simss],
+              ['ZimT', api.simsalabim?.zimt],
+            ].map(([name, ready]) => (
+              <span key={name} className={ready ? 'configured' : ''}>
+                {ready ? <CircleCheck size={15} /> : <CircleDashed size={15} />}
+                {name} · {ready ? t('Configured', '已配置') : t('Offline', '未连接')}
+              </span>
+            ))}
+          </div>
+          <p>
+            {t(
+              'Extract the release ZIP. On Windows, run start-local.cmd with Python 3.11+. Choose 1 for DeepSeek, 2 for Kimi or 3 for both in the terminal, enter keys at the hidden prompts and open the local workspace. Select the provider above there.',
+              '解压发布包。Windows 安装 Python 3.11 或更新版本后，运行 start-local.cmd。在终端选择 1 启用 DeepSeek、2 启用 Kimi 或 3 同时配置两者。按提示隐藏输入密钥，打开本地工作台，在设置中选择模型。',
+            )}
+          </p>
+          <div className="inline">
+            <a href={repo + '/releases/tag/v0.4.0'} target="_blank" rel="noreferrer">
+              {t('Download v0.4.0', '下载 v0.4.0')}
               <ArrowUpRight size={15} />
             </a>
-          )}
+            <a href={repo + '/blob/main/docs/quickstart.zh-CN.md'} target="_blank" rel="noreferrer">
+              {t('Setup guide', '配置说明')}
+              <ArrowUpRight size={15} />
+            </a>
+            {!api.ok && (
+              <a href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer">
+                {t('Open local workspace', '打开本地工作台')}
+                <ArrowUpRight size={15} />
+              </a>
+            )}
+          </div>
         </div>
-      </div>
+      </details>
     </section>
   )
 }

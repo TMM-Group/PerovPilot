@@ -1,7 +1,7 @@
 {
   "name": "perovpilot",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "engines": {
     "node": ">=20.19.0"
@@ -14,6 +14,8 @@
     "pages": "vite build --mode pages"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "6.0.2",
+    "@fontsource-variable/jetbrains-mono": "6.0.2",
     "hyparquet": "1.35.4",
     "lucide-react": "0.577.0",
     "pdfjs-dist": "5.4.624",

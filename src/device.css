@@ -1,3 +1,214 @@
+.split.device-workbench {
+  grid-template-columns: minmax(312px, 0.95fr) minmax(0, 1.55fr);
+  gap: 16px;
+}
+.device-controls.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: sticky;
+  top: calc(var(--header, 60px) + 12px);
+  max-height: max(440px, 100dvh - var(--header, 60px) - 48px);
+  padding: 14px 16px 12px;
+}
+.device-controls > :not(.device-fields) {
+  flex-shrink: 0;
+}
+.device-controls .device-reset {
+  font-size: 13px;
+  padding-inline: 0;
+  white-space: nowrap;
+}
+.device-controls .row {
+  gap: 6px;
+}
+.device-controls h3,
+.device-results h3 {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.device-fields.flow {
+  overflow-y: auto;
+  padding: 2px 9px 4px 6px;
+  margin: 0 -9px 0 -6px;
+  scrollbar-width: thin;
+  scrollbar-color: #b5c5d0 transparent;
+  scroll-padding: 8px;
+}
+.device-fields.flow,
+.device-fields .flow {
+  gap: 11px;
+}
+.device-fields h3 {
+  font-size: 14px;
+}
+.device-fields label,
+.device-toolbar label.inline {
+  font-size: 13px;
+}
+.device-fields small,
+.device-results small {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.device-fields .formgrid {
+  gap: 10px 12px;
+}
+.device-fields .formgrid label {
+  gap: 4px;
+}
+.device-fields em,
+.device-metrics em {
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 400;
+  font-style: normal;
+  white-space: nowrap;
+}
+.device-controls input[type='number'],
+.device-controls input:not([type]),
+.device-controls select,
+.device-profile-controls select {
+  padding: 6px 8px;
+  min-height: 34px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.device-interconnect .formgrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 84px), 1fr));
+  gap: 8px;
+}
+.device-interconnect em {
+  display: block;
+}
+.device-cell.flow {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  gap: 8px;
+}
+.device-cell .device-group {
+  border: 0;
+  padding: 0;
+}
+.device-submit {
+  display: grid;
+  gap: 7px;
+  background: white;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.device-submit button.outline {
+  min-height: 32px;
+  padding: 6px;
+  font-size: 13px;
+}
+.device-output.flow {
+  scroll-margin-top: calc(var(--header, 60px) + 12px);
+}
+.device-results.card {
+  container-type: inline-size;
+  gap: 14px;
+  padding: 18px;
+}
+.device-results .jv.card {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.device-result-title.row {
+  flex-wrap: nowrap;
+}
+.device-result-title .badge {
+  flex-shrink: 0;
+}
+.device-views {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  gap: 4px;
+}
+.device-views button {
+  padding: 7px 12px;
+  min-height: 36px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--dim);
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 5px 5px 0 0;
+  margin-bottom: -1px;
+  background: transparent;
+}
+.device-views button:hover {
+  background: #f0f9f7;
+}
+.device-views button[aria-pressed='true'] {
+  color: var(--green);
+  border-color: currentColor;
+}
+.device-metrics {
+  margin: 2px 0 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: 12px;
+}
+.device-metrics > div + div {
+  border-left: 1px solid var(--line);
+  padding-left: 3cqw;
+}
+.device-metrics > div:last-child {
+  color: var(--green);
+}
+.device-metrics dt {
+  font-size: 13px;
+  font-weight: 550;
+}
+.device-metrics sub {
+  font-size: 0.8em;
+  line-height: 0;
+}
+.device-metrics dd {
+  margin: 2px 0 0;
+  font-size: clamp(19px, 3.7cqw, 24px);
+  font-weight: 620;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.device-results .outline {
+  min-height: 32px;
+  padding: 5px 10px;
+  gap: 6px;
+  font-size: 13px;
+}
+.device-results .chart {
+  max-height: 330px;
+}
+.device-results .legend {
+  margin-top: -6px;
+}
+.device-profile-controls select {
+  width: auto;
+  min-width: 132px;
+}
+.device-profile-controls .tabs button {
+  font-size: 13px;
+  padding: 5px 10px;
+}
+.device-results .tablewrap {
+  min-width: 0;
+}
+.device-results table {
+  font-size: 13px;
+}
+.device-inputs {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 46dvh;
+  overflow-y: auto;
+  background: #f5f8fa;
+  border-radius: 6px;
+}
 .device-strip {
   font-size: 13px;
   color: var(--dim);
@@ -46,26 +257,82 @@
   font-size: 13px;
 }
 .device-group {
-  padding: 10px 0;
-  border-block: 1px solid var(--line);
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
 }
 .device-group > summary {
   cursor: pointer;
+  font-size: 14px;
   color: var(--green);
   font-weight: 550;
 }
 .device-group > .flow {
-  margin-top: 16px;
+  margin-top: 12px;
 }
 .device-values td {
   white-space: nowrap;
 }
 
-.device-submit {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  padding: 10px 0;
-  background: white;
-  border-top: 1px solid var(--line);
+@container (max-width: 485px) {
+  .device-results .chart text {
+    font-size: 18px;
+  }
+  .device-views {
+    gap: 2px;
+  }
+  .device-views button {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  .device-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .device-metrics > div:nth-child(3) {
+    padding: 0;
+    border: 0;
+  }
+}
+@media (max-width: 815px) {
+  .split.device-workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .device-controls.card {
+    max-height: none;
+    position: static;
+  }
+  .device-fields.flow {
+    overflow: visible;
+  }
+  .device-fields :is(input, select, summary) {
+    scroll-margin-block: 65px 105px;
+  }
+  .device-submit {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-block: 10px;
+    margin-bottom: -10px;
+  }
+}
+@media (max-width: 520px) {
+  .device-controls.card,
+  .device-results.card {
+    padding: 12px;
+  }
+  .device-controls h3,
+  .device-results h3 {
+    font-size: 16px;
+  }
+  .device-results .row {
+    gap: 6px;
+  }
+  .device-views button {
+    padding-inline: 6px;
+  }
+  .device-fields .formgrid {
+    gap: 8px;
+  }
+  .device-add button {
+    padding-inline: 5px;
+  }
 }

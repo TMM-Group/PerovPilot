@@ -1,3 +1,5 @@
+import { paperSummary } from './paperSummary.js'
+import { askPersonal, isPersonal } from './personalModel.js'
 import { cachedAtlas, syncAtlas, atlasURL, fetchAtlas } from './atlas.js'
 import { parseFilter, needsAtlas, atlasStats, complexQuestion, modelInput } from './retrieval.js'
 import { docMatches, guide, paperDocs } from './knowledge.js'
@@ -9,6 +11,7 @@ export const hosted =
 const gateway = 'https://perovpilot-api.gtangluck.chatgpt.site/api/answer'
 let visitor
 async function generate(model, payload, signal) {
+  if (isPersonal(model)) return askPersonal(model, payload, signal)
   if (model === 'auto') {
     if (!hosted) throw Error('offline')
     visitor ||= readStore('visitor', null) || crypto.randomUUID()
@@ -107,8 +110,19 @@ export async function respond({
     (!definition.test(question) || dataQuery.test(question))
   const follow =
     previous && (followUp.test(question) || (complex && question.length < 18 && !guide(question, lang)))
-  let docs = attached ? paperDocs(papers) : docMatches(question, papers, studies, lang)
+  let docs = attached ? paperDocs(papers, lang) : docMatches(question, papers, studies, lang)
+  const paper =
+    studies[0]?.kind === 'scholar' && studies[0]?.records?.length === 1 ? studies[0].records[0] : null
+  const paperFollow =
+    paper?.evidence?.length &&
+    !atlas &&
+    !lookup &&
+    !attached &&
+    /这篇|该文|论文中|这项研究|测试条件|工艺参数|制备工艺|这篇文章|热循环|配方|稳定性呢|this paper|this study|testing conditions|fabrication conditions/i.test(
+      question,
+    )
   let filter = follow && !guide(question, lang) ? previous?.filter : undefined
+  let table
   let answer = '',
     links = [],
     warning = ''
@@ -124,6 +138,7 @@ export async function respond({
       const result = atlasStats(db.rows, filter, lang)
       source = 'Atlas · ' + db.manifest.accessed
       answer = result.answer
+      table = result.table
       links = result.links
       docs.unshift({
         title: source,
@@ -182,6 +197,11 @@ export async function respond({
       docs = [...previous.evidence, ...docs].filter(
         (d, i, a) => a.findIndex((x) => x.title === d.title) === i,
       )
+    if (paperFollow) {
+      const text = paperSummary(paper, lang, question)
+      const detail = { ...paperDocs([paper], lang)[0], text }
+      docs = [detail, ...docs.filter((d) => d.title !== detail.title)]
+    }
     if (docs[0]) answer = docs[0].text
     if (!answer && previous && /上一(个|次|轮).*问|刚才问|what did i ask/i.test(question))
       return { question, answer: previous.question, source: local, private: previous.private, evidence: [] }
@@ -194,7 +214,12 @@ export async function respond({
       question,
     ) &&
     (!follow || atlas || lookup || definition.test(question) || docs[0]?.private) &&
-    !(previous?.source?.includes('deepseek') && follow && !definition.test(question) && !atlas)
+    !(
+      (previous?.provider || previous?.source?.includes('deepseek')) &&
+      follow &&
+      !definition.test(question) &&
+      !atlas
+    )
   const need = force || !direct
   if (need && !attached) {
     try {
@@ -223,7 +248,7 @@ export async function respond({
     const payload = modelInput(question, lang, turns, docs, share)
     status(
       t('Checking evidence with ', '正在结合检索结果调用 ') +
-        (model === 'kimi' ? 'Kimi' : model === 'custom' ? 'Custom' : 'DeepSeek') +
+        (model.endsWith('kimi') ? 'Kimi' : model === 'custom' ? 'Custom' : 'DeepSeek') +
         '…',
     )
     try {
@@ -233,6 +258,7 @@ export async function respond({
         question,
         answer: ai.answer,
         source: ai.model,
+        provider: model,
         filter,
         links,
         evidence: safe,
@@ -244,19 +270,33 @@ export async function respond({
     } catch (e) {
       signal.throwIfAborted()
       warning =
-        e.message === 'limit'
-          ? t(
-              'Request limit reached. Try later or after midnight in Beijing.',
-              '请求过快或今日额度已用完。请稍后或北京时间次日再试。',
-            )
-          : t('Model unavailable. Showing only local evidence.', '模型暂时不可用，仅显示本地检索依据。')
+        e.message === 'key'
+          ? t('The provider rejected your key. Check Settings.', '服务商拒绝了密钥，请在设置中检查。')
+          : e.message === 'balance'
+            ? t('Check your account balance.', '请检查模型账户余额。')
+            : e.message === 'rate'
+              ? t('The provider is rate limiting requests.', '服务商限制了调用频率，请稍后重试。')
+              : isPersonal(model)
+                ? t(
+                    'Provider unavailable. Check the model ID, connection and key in Settings.',
+                    '个人接口不可用，请检查设置中的模型名、网络与密钥。',
+                  )
+                : e.message === 'limit'
+                  ? t(
+                      'Request limit reached. Try later or after midnight in Beijing.',
+                      '请求过快或今日额度已用完。请稍后或北京时间次日再试。',
+                    )
+                  : t(
+                      'Model unavailable. Showing only local evidence.',
+                      '模型暂时不可用，仅显示本地检索依据。',
+                    )
     }
   } else if (need && !warning) {
     warning =
       localOnly && model && !share
         ? t(
-            'Local results only. To ask the model, allow selected summaries and retry.',
-            '当前仅显示本地结果。如需模型解读，请勾选允许发送摘要后重试。',
+            'Private results stay local. Sharing is off in Settings.',
+            '本地资料受到保护。可在设置中允许模型读取相关摘要。',
           )
         : t('Local evidence only. Model reasoning is disabled.', '当前仅显示本地检索依据，未启用模型推理。')
   }
@@ -269,6 +309,7 @@ export async function respond({
     question,
     answer,
     source,
+    table,
     filter,
     links,
     warning,

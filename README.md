@@ -1,14 +1,18 @@
 # PerovPilot
 
-[Open the web app](https://tmm-group.github.io/PerovPilot-Web/) · [Download v0.3.0](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.3.0) · [中文快速入门](docs/quickstart.zh-CN.md) · [MIT license](LICENSE)
+[Open the web app](https://tmm-group.github.io/PerovPilot-Web/) · [Download v0.4.0](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.4.0) · [中文快速入门](docs/quickstart.zh-CN.md) · [MIT license](LICENSE)
 
 PerovPilot is a bilingual research workspace for perovskite solar cells. Compare device stacks, fit measured J–V curves, train models on experimental records and look up the papers behind them. Open the site without an account. Most data processing and plotting run on your device. The hosted Pilot uses a separate, rate-limited DeepSeek service for harder questions. The optional local Python service adds multi-agent review with DeepSeek or Kimi, SIMsalabim integration and ShanHai full-text search.
 
 ## Ask Pilot
 
-Try **“Compare the median PCE of p-i-n and n-i-p in Atlas”**, then **“Only 2020”** and **“Why might they differ?”**. Inspect the sample counts, measurement conditions and DOI links before interpreting the comparison. Pilot reuses the filters, calculates statistics locally and asks DeepSeek for an interpretation when needed. The **Sources** panel shows retrieved evidence. Use **Settings → Local rules** to turn model requests off.
+Try **“Compare the median PCE of p-i-n and n-i-p in Atlas”**, then **“Only 2020”** and **“Why might they differ?”**. Inspect the sample counts, measurement conditions and DOI links before interpreting the comparison. Pilot reuses the filters, calculates statistics locally and asks DeepSeek for an interpretation when needed. The **Sources** panel shows retrieved evidence. Use **Settings → Local only** to turn model requests off.
 
-The public app allows 10 model requests per browser per day, within a site budget of 100. Local questions and simulations remain available when the budget runs out. Review [the data flow and limits](docs/agents.md) before using research material.
+**New chat** starts a separate conversation. Pilot derives its title locally and labels each recent item with its agent. Search by title or agent, select a chat to continue it, or use the menu to rename or delete it. Answers show **Local knowledge**, **DeepSeek** or **Kimi**. Collapse the sidebar to keep the agent icons and make room for the results.
+
+In **Settings → Personal API keys**, enter your own DeepSeek or Kimi key and model ID to use your provider account for complex questions. These keys stay in tab memory until removal or reload. Requests go from the browser to the selected provider and use your own balance. Do not paste a key in chat.
+
+The shared service allows 10 model requests per browser per day, within a site budget of 100. Local questions and simulations remain available when the budget runs out. Review [the data flow and limits](docs/agents.md) before using research material.
 
 ## Try a research question
 
@@ -26,7 +30,7 @@ The public app allows 10 model requests per browser per day, within a site budge
 
 | Workspace | In the browser | With the local service |
 | --- | --- | --- |
-| [Pilot](docs/agents.md) | Multi-turn Q&A, Atlas statistics, paper and method retrieval, optional hosted DeepSeek and report export | DeepSeek, Kimi or a compatible endpoint. Planner, specialist calls, tool evidence and iterative review |
+| [Pilot](docs/agents.md) | Multi-turn Q&A, Atlas statistics, paper and method retrieval, hosted DeepSeek, optional personal DeepSeek or Kimi keys and report export | DeepSeek, Kimi or a compatible endpoint. Planner, specialist calls, tool evidence and iterative review |
 | [Device](docs/drift.md) | p-i-n and n-i-p stacks, additional layers, 2T and 4T tandems, drift–diffusion, interface traps, mobile ions, hysteresis, five-parameter diode fit, single absorber and thickness sweeps | SimSS, ZimT and a Python reference solver for the single absorber |
 | [Analyst](docs/data.md) | Atlas sync, J–V, EQE, MPPT and stability series, ridge, random forest, gradient boosting, grouped validation and interventional SHAP | The same browser computations are available to Pilot |
 | [Scholar](docs/scholar.md) | PDF evidence, curve digitization, transfer to Analyst, RIS, ShanHai catalog, metadata merging, DOI matching, local search and opt-in Crossref lookup | Read-only ShanHai MCP search with article and SI page hits, text-layer PDFs |
@@ -34,7 +38,7 @@ The public app allows 10 model requests per browser per day, within a site budge
 
 ## Run locally
 
-Download **PerovPilot-v0.3.0.zip** from [Releases](https://github.com/TMM-Group/PerovPilot/releases). Extract it before opening files. The portable package includes the built app. GitHub's automatic source archive requires the Node build below.
+Download **PerovPilot-v0.4.0.zip** from [Releases](https://github.com/TMM-Group/PerovPilot/releases). Extract it before opening files. The portable package includes the built app. GitHub's automatic source archive requires the Node build below.
 
 - **Browser only** — open `dist/index.html` or the standalone HTML release. Fetching Atlas snapshots or Crossref records requires internet access.
 - **Windows** — install Python 3.11 or later and run `start-local.cmd`. It creates a virtual environment and installs dependencies. At the terminal prompt choose 1 for DeepSeek, 2 for Kimi, 3 for both, or Enter to skip.
@@ -47,7 +51,7 @@ python -m pip install -r requirements.txt
 python -m perovpilot.start
 ```
 
-Open [127.0.0.1:8765](http://127.0.0.1:8765/) and choose a provider in **Settings**. Local rules remain the default. The terminal accepts hidden keys for this session. Environment variables `DEEPSEEK_API_KEY` and `MOONSHOT_API_KEY` also work. Read the [model setup and disclosure](docs/agents.md) before using confidential data. Install [SIMsalabim 5.37](docs/drift.md#local-simsalabim-537) and [ShanHai](docs/data.md#local-shanhai-search) separately if needed.
+Open [127.0.0.1:8765](http://127.0.0.1:8765/) and choose a provider in **Settings**. Model calls are off by default on localhost. The terminal accepts hidden keys for this session. Environment variables `DEEPSEEK_API_KEY` and `MOONSHOT_API_KEY` also work. Read the [model setup and disclosure](docs/agents.md) before using confidential data. Install [SIMsalabim 5.37](docs/drift.md#local-simsalabim-537) and [ShanHai](docs/data.md#local-shanhai-search) separately if needed.
 
 ## Build and verify
 
@@ -72,7 +76,7 @@ The browser check runs the production bundle and local API with simulated provid
 - The built-in multilayer simulation uses generic material parameters, quasistatic electronic transport and one mobile ionic species. Its hysteresis index depends on the chosen protocol. Fit parameters can be non-unique. A simulated PCE is conditional on the model and inputs.
 - Atlas updates compare the manifest with a verified local snapshot. A changed snapshot requires downloading the complete Parquet file. Only changed, added or deleted rows are applied to the browser database. A DOI identifies a publication and can refer to multiple samples.
 - Validation holds out groups where specified. SHAP explains a refitted model relative to an empirical background. It does not establish the physical mechanism. The synthetic examples in `examples/` are provided for testing.
-- The browser keeps up to 20 chat turns, twelve recent studies, imported references and an Atlas cache when space allows. Export important data before clearing storage. Use a trusted local installation for confidential research. Never commit credentials, unpublished files or POTCARs.
+- The browser keeps up to 100 turns per conversation, the plots from twelve recent studies, imported references and an Atlas cache when space allows. Export important data before clearing storage. Use a trusted local installation for confidential research. Never commit credentials, unpublished files or POTCARs.
 
 ## Acknowledgements and license
 

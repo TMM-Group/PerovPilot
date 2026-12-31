@@ -1,7 +1,9 @@
 // Imported only when a PDF is opened. Both scripts ship with the app.
 import { getDocument, GlobalWorkerOptions, AnnotationMode, PDFWorker } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
-import { extractPaper, pdfFile, paperDOI } from './scholar.js'
+import { extractPaper, pdfFile } from './scholar.js'
+
+import { bibliography, geometricRows, plotAxes } from './scholarPDF.js'
 
 GlobalWorkerOptions.workerSrc = worker
 
@@ -48,28 +50,20 @@ export async function readPDF(file, progress) {
   return withPDF(file, async (pdf) => {
     const pages = []
     let size = 0
-    let fallbackTitle = ''
+    let firstItems = []
+    const layouts = [],
+      panels = []
     for (let n = 1; n <= pdf.numPages; n++) {
       progress?.(n, pdf.numPages)
       const page = await pdf.getPage(n)
       const { items } = await page.getTextContent()
-      if (n === 1) {
-        const large = items.find(
-          (item) => item.height >= 14 && item.str.length > 12 && /[a-z]{3}|[\u4e00-\u9fff]/.test(item.str),
-        )
-        if (large) {
-          const start = items.indexOf(large)
-          const parts = []
-          for (const item of items.slice(start, start + 18)) {
-            if (item.height < large.height * 0.84 && /[a-z]{3}/i.test(item.str)) break
-            parts.push(item.str + (item.hasEOL ? ' ' : ''))
-          }
-          fallbackTitle = parts
-            .join('')
-            .replace(/([–-]) /g, '$1')
-            .trim()
-        }
-      }
+      if (n === 1) firstItems = items
+      if (!page.rotate) panels.push(...plotAxes(items, page.view).map((panel) => ({ ...panel, page: n })))
+      layouts.push(
+        geometricRows(items)
+          .map((r) => r.text)
+          .join('\n'),
+      )
       const text = items
         .map((item, i) => {
           const previous = items[i - 1]
@@ -84,33 +78,18 @@ export async function readPDF(file, progress) {
       pages.push(text)
       page.cleanup()
     }
-    const paper = extractPaper(pages, file.name, { allowScans: true })
+    const paper = extractPaper(pages, file.name, { allowScans: true, layouts })
     const meta = await pdf.getMetadata().catch(() => null)
-    const title = meta?.info.Title?.trim()
-    if (
-      title &&
-      title.length >= 8 &&
-      title.length <= 280 &&
-      !/^(?:untitled|microsoft word|science journals|document\d*\b|acrobat|elsevier)/i.test(title)
+    Object.assign(
+      paper,
+      bibliography(meta?.info, (key) => meta?.metadata?.get(key), firstItems, pages),
     )
-      paper.title = title
-    else if (fallbackTitle.length >= 12 && fallbackTitle.length <= 280) paper.title = fallbackTitle
-    const custom = meta?.info.Custom
-    const id =
-      custom?.doi ||
-      custom?.['prism:doi'] ||
-      custom?.['WPS-ARTICLEDOI'] ||
-      meta?.metadata?.get('prism:doi') ||
-      meta?.metadata?.get('dc:identifier')
-    const labelled =
-      pages[0].match(/\bdoi\s*:\s*(10\.\d{4,9}\/\S+)/i) ||
-      pages.at(-1).match(/^\s*doi\s*:\s*(10\.\d{4,9}\/\S+)/im)
-    paper.doi = paperDOI(id) || paper.doi || paperDOI(labelled?.[1])
     const doc = paper.documents[0]
     // The File is available across tabs during this session. Symbol keys are
     // skipped by JSON.stringify, including localStorage and study exports.
     doc[pdfFile] = file
     doc.pdf = true
+    if (panels.length) doc.panels = panels
     return paper
   })
 }

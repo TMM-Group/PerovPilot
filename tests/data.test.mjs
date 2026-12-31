@@ -2,7 +2,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { compareCSV, demoCSV, trainingDefaults } from '../src/analyst.js'
 import { treeSHAP, treeValue } from '../src/ensembles.js'
-import { deltaRows, filterAtlas, atlasTraining, paperMatches, cambridge, decodeAtlas } from '../src/atlas.js'
+import {
+  deviceGroups,
+  readDevices,
+  deltaRows,
+  filterAtlas,
+  atlasTraining,
+  paperMatches,
+  cambridge,
+  decodeAtlas,
+} from '../src/atlas.js'
 import { shanHaiPapers, findPapers, mergePapers } from '../src/scholar.js'
 
 test('three paired models are reproducible, sorted by held-out MAE and explain each refit', () => {
@@ -151,4 +160,27 @@ test('ShanHai keeps bilingual titles and SI page references and excludes private
   assert.equal(merged.length, 1)
   assert.deepEqual(merged[0].locations, [{ page: 4, si: true }])
   assert.equal(mergePapers(merged, [{ ...merged[0], doi: '10.1234/other' }]).length, 2)
+})
+
+test('Atlas cache reads legacy rows and applies ID deltas without losing neighbors', () => {
+  const old = Array.from({ length: 1000 }, (_, i) => ({
+    id: 'record' + String(i).padStart(4, '0'),
+    pce: i % 20,
+  }))
+  const manifest = { records: old.length }
+  assert.equal(readDevices(old, manifest).grouped, false)
+  const groups = deviceGroups(old)
+  assert.ok(groups.length <= 256)
+  const memory = new Map(groups.map((group) => [group.id, group]))
+  assert.deepEqual(readDevices([...memory.values()], manifest).rows, old)
+  const next = [{ ...old[0], pce: 12 }, ...old.slice(2), { id: 'record9999', pce: 13 }]
+  const patch = deviceGroups(next, deltaRows(old, next))
+  assert.ok(patch.length > 0 && patch.length <= 3)
+  for (const group of patch) {
+    if (!group.devices.length) memory.delete(group.id)
+    else memory.set(group.id, group)
+  }
+  assert.deepEqual(readDevices([...memory.values()], manifest).rows, next)
+  assert.equal(readDevices([...memory.values()], { records: 101 }), null)
+  assert.equal(deviceGroups([], deltaRows([{ id: 'single' }], []))[0].devices.length, 0)
 })

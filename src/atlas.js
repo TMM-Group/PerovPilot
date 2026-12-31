@@ -40,7 +40,36 @@ const columns = [
 let memory = null
 let revision = 0
 
-// Keep a single metadata entry and independently upsert changed device IDs.
+// A single request per device can block other IndexedDB writes (including
+// chats) for seconds. Group by stable ID so a delta touches only dirty groups.
+function groupId(id) {
+  let index = 0
+  for (let i = 0; i < id.length; i++) index = (index * 31 + id.charCodeAt(i)) % 256
+  return index
+}
+export function deviceGroups(rows, delta) {
+  const affected = delta
+    ? new Set([...delta.put.map((row) => groupId(row.id)), ...delta.remove.map(groupId)])
+    : null
+  const groups = new Map(affected ? [...affected].map((id) => [id, []]) : [])
+  for (const row of rows) {
+    const id = groupId(row.id)
+    if (affected && !affected.has(id)) continue
+    if (!groups.has(id)) groups.set(id, [])
+    groups.get(id).push(row)
+  }
+  return [...groups].map(([id, devices]) => ({ id, devices }))
+}
+export function readDevices(items, manifest) {
+  if (!manifest || !items.length) return null
+  const grouped = Array.isArray(items[0].devices)
+  // Older versions stored each row under its own ID. Upgrade on the next refresh.
+  const rows = grouped
+    ? items.flatMap((item) => item.devices).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    : items
+  return rows.length === manifest.records ? { rows, manifest, grouped } : null
+}
+
 // If a transaction fails, IndexedDB rolls back the rows together with the manifest.
 async function cache(mode, action) {
   if (!globalThis.indexedDB) throw Error('Browser storage unavailable.')
@@ -62,12 +91,13 @@ async function cache(mode, action) {
       if (mode === 'readonly') {
         const data = rows.getAll(),
           info = meta.get(1)
-        tx.oncomplete = () =>
-          resolve(
-            info.result && data.result.length === info.result.records
-              ? { rows: data.result, manifest: info.result }
-              : null,
-          )
+        tx.oncomplete = () => {
+          try {
+            resolve(readDevices(data.result, info.result))
+          } catch (error) {
+            reject(error)
+          }
+        }
       } else {
         tx.oncomplete = () => resolve()
         try {
@@ -170,12 +200,11 @@ async function refresh() {
   let temporary = false
   try {
     await cache('readwrite', (data, meta) => {
-      if (!old || old.temporary) {
-        data.clear()
-        for (const row of rows) data.put(row)
-      } else {
-        for (const id of remove) data.delete(id)
-        for (const row of put) data.put(row)
+      const incremental = old?.grouped && !old.temporary
+      if (!incremental) data.clear()
+      for (const group of deviceGroups(rows, incremental ? { put, remove } : null)) {
+        if (group.devices.length) data.put(group)
+        else data.delete(group.id)
       }
       meta.put(manifest, 1)
     })
@@ -184,7 +213,7 @@ async function refresh() {
   }
   if (revision !== start) throw Error('Atlas update cancelled.')
   revision++
-  memory = { rows, manifest, temporary }
+  memory = { rows, manifest, temporary, grouped: true }
   return { ...memory, ...counts }
 }
 

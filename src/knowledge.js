@@ -1,5 +1,6 @@
 // Compact bilingual answers are also evidence for free-form follow-ups.
 // Each entry is scoped to the corresponding PerovPilot module.
+import { paperSummary } from './paperSummary.js'
 import { rankDocs, numerical } from './retrieval.js'
 const cards = [
   [
@@ -79,22 +80,27 @@ export function guide(q, lang) {
   const item = cards.find(([, re]) => re.test(q))
   return item && { title: item[0], text: item[lang === 'zh' ? 3 : 2], page: item[0] }
 }
-export function paperDocs(papers) {
+export function paperDocs(papers, lang = 'en') {
   return papers.map((p) => ({
     title: (p.title || p.doi || 'Scholar').slice(0, 200),
     page: 'Scholar',
-    text: [
-      p.year,
-      p.doi,
-      ...Array.from(
-        new Set(
-          (p.evidence || []).map((e) => [e.field, e.value, e.unit, e.page ? 'p.' + e.page : ''].join(' ')),
-        ),
-      ).slice(0, 14),
-      (p.abstract || '').slice(0, 700),
-    ]
-      .filter(Boolean)
-      .join(' · '),
+    text:
+      p.evidence?.some((e) => e.group) && p.title
+        ? paperSummary(p, lang).slice(p.title.length).trim().slice(0, 1400)
+        : [
+            p.year,
+            p.doi,
+            ...Array.from(
+              new Set(
+                (p.evidence || []).map((e) =>
+                  [e.field, e.value, e.unit, e.page ? 'p.' + e.page : ''].join(' '),
+                ),
+              ),
+            ).slice(0, 14),
+            (p.abstract || '').slice(0, 700),
+          ]
+            .filter(Boolean)
+            .join(' · '),
     url: /^10\.\d+\//.test(p.doi) ? 'https://doi.org/' + encodeURI(p.doi) : undefined,
     private: p.source !== 'Reference' || !!p.abstract || !!p.evidence?.length,
   }))
@@ -133,7 +139,7 @@ export function studyDoc(s) {
   }
 }
 export function docMatches(q, papers, studies, lang) {
-  const docs = paperDocs(papers)
+  const docs = paperDocs(papers, lang)
   const studiesDocs = studies.map(studyDoc).filter(Boolean)
   const latest = studiesDocs[0]
   const local =
@@ -143,7 +149,7 @@ export function docMatches(q, papers, studies, lang) {
   const doc = guide(q, lang)
   const ranked = rankDocs(q, docs, 4)
   const paper = /文献|论文|pdf|paper|scholar|文章/i.test(q)
-  const candidate = paper ? docs.filter((d) => d.private).at(-1) : latest
+  const candidate = paper ? docs.find((d) => d.private) : latest
   const selected = local && candidate ? [candidate] : []
   return [...new Set([...selected, ...(doc ? [doc] : []), ...ranked, ...rankDocs(q, studiesDocs, 2)])].slice(
     0,

@@ -1,4 +1,5 @@
-import { processEvidence, deviceTableEvidence } from './scholarEvidence.js'
+import { processEvidence } from './scholarEvidence.js'
+import { deviceTableEvidence, paperEvidence } from './scholarMetrics.js'
 import { sweepTables } from './scholarCurve.js'
 export const pdfFile = Symbol('PDF file')
 // Local bibliography management. Only crossref() issues a network request.
@@ -32,69 +33,8 @@ function paperYear(value) {
   return String(value ?? '').match(/(?:^|\D)((?:19|20)\d\d)(?!\d)/)?.[1] || ''
 }
 
-// Explicit units only. Every match is a candidate for human review, not a validated device record.
-const paperFields = [
-  ['Band gap', /\bE[ _-]?g\b|band[- ]?gap|禁带宽度|带隙/giu, /ev(?![a-z])/i, 'eV'],
-  ['PCE', /\bpce\b|power\s+conversion\s+efficiency|光电?转化效率|光电?转换效率/giu, /%/i, '%'],
-  ['Voc', /\bv[ _-]*oc\b|open[- ]circuit voltage|开路电压/giu, /m?v(?![a-z])/i, 'V'],
-  [
-    'Jsc',
-    /\bj[ _-]*sc\b|short[- ]circuit current density|短路电流密度/giu,
-    /[mμu]?a\s*(?:\/|·|\*)?\s*c?m\s*\^?\s*[-−]?2(?!\d)/i,
-    'mA/cm²',
-  ],
-  ['FF', /\bff\b|fill factor|填充因子/giu, /%/i, '%'],
-  ['T80', /\bt[ _-]*80\b/giu, /(?:hours?|hrs?|h|days?|d|minutes?|min)(?![a-z])|小时|时|天|分钟/i, 'h'],
-]
-const paperLink =
-  '(?:[\\s:：=><~≈≃≥≤±–—,()（）-]|的|为|达|到|超过|约|是|高|至|可|了|of|is|was|reached|reaches|exceeded|approximately|up to|over|at|about|a maximum of){0,25}'
-const paperNumber = '((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)'
-
-function paperEvidence(raw, page) {
-  const text = cleanText(raw.normalize('NFKC'))
-  const hits = []
-  const used = new Set()
-  for (const [field, label, unit, standard] of paperFields) {
-    const after = new RegExp('^' + paperLink + paperNumber + '\\s*(' + unit.source + ')', 'iu')
-    const before = new RegExp('(?:^|[^\\d.,])' + paperNumber + '\\s*(' + unit.source + ')[\\s(（]*$', 'iu')
-    for (const m of text.matchAll(label)) {
-      const start = m.index,
-        end = start + m[0].length
-      const forward = after.exec(text.slice(end, end + 80))
-      const result = forward || before.exec(text.slice(Math.max(0, start - 38), start))
-      if (!result) continue
-      const rawUnit = result[2].toLowerCase()
-      let value = Number(result[1].replaceAll(',', ''))
-      if (field === 'Voc' && rawUnit === 'mv') value /= 1000
-      if (field === 'Jsc') {
-        const prefix = rawUnit[0]
-        const factor = prefix === 'm' ? 1 : prefix === 'a' ? 1000 : 0.001
-        value *= factor * (rawUnit.includes('cm') ? 1 : 0.0001)
-      }
-      if (field === 'T80') {
-        if (/^d|天/.test(rawUnit)) value *= 24
-        if (/^m|分钟/.test(rawUnit)) value /= 60
-      }
-      if (
-        !Number.isFinite(value) ||
-        value <= 0 ||
-        (standard === '%' && value > 100) ||
-        (field === 'Voc' && value > 10)
-      )
-        continue
-      const key = [field, value].join('|')
-      if (used.has(key)) continue
-      used.add(key)
-      const snippet = text.slice(Math.max(0, start - 55), end + 85)
-      hits.push({ field, value, unit: standard, page, snippet, candidate: true, start })
-      if (hits.length >= 100) break
-    }
-  }
-  return hits.sort((a, b) => a.start - b.start).map(({ start, ...e }) => e)
-}
-
 /** Extract local, page-addressable evidence from PDF page text or a plain text document. */
-export function extractPaper(pages, filename = '', { allowScans = false } = {}) {
+export function extractPaper(pages, filename = '', { allowScans = false, layouts = [] } = {}) {
   if (!Array.isArray(pages) || !pages.length || pages.some((p) => typeof p !== 'string'))
     throw Error('Provide an array of PDF page texts.')
   if (!allowScans && !pages.some((p) => p.trim()))
@@ -129,7 +69,7 @@ export function extractPaper(pages, filename = '', { allowScans = false } = {}) 
   }
   let pointBudget = 5000
   for (let i = 0; i < pages.length; i++) {
-    const raw = pages[i],
+    const raw = pages[i].split(/(?:^|\n)\s*(?:references(?: and notes)?|参考文献)\s*\n/i)[0],
       page = i + 1
     if (!raw.trim()) continue
     doc.textPages++
@@ -139,20 +79,25 @@ export function extractPaper(pages, filename = '', { allowScans = false } = {}) 
       )
     )
       doc.figurePages.push(page)
-    if (evidence.length < 500) {
+    if (evidence.length < 500 && !/^Use of this article is subject/i.test(raw)) {
+      const streamRows = deviceTableEvidence(raw, page)
+      const layoutRows = layouts[i] ? deviceTableEvidence(layouts[i], page) : []
       const hits = [
         ...paperEvidence(raw, page),
-        ...deviceTableEvidence(raw, page),
+        ...(layoutRows.length > streamRows.length ? layoutRows : streamRows),
         ...processEvidence(raw, page),
       ]
       evidence.push(...hits.map((hit) => ({ category: 'device', source: doc.source, ...hit })))
     }
-    if (pointBudget > 0)
-      for (const table of sweepTables(raw, page)) {
+    if (pointBudget > 0) {
+      const tables = sweepTables(raw, page)
+      const aligned = layouts[i] && !tables.length ? sweepTables(layouts[i], page) : tables
+      for (const table of aligned) {
         if (table.points.length > pointBudget || doc.tables.length >= 12) break
         pointBudget -= table.points.length
         doc.tables.push(table)
       }
+    }
   }
   const labelledDOI = head.match(/(?:doi\s*[:：]?\s*|doi\.org\/)(10\.\d{4,9}\/\S+)/i)?.[1]
   return {
@@ -267,8 +212,17 @@ export function mergePapers(existing, added) {
       }
       previous.documents = docs
     }
+    // Re-importing a document refreshes its extraction. Keep only the
+    // observations from the live file when old local records are merged.
+    const fresh = new Set(previous.documents?.filter((d) => d[pdfFile]).map((d) => d.source))
     const seen = new Set(previous.evidence.map((e) => JSON.stringify(e)))
     for (const item of r.evidence || []) {
+      if (
+        item.source &&
+        fresh.has(item.source) &&
+        !r.documents?.some((d) => d.source === item.source && d[pdfFile])
+      )
+        continue
       const id = JSON.stringify(item)
       if (!seen.has(id)) {
         previous.evidence.push(item)

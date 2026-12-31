@@ -1,0 +1,350 @@
+import React, { useState, useEffect, useRef } from 'react'
+import {
+  SquarePen,
+  MessageCircle,
+  GraduationCap,
+  ChartColumn,
+  Atom,
+  Layers3,
+  FlaskConical,
+  Settings,
+  Search,
+  PanelLeft,
+  PanelLeftClose,
+  Menu,
+  Download,
+  X,
+  Ellipsis,
+  Pencil,
+  Trash2,
+} from 'lucide-react'
+import { Logo } from './visuals.jsx'
+import { usePP, readStore, writeStore } from './util.js'
+import { agents } from './dialogs.js'
+
+export const icons = {
+  Pilot: MessageCircle,
+  Scholar: GraduationCap,
+  Analyst: ChartColumn,
+  Atom,
+  Device: Layers3,
+  Settings,
+  Methodology: FlaskConical,
+}
+
+function RecentItem({ item, active, select, rename, remove }) {
+  const { t } = usePP()
+  const [menu, setMenu] = useState(false)
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!menu) return
+    const close = (e) => {
+      if (!ref.current?.contains(e.target) || e.key === 'Escape') setMenu(false)
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [menu])
+  const Icon = icons[item.agent] || MessageCircle
+  return (
+    <div className={'recent-item' + (active ? ' current' : '')} ref={ref}>
+      <button
+        className="recent-open"
+        aria-current={active ? 'true' : undefined}
+        title={item.agent + ' · ' + item.title}
+        onClick={() => select(item)}
+      >
+        <span data-agent={item.agent}>
+          <Icon size={16} />
+          {item.agent}
+        </span>
+        <span className="recent-text">{item.title}</span>
+      </button>
+      <button
+        className="more"
+        aria-expanded={menu}
+        onClick={() => setMenu(!menu)}
+        aria-label={t('Conversation options', '对话选项')}
+      >
+        <Ellipsis size={16} />
+      </button>
+      {menu && (
+        <div
+          className={
+            'recent-actions' +
+            (ref.current?.getBoundingClientRect().bottom + 100 >
+            ref.current?.parentElement.getBoundingClientRect().bottom
+              ? ' up'
+              : '')
+          }
+        >
+          <button
+            onClick={() => {
+              setMenu(false)
+              rename(item)
+            }}
+          >
+            <Pencil size={14} />
+            {t('Rename', '重命名')}
+          </button>
+          <button
+            className="remove"
+            onClick={() => {
+              setMenu(false)
+              remove(item)
+            }}
+          >
+            <Trash2 size={14} />
+            {t('Delete', '删除')}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+export default function Navigation({
+  page,
+  titles,
+  recents,
+  active,
+  select,
+  reset,
+  rename,
+  remove,
+  children,
+  exportReport,
+  hasReport,
+}) {
+  const { lang, setLang, t, visit } = usePP()
+  const [compact, collapse] = useState(() => readStore('compact', false)),
+    [open, setOpen] = useState(false)
+  const [searching, search] = useState(false),
+    [query, set] = useState('')
+  const current = recents.find((x) => x.id === active)
+  const [edit, choose] = useState(null)
+  const dialog = useRef(null)
+  const pin = page === 'Pilot'
+  const label = t('New chat', '新对话')
+  useEffect(() => {
+    if (edit) dialog.current?.showModal()
+  }, [edit])
+  useEffect(() => {
+    setOpen(false)
+  }, [page])
+  useEffect(() => {
+    if (!open) return
+    const close = (e) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [open])
+  useEffect(() => {
+    document.title = (pin ? current?.title || 'Pilot' : titles[page]) + ' · PerovPilot'
+  }, [page, lang, current?.title])
+  function toggle() {
+    if (matchMedia('(max-width:960px)').matches) {
+      setOpen(false)
+      return
+    }
+    collapse(!compact)
+    writeStore('compact', !compact)
+  }
+  function go(p) {
+    setOpen(false)
+    visit(p)
+  }
+  function fresh() {
+    setOpen(false)
+    set('')
+    search(false)
+    reset()
+  }
+  function row(name) {
+    const Icon = icons[name]
+    return (
+      <button
+        key={name}
+        type="button"
+        onClick={() => go(name)}
+        className={page === name ? 'active' : ''}
+        title={titles[name]}
+        aria-label={titles[name]}
+        aria-current={page === name ? 'page' : undefined}
+      >
+        <Icon size={19} />
+        <span>{agents.includes(name) ? name : titles[name]}</span>
+      </button>
+    )
+  }
+  const list = recents.filter((item) =>
+    (item.agent + ' ' + item.title).toLowerCase().includes(query.trim().toLowerCase()),
+  )
+  return (
+    <div className={'shell' + (compact ? ' compact' : '') + (pin ? ' chatting' : '')}>
+      {open && <div className="overlay" onClick={() => setOpen(false)} />}
+      <aside className={open ? 'visible' : ''} aria-label={t('Navigation', '导航')}>
+        <div className="side-head">
+          <button className="brand" aria-label="PerovPilot" onClick={() => go('Pilot')}>
+            <Logo />
+            <span>PerovPilot</span>
+          </button>
+          <button
+            className="toggle-side"
+            title={compact ? t('Expand sidebar', '展开侧栏') : t('Collapse sidebar', '收起侧栏')}
+            aria-label={t('Toggle sidebar', '切换侧栏')}
+            onClick={toggle}
+          >
+            {compact ? <PanelLeft size={18} /> : <PanelLeftClose size={18} />}
+          </button>
+        </div>
+        <button className="new" onClick={fresh} aria-label={label} title={label}>
+          <SquarePen size={19} />
+          <span>{label}</span>
+        </button>
+        <nav>{agents.map(row)}</nav>
+        <div className="recent-head">
+          {searching ? (
+            <input
+              autoFocus
+              type="search"
+              aria-label={t('Search chats', '搜索对话')}
+              placeholder={t('Search chats', '搜索对话')}
+              value={query}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  set('')
+                  search(false)
+                }
+              }}
+              onChange={(e) => set(e.target.value)}
+            />
+          ) : (
+            <span>{t('Recent chats', '最近对话')}</span>
+          )}
+          <button
+            title={t('Search chats', '搜索对话')}
+            aria-label={t('Search chats', '搜索对话')}
+            onClick={() => {
+              set('')
+              search(!searching)
+            }}
+          >
+            {searching ? <X size={15} /> : <Search size={15} />}
+          </button>
+        </div>
+        <div className="history">
+          {!list.length && (
+            <small>{query ? t('No matching chats', '没有匹配的对话') : t('No chats yet', '暂无对话')}</small>
+          )}
+          {list.map((item) => (
+            <RecentItem
+              key={item.id}
+              item={item}
+              active={pin && item.id === active}
+              select={(item) => {
+                setOpen(false)
+                select(item)
+              }}
+              rename={(item) => choose({ item, title: item.title })}
+              remove={(item) => choose({ item, remove: true })}
+            />
+          ))}
+        </div>
+        <footer>
+          {row('Settings')}
+          {row('Methodology')}
+        </footer>
+      </aside>
+      <main>
+        <header className="app-header">
+          <button className="icon mobile" aria-label="Menu" onClick={() => setOpen(true)}>
+            <Menu size={20} />
+          </button>
+          <h1>{pin ? 'Pilot' : titles[page]}</h1>
+          {pin && current && (
+            <button
+              className="chat-title"
+              title={current.title}
+              aria-label={t('Rename', '重命名') + ' ' + current.title}
+              onClick={() => choose({ item: current, title: current.title })}
+            >
+              <span>{current.title}</span>
+              <Pencil size={13} />
+            </button>
+          )}
+          <div className="toolbar">
+            {pin && hasReport && (
+              <button
+                className="export"
+                aria-label={t('Export report', '导出报告')}
+                title={t('Export report', '导出报告')}
+                onClick={exportReport}
+              >
+                <Download size={16} />
+                <span>{t('Export', '导出')}</span>
+              </button>
+            )}
+            {pin && (
+              <button className="icon mobile" title={label} aria-label={label} onClick={fresh}>
+                <SquarePen size={18} />
+              </button>
+            )}
+            <div className="lang">
+              <button aria-pressed={lang === 'en'} onClick={() => setLang('en')}>
+                EN
+              </button>
+              <span>/</span>
+              <button aria-pressed={lang === 'zh'} onClick={() => setLang('zh')}>
+                中文
+              </button>
+            </div>
+          </div>
+        </header>
+        <div className={'workspace page-' + page}>{children}</div>
+      </main>
+      {edit && (
+        <dialog ref={dialog} className="edit-chat" onCancel={() => choose(null)}>
+          <form
+            className="flow"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (edit.remove) remove(edit.item)
+              else if (edit.title.trim()) rename(edit.item, edit.title.trim())
+              else return
+              choose(null)
+            }}
+          >
+            <h3>{edit.remove ? t('Delete this conversation?', '删除这条记录？') : t('Rename', '重命名')}</h3>
+            {edit.remove ? (
+              <p>{edit.item.title}</p>
+            ) : (
+              <input
+                aria-label={t('Title', '标题')}
+                autoFocus
+                required
+                maxLength={80}
+                value={edit.title}
+                onChange={(e) => choose({ ...edit, title: e.target.value })}
+              />
+            )}
+            <div className="inline">
+              <button type="button" onClick={() => choose(null)}>
+                {t('Cancel', '取消')}
+              </button>
+              <button
+                disabled={!edit.remove && !edit.title.trim()}
+                className={edit.remove ? 'remove' : 'primary'}
+              >
+                {edit.remove ? t('Delete', '删除') : t('Save', '保存')}
+              </button>
+            </div>
+          </form>
+        </dialog>
+      )}
+    </div>
+  )
+}

@@ -1,159 +1,26 @@
 import React, { useState } from 'react'
-import { ArrowRight, Download, RotateCw, Upload, Search, Undo2 } from 'lucide-react'
+import { ArrowRight, Download, Copy, Upload, Search, Undo2 } from 'lucide-react'
 import { usePP, save } from './util.js'
 import { analyzePOSCAR, examplePOSCAR, directPOSCAR, vaspInputs, geometryOnly } from './atom.js'
 import { references } from './atomReferences.js'
 import {
   database,
   referenceLicense,
+  displayFormula,
   findStructures,
   cubicABX3,
   transformStructure,
 } from './atomStructures.js'
 import { inputZip } from './atomZip.js'
 import AtomResults from './AtomResults.jsx'
+import AtomCrystal from './AtomCrystal.jsx'
+import './atom.css'
 
-const palette = ['#079c85', '#eb9943', '#805acf', '#4593c6', '#d45a78', '#a8b4c3', '#384f7b']
 const point = (vector) => vector.map((n) => +n.toFixed(4)).join('  ·  ')
-
-function UnitCell({ cell }) {
-  const { t } = usePP()
-  const uid = React.useId().replace(/:/g, '')
-  const [angle, rotate] = React.useState(32)
-  const rad = Math.PI / 180,
-    yaw = angle * rad,
-    tilt = 23 * rad
-  const elements = [...new Set(cell.species)]
-  function project(frac) {
-    const [x, y, z] = frac.map((_, j) => frac.reduce((a, f, k) => a + f * cell.lattice[k][j], 0))
-    const d = x * Math.sin(yaw) + y * Math.cos(yaw)
-    return [
-      x * Math.cos(yaw) - y * Math.sin(yaw),
-      d * Math.sin(tilt) - z * Math.cos(tilt),
-      d * Math.cos(tilt) + z * Math.sin(tilt),
-    ]
-  }
-  const corners = Array.from({ length: 8 }, (_, i) => project([i & 1, (i >> 1) & 1, (i >> 2) & 1]))
-  const bounds = (axis) => {
-    const values = corners.map((p) => p[axis])
-    return [Math.min(...values), Math.max(...values)]
-  }
-  const [x0, x1] = bounds(0),
-    [y0, y1] = bounds(1)
-  const scale = Math.min(370 / (x1 - x0), 190 / (y1 - y0))
-  const screen = ([x, y, z]) => [210 + (x - (x0 + x1) / 2) * scale, 120 + (y - (y0 + y1) / 2) * scale, z]
-  const vertices = corners.map(screen)
-  const atoms = []
-  for (const site of cell.sites.slice(0, 500)) {
-    // Draw periodic copies of boundary sites on the far faces of the unit cell.
-    const faces = site.frac.map((f) => {
-      const a = f - Math.floor(f)
-      return a < 1e-8 || a > 1 - 1e-8 ? [0, 1] : [a]
-    })
-    for (const a of faces[0])
-      for (const b of faces[1])
-        for (const c of faces[2]) {
-          const [x, y, z] = screen(project([a, b, c]))
-          atoms.push({ x, y, z, symbol: site.element, coord: [a, b, c] })
-        }
-  }
-  atoms.sort((a, b) => a.z - b.z)
-  const radius = Math.min(13, Math.max(2.5, 27 / Math.cbrt(atoms.length)))
-  return (
-    <>
-      <div className="row">
-        <h3>
-          {cell.formula} · {cell.sites.length} {t('sites', '个原子')}
-        </h3>
-        <button
-          className="icon"
-          aria-label={t('Rotate unit cell', '旋转晶胞')}
-          title={t('Rotate unit cell', '旋转晶胞')}
-          onClick={() => rotate((a) => a + 30)}
-        >
-          <RotateCw size={18} />
-        </button>
-      </div>
-      <svg
-        width="100%"
-        height="220"
-        viewBox="0 0 420 240"
-        role="img"
-        aria-label={cell.formula + t(' unit cell projection', ' 晶胞投影')}
-      >
-        <defs>
-          {palette.map((color, i) => (
-            <radialGradient id={uid + i} key={color} cx="32%" cy="25%" r="77%">
-              <stop stopColor="white" />
-              <stop offset="0.43" stopColor={color} />
-              <stop offset="1" stopColor={color} />
-            </radialGradient>
-          ))}
-        </defs>
-        {vertices.map(([x, y], i) =>
-          [1, 2, 4].map((bit) => {
-            if (i & bit) return null
-            const [x2, y2] = vertices[i | bit]
-            return <line key={bit} x1={x} y1={y} x2={x2} y2={y2} stroke="#8295ab" strokeWidth="1.6" />
-          }),
-        )}
-        {atoms.map(({ symbol, x, y, coord }, i) => {
-          const color = elements.indexOf(symbol) % palette.length
-          return (
-            <circle
-              key={i}
-              cx={x}
-              cy={y}
-              r={radius}
-              fill={'url(#' + uid + color + ')'}
-              stroke={palette[color]}
-            >
-              <title>
-                {symbol} ({point(coord)})
-              </title>
-            </circle>
-          )
-        })}
-      </svg>
-      <div className="legend">
-        {elements.map((e, i) => (
-          <span key={e}>
-            <svg width="12" height="12" aria-hidden="true">
-              <circle cx="6" cy="6" r="5" fill={palette[i % palette.length]} />
-            </svg>{' '}
-            {e}
-          </span>
-        ))}
-      </div>
-      <small className="muted">
-        {cell.sites.length > 500 ? t('First 500 sites only. ', '仅显示前 500 个原子。') : ''}
-        {t('Boundary sites repeat across periodic faces.', '晶胞边界上的原子重复显示于相邻周期面。')}
-      </small>
-      <div className="tablewrap">
-        <table>
-          <tbody>
-            <tr>
-              <th>a · b · c (Å)</th>
-              <td>{point(cell.lengths)}</td>
-            </tr>
-            <tr>
-              <th>α · β · γ (°)</th>
-              <td>{point(cell.angles)}</td>
-            </tr>
-            <tr>
-              <th>{t('Volume', '体积')} (Å³)</th>
-              <td>{+cell.volume.toFixed(4)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </>
-  )
-}
 
 function Database({ load }) {
   const { t } = usePP()
-  const [query, setQuery] = useState('CsPbI3')
+  const [query, setQuery] = useState('CsPbI₃')
   const [busy, setBusy] = useState(false)
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
@@ -200,8 +67,8 @@ function Database({ load }) {
       </form>
       <small className="muted">
         {t(
-          'Only the reduced formula is sent. Use CH6NPbI3 for MAPbI₃. First 12 records, ordered bulk only.',
-          '仅发送最简化学式。MAPbI₃ 请填 CH6NPbI3。取前 12 条中的有序体相。',
+          'Only the reduced formula is sent. Use CH₆NPbI₃ for MAPbI₃. Up to 12 ordered bulk structures.',
+          '仅发送最简化学式。MAPbI₃ 请填 CH₆NPbI₃。取前 12 条中的有序体相。',
         )}
       </small>
       {error && <small role="alert">{error}</small>}
@@ -211,7 +78,8 @@ function Database({ load }) {
         <select value={selected} disabled={busy} onChange={(e) => select(+e.target.value)}>
           {options.map((row, i) => (
             <option key={row.id} value={i}>
-              {row.formula} · SG {row.group || '—'} · {row.nsites} {t('sites', '原子')} · {row.id}
+              {displayFormula(row.formula)} · SG {row.group || '—'} · {row.nsites} {t('sites', '原子')} ·{' '}
+              {row.id}
             </option>
           ))}
         </select>
@@ -251,12 +119,11 @@ function Database({ load }) {
   )
 }
 
-function Modeling({ text, cell, load, source }) {
+function Modeling({ text, cell, load, source, site, setSite }) {
   const { t } = usePP()
   const [model, setModel] = useState(['Cs', 'Pb', 'I', '6.30'])
   const [repeat, setRepeat] = useState(['1', '1', '1'])
   const [strain, setStrain] = useState('0')
-  const [site, setSite] = useState('')
   const [replacement, setReplacement] = useState('Br')
   const [remove, setRemove] = useState(false)
   const [error, setError] = useState('')
@@ -364,7 +231,85 @@ function Modeling({ text, cell, load, source }) {
   )
 }
 
-function Inputs({ cell, text, source, next }) {
+function InputFiles({ files }) {
+  const { t, notify } = usePP()
+  const [tab, select] = useState('INCAR')
+  const name = files[tab] ? tab : 'POSCAR'
+  const text = files[name]
+  const lines = text.trimEnd().split('\n', 401)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text)
+      notify(name + t(' copied', ' 已复制'))
+    } catch {
+      notify(t('Clipboard unavailable. Download the file instead.', '无法使用剪贴板，请下载文件。'))
+    }
+  }
+  return (
+    <div className="atom-code">
+      <div className="row">
+        <div className="atom-tabs">
+          {['INCAR', 'POSCAR', 'KPOINTS']
+            .filter((k) => files[k])
+            .map((k) => (
+              <button key={k} aria-pressed={k === name} onClick={() => select(k)}>
+                {k}
+              </button>
+            ))}
+        </div>
+        <div className="atom-tools">
+          <button
+            className="icon"
+            aria-label={t('Copy ', '复制 ') + name}
+            title={t('Copy ', '复制 ') + name}
+            onClick={copy}
+          >
+            <Copy size={16} />
+          </button>
+          <button
+            className="icon"
+            aria-label={t('Download ', '下载 ') + name}
+            title={t('Download ', '下载 ') + name}
+            onClick={() => save(name, text)}
+          >
+            <Download size={16} />
+          </button>
+        </div>
+      </div>
+      <pre key={name} tabIndex={0} aria-label={name + t(' preview', ' 预览')}>
+        <code>
+          {lines.slice(0, 400).map((line, i) => {
+            const match = name === 'INCAR' && line.match(/^(\w+)(\s+=\s+)(.*)$/)
+            return (
+              <span key={i} className={line.startsWith('#') ? 'atom-comment' : ''}>
+                {match ? (
+                  <>
+                    <b>{match[1]}</b>
+                    {match[2]}
+                    <em>{match[3]}</em>
+                  </>
+                ) : (
+                  line
+                )}
+                {'\n'}
+              </span>
+            )
+          })}
+        </code>
+      </pre>
+      {lines.length > 400 && (
+        <small>
+          {t(
+            'First 400 lines shown. Copy and download include the full file.',
+            '仅预览前 400 行，复制和下载包含完整文件。',
+          )}
+        </small>
+      )}
+    </div>
+  )
+}
+
+function Inputs({ cell, text, source, next, active }) {
   const { t, record } = usePP()
   const [settings, change] = useState({
     mode: 'static',
@@ -390,7 +335,7 @@ function Inputs({ cell, text, source, next }) {
       const grid = files.KPOINTS?.split('\n')[3]
       record({
         kind: 'atom',
-        title: cell.formula + ' · ' + settings.mode,
+        title: displayFormula(cell.formula) + ' · ' + settings.mode,
         model: 'VASP input draft',
         parameters: {
           ...settings,
@@ -412,6 +357,7 @@ function Inputs({ cell, text, source, next }) {
     }
   }
   const files = draft?.text === text && draft.files
+  const preview = React.useMemo(() => active && cell && { POSCAR: directPOSCAR(cell) }, [active, cell])
   return (
     <div className="split">
       <section className="card flow">
@@ -476,59 +422,54 @@ function Inputs({ cell, text, source, next }) {
         </small>
       </section>
       <section className="card flow">
-        <h3>
-          {cell?.formula || t('Fix POSCAR first', '请先修正 POSCAR')} · {t('Local calculation', '本地计算')}
-        </h3>
-        {cell && (
-          <p>
-            {t('Provide a licensed POTCAR in this order', '请按以下顺序准备授权 POTCAR')} ·{' '}
-            <b>{cell.species.join(' → ')}</b>
-          </p>
-        )}
-        {files && (
+        {cell ? (
           <>
             <div className="row">
-              <b>
-                {files.KPOINTS
-                  ? 'Γ · ' + files.KPOINTS.split('\n')[3].replaceAll(' ', ' × ')
-                  : 'KSPACING · ' + settings.kspacing + ' Å⁻¹'}
-              </b>
-              <button
-                className="primary"
-                onClick={() =>
-                  save('VASP-' + cell.formula.slice(0, 64) + '.zip', inputZip(files), 'application/zip')
-                }
-              >
-                <Download size={16} />
-                {t('Download ZIP', '下载 ZIP')}
-              </button>
-            </div>
-            <div className="inline">
-              {Object.entries(files).map(([name, file]) => (
-                <button key={name} className="outline" onClick={() => save(name, file)}>
-                  <Download size={15} />
-                  {name}
+              <h3 className="atom-formula">
+                {displayFormula(cell.formula)}{' '}
+                <span>{files ? t('Local calculation', '本地计算') : t('Structure preview', '结构预览')}</span>
+              </h3>
+              {files && (
+                <button
+                  className="primary"
+                  onClick={() =>
+                    save('VASP-' + cell.formula.slice(0, 64) + '.zip', inputZip(files), 'application/zip')
+                  }
+                >
+                  <Download size={16} />
+                  {t('Download ZIP', '下载 ZIP')}
                 </button>
-              ))}
+              )}
             </div>
-            {Object.entries(files).map(([name, file]) => (
-              <details key={name} open={name === 'INCAR'}>
-                <summary>{name}</summary>
-                <pre style={{ maxHeight: 360, overflow: 'auto' }}>{file}</pre>
-              </details>
-            ))}
+            <div className="row atom-setup">
+              <span>
+                {t('Licensed POTCAR order', '授权 POTCAR 顺序')} · <b>{cell.species.join(' → ')}</b>
+              </span>
+              {files && (
+                <b>
+                  {files.KPOINTS
+                    ? 'Γ · ' + files.KPOINTS.split('\n')[3].replaceAll(' ', ' × ')
+                    : 'KSPACING · ' + settings.kspacing + ' Å⁻¹'}
+                </b>
+              )}
+            </div>
+            {preview && <InputFiles key={files ? 'draft' : 'preview'} files={files || preview} />}
           </>
+        ) : (
+          <h3>{t('Fix POSCAR first', '请先修正 POSCAR')}</h3>
         )}
-        <small className="muted">
-          {t(
-            'Run VASP on your machine. Check convergence, then open the outputs in Results. For SLME, run LOPTICS on the relaxed structure and keep vasprun.xml or OUTCAR.',
-            '在本地运行 VASP，检查收敛后再导入结果。估算 SLME 时请对已弛豫结构进行 LOPTICS 计算，保留 vasprun.xml 或 OUTCAR。',
-          )}
-        </small>
-        <button className="outline" onClick={next}>
-          {t('Open results', '进入结果分析')}
-          <ArrowRight size={16} />
-        </button>
+        <div className="row atom-next">
+          <small>
+            {t(
+              'Run VASP locally and check convergence. Use LOPTICS for SLME.',
+              '在本地运行 VASP 并核对收敛性。估算 SLME 时请选择 LOPTICS。',
+            )}
+          </small>
+          <button className="link" onClick={next}>
+            {t('Open results', '进入结果分析')}
+            <ArrowRight size={16} />
+          </button>
+        </div>
       </section>
     </div>
   )
@@ -536,6 +477,7 @@ function Inputs({ cell, text, source, next }) {
 
 export default function Atom() {
   const { t, atomFile, setAtomFile, notify } = usePP()
+  const [site, setSite] = useState('')
   const [stage, setStage] = useState(0)
   const [tab, setTab] = useState(0)
   const [previous, setPrevious] = useState(undefined)
@@ -549,6 +491,7 @@ export default function Atom() {
     }
   }, [text])
   function load(next) {
+    setSite('')
     setPrevious(atomFile)
     setAtomFile(next)
   }
@@ -584,7 +527,7 @@ export default function Atom() {
     </div>
   )
   return (
-    <div className="flow">
+    <div className="flow atom-workspace">
       {tabs(
         [
           t('1 · Structure', '1 · 晶体结构'),
@@ -596,13 +539,17 @@ export default function Atom() {
       )}
       <div hidden={stage !== 0} className="split">
         <section className="card flow">
-          {tabs([t('Database', '结构库'), t('Model', '建模'), t('Edit POSCAR', '编辑 POSCAR')], tab, setTab)}
+          {tabs([t('Database', '结构库'), t('Model', '建模'), t('Edit POSCAR', '编辑 POSCAR')], tab, (i) => {
+            setSite('')
+            setTab(i)
+          })}
           {tab === 0 && <Database load={load} />}
-          {tab === 1 && <Modeling {...{ text, cell, load }} source={atomFile?.source} />}
+          {tab === 1 && <Modeling {...{ text, cell, load, site, setSite }} source={atomFile?.source} />}
           {tab === 2 && (
             <label>
               {atomFile?.name || t('Illustrative cubic CsPbI₃ · unrelaxed', '理想立方 CsPbI₃ 示例 · 未弛豫')}
               <textarea
+                className="atom-editor"
                 rows={14}
                 spellCheck={false}
                 value={text}
@@ -613,7 +560,7 @@ export default function Atom() {
               />
             </label>
           )}
-          <div className="row">
+          <div className="row atom-import">
             <button className="outline" onClick={() => input.current.click()}>
               <Upload size={16} />
               {t('Open POSCAR / CONTCAR', '导入 POSCAR / CONTCAR')}
@@ -626,6 +573,7 @@ export default function Atom() {
               <button
                 className="link"
                 onClick={() => {
+                  setSite('')
                   setAtomFile(previous)
                   setPrevious(undefined)
                 }}
@@ -637,13 +585,19 @@ export default function Atom() {
           </div>
         </section>
         <section className="card flow">
-          <small className="muted">
-            {atomFile?.name || t('Illustrative cubic CsPbI₃ · unrelaxed', '理想立方 CsPbI₃ 示例 · 未弛豫')}
-            {atomFile?.source && atomFile.name !== atomFile.source ? ' · ' + atomFile.source : ''}
-          </small>
           {cell ? (
             <>
-              <UnitCell cell={cell} />
+              <AtomCrystal
+                cell={cell}
+                editSite={(id) => {
+                  setSite(id)
+                  setTab(1)
+                }}
+                caption={
+                  (atomFile?.name || t('Cubic example · unrelaxed', '理想立方示例 · 未弛豫')) +
+                  (atomFile?.source && atomFile.name !== atomFile.source ? ' · ' + atomFile.source : '')
+                }
+              />
               <div className="row">
                 <button className="outline" onClick={() => save('POSCAR', directPOSCAR(cell))}>
                   <Download size={15} />
@@ -663,7 +617,13 @@ export default function Atom() {
         </section>
       </div>
       <div hidden={stage !== 1}>
-        <Inputs cell={cell} text={text} source={atomFile?.source} next={() => setStage(2)} />
+        <Inputs
+          active={stage === 1}
+          cell={cell}
+          text={text}
+          source={atomFile?.source}
+          next={() => setStage(2)}
+        />
       </div>
       <div hidden={stage !== 2}>
         <AtomResults />

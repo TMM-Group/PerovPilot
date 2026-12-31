@@ -1,5 +1,13 @@
 import React, { useState, useRef } from 'react'
-import { ArrowUpRight, Upload, Download } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Upload,
+  Download,
+  ChartSpline,
+  FileText,
+  ChevronRight,
+  ShieldCheck,
+} from 'lucide-react'
 import { Plot } from './visuals.jsx'
 import { usePP, save } from './util.js'
 import { parseResult, slme } from './atomResults.js'
@@ -40,7 +48,7 @@ function Chart({ title, xLabel, yLabel, labels, rows, header, file, mpp, csvRows
     save(file + '.svg', new XMLSerializer().serializeToString(clone), 'image/svg+xml')
   }
   return (
-    <div className="flow" ref={ref}>
+    <div className="flow atom-plot" ref={ref}>
       <div className="row">
         <h3>{title}</h3>
         <div className="inline">
@@ -80,13 +88,7 @@ function Bands({ bands: b }) {
   const rows = b.bandRows.map(({ energies }, i) => [i + 1, ...energies.map((e) => e - b.vbm)])
   const valid = b.gap >= 1 && b.gap <= 2.3
   return (
-    <section className="card flow">
-      <div className="row">
-        <h3>
-          {t('Sampled gap', '采样带隙')} · {b.gap.toFixed(4)} eV
-        </h3>
-        <b>{b.direct ? t('Direct', '直接') : t('Indirect', '间接')}</b>
-      </div>
+    <section className="flow">
       <div className="tablewrap">
         <table>
           <tbody>
@@ -120,7 +122,7 @@ function Bands({ bands: b }) {
       )}
       <small className="muted">
         {t(
-          'Static spin-degenerate states. The file order may be a mesh, not a high-symmetry path. A direct gap can be dipole forbidden.',
+          'Static spin-degenerate states in file order. Check the k path and optical selection rules.',
           '仅静态自旋简并态。横轴沿文件顺序，网格采样不等于高对称路径。直接跃迁可能是偶极禁阻的。',
         )}
       </small>
@@ -142,9 +144,12 @@ function Efficiency({ spectrum, filename, gapSource, remembered, remember }) {
   const [inputs, change] = useState(
     remembered?.inputs ?? { gap: '', allowed: '', temperature: '300', thickness: '500' },
   )
+  const [scan, setScan] = useState(remembered?.scan ?? false)
+  const [editing, setEditing] = useState(!remembered?.estimate)
   const [estimate, setEstimate] = useState(remembered?.estimate ?? null)
   const [error, setError] = useState('')
   function update(patch) {
+    setScan(false)
     change({ ...inputs, ...patch })
     remember({ inputs: { ...inputs, ...patch } })
     setEstimate(null)
@@ -166,7 +171,8 @@ function Efficiency({ spectrum, filename, gapSource, remembered, remember }) {
         columns: ['thickness_nm', 'SLME_percent', 'Jsc_mA_per_cm2', 'Voc_V', 'FF_percent'],
       }
       setEstimate(estimate)
-      remember({ inputs, estimate })
+      setEditing(false)
+      remember({ inputs, estimate, scan })
       const { curve, ...values } = result
       record({
         kind: 'atom',
@@ -181,58 +187,84 @@ function Efficiency({ spectrum, filename, gapSource, remembered, remember }) {
     }
   }
   return (
-    <section className="card flow">
-      <h3>{t('SLME · spectroscopic efficiency limit', 'SLME · 光谱效率上限')}</h3>
-      <small className="muted">
-        {t(
-          'Use the fundamental gap Eg and lowest dipole-allowed direct transition Eda of the same material. Check optical selection rules and gap corrections.',
-          '填入同一材料的基本带隙 Eg 和最低偶极允许直接跃迁能 Eda。请先核对光学选择定则和带隙修正。',
-        )}
-      </small>
-      {gapSource && (
-        <button
-          className="outline"
-          onClick={() =>
-            update({
-              gap: String(+gapSource.bands.gap.toFixed(8)),
-              allowed: String(+gapSource.bands.directGap.toFixed(8)),
-            })
-          }
-        >
-          {t('Assume direct gap is allowed', '假定最小直接跃迁允许')} · {gapSource.name}
-        </button>
+    <section className="flow">
+      {estimate && !editing ? (
+        <div className="row">
+          <small>
+            E<sub>g</sub> {inputs.gap} eV · E<sub>da</sub> {inputs.allowed} eV · {inputs.thickness} nm ·{' '}
+            {inputs.temperature} K
+          </small>
+          <button className="link" onClick={() => setEditing(true)}>
+            {t('Edit parameters', '编辑参数')}
+          </button>
+        </div>
+      ) : (
+        <>
+          <h3>{t('SLME · spectroscopic efficiency limit', 'SLME · 光谱效率上限')}</h3>
+          <small className="muted">
+            {t(
+              'Enter the fundamental gap and the lowest dipole-allowed direct transition for this absorber.',
+              '填入同一材料的基本带隙 Eg 和最低偶极允许直接跃迁能 Eda。请先核对光学选择定则和带隙修正。',
+            )}
+          </small>
+          {gapSource && (
+            <button
+              className="outline"
+              onClick={() =>
+                update({
+                  gap: String(+gapSource.bands.gap.toFixed(8)),
+                  allowed: String(+gapSource.bands.directGap.toFixed(8)),
+                })
+              }
+            >
+              {t('Assume direct gap is allowed', '假定最小直接跃迁允许')} · {gapSource.name}
+            </button>
+          )}
+          <div className="formgrid atom-slme-grid">
+            {Object.entries({
+              gap: (
+                <>
+                  E<sub>g</sub> (eV)
+                </>
+              ),
+              allowed: (
+                <>
+                  E<sub>da</sub> (eV)
+                </>
+              ),
+              thickness: t('Thickness (nm)', '厚度 (nm)'),
+              temperature: t('Temperature (K)', '温度 (K)'),
+            }).map(([key, label]) => (
+              <label key={key}>
+                <span>{label}</span>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={inputs[key]}
+                  onChange={(e) => update({ [key]: e.target.value })}
+                />
+              </label>
+            ))}
+          </div>
+          <button className="primary" onClick={compute}>
+            {t('Estimate SLME', '估算 SLME')}
+          </button>
+          {error && <small role="alert">{error}</small>}
+        </>
       )}
-      <div className="formgrid">
-        {Object.entries({
-          gap: 'Eg (eV)',
-          allowed: 'Eda (eV)',
-          thickness: t('Thickness (nm)', '厚度 (nm)'),
-          temperature: t('Temperature (K)', '温度 (K)'),
-        }).map(([key, label]) => (
-          <label key={key}>
-            {label}
-            <input
-              type="number"
-              step="any"
-              min="0"
-              value={inputs[key]}
-              onChange={(e) => update({ [key]: e.target.value })}
-            />
-          </label>
-        ))}
-      </div>
-      <button className="primary" onClick={compute}>
-        {t('Estimate SLME', '估算 SLME')}
-      </button>
-      {error && <small role="alert">{error}</small>}
       {estimate && (
         <>
           <div className="stats">
             <span>
               <b>SLME {estimate.pce.toFixed(2)}%</b>
             </span>
-            <span>Voc {estimate.voc.toFixed(3)} V</span>
-            <span>Jsc {estimate.jsc.toFixed(2)} mA/cm²</span>
+            <span>
+              V<sub>oc</sub> {estimate.voc.toFixed(3)} V
+            </span>
+            <span>
+              J<sub>sc</sub> {estimate.jsc.toFixed(2)} mA/cm²
+            </span>
             <span>FF {estimate.ff.toFixed(2)}%</span>
           </div>
           {estimate.limited && (
@@ -243,25 +275,48 @@ function Efficiency({ spectrum, filename, gapSource, remembered, remember }) {
               )}
             </small>
           )}
-          <Chart
-            title={t('Ideal J–V', '理想 J–V')}
-            xLabel="V (V)"
-            yLabel="J (mA cm⁻²)"
-            labels={['J']}
-            rows={estimate.curve.map(({ v, j }) => [v, j])}
-            mpp={estimate}
-            header="V,J_mA_per_cm2"
-            file="SLME-JV"
-          />
-          <Chart
-            title={t('Thickness dependence', '厚度依赖性')}
-            xLabel={t('Thickness (nm)', '厚度 (nm)')}
-            yLabel="SLME (%)"
-            labels={['SLME']}
-            rows={estimate.sweep}
-            header={estimate.columns.join(',')}
-            file="SLME-thickness"
-          />
+          <div className="atom-tabs">
+            <button
+              aria-pressed={!scan}
+              onClick={() => {
+                setScan(false)
+                remember({ inputs, estimate, scan: false })
+              }}
+            >
+              {t('Ideal J–V', '理想 J–V')}
+            </button>
+            <button
+              aria-pressed={scan}
+              onClick={() => {
+                setScan(true)
+                remember({ inputs, estimate, scan: true })
+              }}
+            >
+              {t('Thickness dependence', '厚度依赖性')}
+            </button>
+          </div>
+          {!scan ? (
+            <Chart
+              title={t('Current density', '电流密度')}
+              xLabel="V (V)"
+              yLabel="J (mA cm⁻²)"
+              labels={['J']}
+              rows={estimate.curve.map(({ v, j }) => [v, j])}
+              mpp={estimate}
+              header="V,J_mA_per_cm2"
+              file="SLME-JV"
+            />
+          ) : (
+            <Chart
+              title={t('Thickness sweep', '厚度扫描')}
+              xLabel={t('Thickness (nm)', '厚度 (nm)')}
+              yLabel="SLME (%)"
+              labels={['SLME']}
+              rows={estimate.sweep}
+              header={estimate.columns.join(',')}
+              file="SLME-thickness"
+            />
+          )}
           <small>
             J₀ {estimate.j0.toExponential(3)} A/cm² · fᵣ {estimate.fr.toPrecision(4)} ·{' '}
             {estimate.power.toFixed(2)} W/m²
@@ -299,8 +354,23 @@ function Efficiency({ spectrum, filename, gapSource, remembered, remember }) {
           Yu &amp; Zunger (2012)
         </a>
       </small>
+      <details className="atom-info">
+        <summary>AM1.5G · ASTM G173-03</summary>
+        <pre>{spectrumNotice}</pre>
+      </details>
     </section>
   )
+}
+
+function sections(r, t) {
+  return [
+    r.spectrum && ['absorption', t('Absorption', '吸收谱')],
+    r.dielectric && ['dielectric', t('Dielectric', '介电函数')],
+    r.bands && ['bands', t('Bands', '能带')],
+    r.dos && ['dos', t('DOS', '态密度')],
+    r.energies?.length > 1 && ['energy', t('Ionic steps', '离子步')],
+    r.spectrum && ['slme', 'SLME'],
+  ].filter(Boolean)
 }
 
 function Analysis({ result: r, gapSource, cache }) {
@@ -308,107 +378,138 @@ function Analysis({ result: r, gapSource, cache }) {
   const fermi = r.dos?.fermi ?? r.fermi
   const energy = r.energies?.at(-1)
   const twoSpin = r.dos?.rows[0].length === 3
+  const options = sections(r, t)
+  const [view, setView] = useState(cache.get(r)?.view || options[0]?.[0])
+  const metrics = [
+    energy != null && [t('Final F', '末步自由能'), energy.toFixed(6) + ' eV'],
+    fermi != null && [t('Fermi energy', '费米能'), fermi.toFixed(4) + ' eV'],
+    r.bands && [
+      t('Sampled gap', '采样带隙'),
+      r.bands.gap.toFixed(4) + ' eV · ' + (r.bands.direct ? t('Direct', '直接') : t('Indirect', '间接')),
+    ],
+    r.nbands && ['NBANDS', r.nbands],
+    r.spectrum && [
+      t('Spectrum', '光谱'),
+      [r.spectrum[0][0], r.spectrum.at(-1)[0]].map((x) => +x.toFixed(3)).join('–') + ' eV',
+    ],
+    r.bands && !r.spectrum && [t('k points', 'k 点'), r.bands.nkpoints],
+    r.dos && !r.spectrum && [t('DOS points', '态密度点数'), r.dos.rows.length],
+    r.energies?.length > 1 && [t('Ionic steps', '离子步数'), r.energies.length],
+  ].filter(Boolean)
   return (
-    <div className="flow">
-      {(r.warnings?.length > 0 ||
-        energy !== undefined ||
-        fermi != null ||
-        r.nbands ||
-        r.finished === false) && (
-        <section className="card flow">
-          <div className="row">
-            <h3>{r.name}</h3>
-            {energy !== undefined && <b>F · {energy.toFixed(6)} eV</b>}
-            {fermi != null && <span>EF · {fermi.toFixed(4)} eV</span>}
-            {r.nbands && <span>NBANDS · {r.nbands}</span>}
+    <section className="card flow atom-analysis">
+      <div className="row">
+        <h3>{r.name}</h3>
+        {r.format !== r.name && (
+          <span className="badge">
+            {r.format === 'spectrum' ? t('Absorption data', '吸收谱数据') : r.format}
+          </span>
+        )}
+      </div>
+      <dl className="atom-metrics">
+        {metrics.map(([key, value]) => (
+          <div key={key}>
+            <dt>{key}</dt>
+            <dd>{value}</dd>
           </div>
-          {r.finished === false && (
-            <small role="alert">
-              {t(
-                'No final OUTCAR timing section. Check for an interrupted run.',
-                '未发现 OUTCAR 结尾计时信息，计算可能中断。',
-              )}
-            </small>
+        ))}
+      </dl>
+      {r.finished === false && (
+        <small role="alert">
+          {t(
+            'Missing OUTCAR timing section. Check for an interrupted run.',
+            '未发现 OUTCAR 结尾计时信息，计算可能中断。',
           )}
-          {r.warnings?.map((w) => (
-            <small key={w} role="alert">
-              {w}
-            </small>
-          ))}
-          {r.energies?.length > 1 && (
-            <Chart
-              title={t('Free energy relative to last step', '相对末步自由能')}
-              xLabel={t('Ionic step', '离子步')}
-              yLabel="F − F(final) (eV)"
-              labels={['ΔF']}
-              rows={r.energies.map((e, i) => [i + 1, e - energy])}
-              csvRows={r.energies.map((e, i) => [i + 1, e])}
-              header="step,F_eV"
-              file="ionic-energies"
-            />
-          )}
-        </section>
+        </small>
       )}
-      {r.bands && <Bands bands={r.bands} />}
-      {r.spectrum && (
+      {r.warnings?.map((w) => (
+        <small key={w} role="alert">
+          {w}
+        </small>
+      ))}
+      {options.length > 1 && (
+        <div className="atom-tabs">
+          {options.map(([id, label]) => (
+            <button
+              key={id}
+              aria-pressed={view === id}
+              onClick={() => {
+                cache.set(r, { ...cache.get(r), view: id })
+                setView(id)
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {view === 'energy' && (
+        <Chart
+          title={t('Free energy relative to last step', '相对末步自由能')}
+          xLabel={t('Ionic step', '离子步')}
+          yLabel="F − F(final) (eV)"
+          labels={['ΔF']}
+          rows={r.energies.map((e, i) => [i + 1, e - energy])}
+          csvRows={r.energies.map((e, i) => [i + 1, e])}
+          header="step,F_eV"
+          file="ionic-energies"
+        />
+      )}
+      {view === 'bands' && <Bands bands={r.bands} />}
+      {view === 'absorption' && (
         <>
-          <section className="card flow">
-            <Chart
-              title={t('Absorption coefficient', '吸收系数')}
-              xLabel="E (eV)"
-              yLabel="α (10⁵ cm⁻¹)"
-              labels={['α']}
-              rows={r.spectrum.map(([e, a]) => [e, a / 1e5])}
-              csvRows={r.spectrum}
-              header="energy_eV,alpha_cm^-1"
-              file="absorption"
-            />
-            {r.dielectric && (
-              <>
-                <small className="muted">
-                  {t(
-                    'First density response. Isotropic approximation ε = (εxx + εyy + εzz) / 3.',
-                    '取第一组密度响应。各向同性近似 ε = (εxx + εyy + εzz) / 3。',
-                  )}
-                </small>
-                <details>
-                  <summary>{t('Show dielectric function', '查看介电函数')}</summary>
-                  <Chart
-                    title="ε(E)"
-                    xLabel="E (eV)"
-                    yLabel="ε"
-                    labels={['Re ε', 'Im ε']}
-                    rows={r.dielectric}
-                    header="energy_eV,epsilon_real,epsilon_imag"
-                    file="dielectric"
-                  />
-                </details>
-              </>
-            )}
-          </section>
-          <Efficiency
-            spectrum={r.spectrum}
-            filename={r.name}
-            gapSource={r.bands ? r : gapSource}
-            remembered={cache.get(r)}
-            remember={(values) => cache.set(r, values)}
+          <Chart
+            title={t('Absorption coefficient', '吸收系数')}
+            xLabel="E (eV)"
+            yLabel="α (10⁵ cm⁻¹)"
+            labels={['α']}
+            rows={r.spectrum.map(([e, a]) => [e, a / 1e5])}
+            csvRows={r.spectrum}
+            header="energy_eV,alpha_cm^-1"
+            file="absorption"
           />
+          <small>
+            {r.spectrum.length} {t('spectral points', '个光谱点')}
+            {r.dielectric &&
+              t(
+                ' · Isotropic approximation, ε = (εxx + εyy + εzz) / 3.',
+                ' · 各向同性近似，ε = (εxx + εyy + εzz) / 3。',
+              )}
+          </small>
         </>
       )}
-      {r.dos && (
-        <section className="card flow">
-          <Chart
-            title={t('Total density of states', '总态密度')}
-            xLabel="E − EF (eV)"
-            yLabel={t('states / eV / cell', '态数 / eV / 晶胞')}
-            labels={twoSpin ? ['↑', '↓'] : ['DOS']}
-            rows={r.dos.rows}
-            header={'E_minus_EF_eV,' + (twoSpin ? 'up_states_eV,down_states_eV' : 'DOS_states_eV')}
-            file="DOS"
-          />
-        </section>
+      {view === 'dielectric' && (
+        <Chart
+          title={t('Dielectric function', '介电函数')}
+          xLabel="E (eV)"
+          yLabel="ε"
+          labels={['Re ε', 'Im ε']}
+          rows={r.dielectric}
+          header="energy_eV,epsilon_real,epsilon_imag"
+          file="dielectric"
+        />
       )}
-    </div>
+      {view === 'slme' && (
+        <Efficiency
+          spectrum={r.spectrum}
+          filename={r.name}
+          gapSource={r.bands ? r : gapSource}
+          remembered={cache.get(r)?.slme}
+          remember={(slme) => cache.set(r, { view, slme })}
+        />
+      )}
+      {view === 'dos' && (
+        <Chart
+          title={t('Total density of states', '总态密度')}
+          xLabel="E − EF (eV)"
+          yLabel={t('states / eV / cell', '态数 / eV / 晶胞')}
+          labels={twoSpin ? ['↑', '↓'] : ['DOS']}
+          rows={r.dos.rows}
+          header={'E_minus_EF_eV,' + (twoSpin ? 'up_states_eV,down_states_eV' : 'DOS_states_eV')}
+          file="DOS"
+        />
+      )}
+    </section>
   )
 }
 
@@ -421,12 +522,10 @@ export default function AtomResults() {
   const [index, select] = useState(0)
   const [batch, setBatch] = useState(0)
   const [cache] = useState(() => new Map())
-  async function open(e) {
-    const files = Array.from(e.target.files)
-    e.target.value = ''
-    if (!files.length) return
-    setResults([])
-    cache.clear()
+  const [dragging, setDragging] = useState(false)
+  async function open(list) {
+    const files = Array.from(list)
+    if (!files.length || busy) return
     setErrors([])
     setBusy(true)
     const read = [],
@@ -439,11 +538,13 @@ export default function AtomResults() {
           if (file.size > (/eigenval/i.test(file.name) ? 40e6 : 80e6))
             throw Error(t('File too large.', '文件过大。'))
           const row = parseResult(file.name, await file.text())
-          read.push({ ...row, name: file.name })
+          read.push({ ...row, name: file.name, size: file.size })
         } catch (e) {
           failed.push(file.name + ' · ' + e.message)
         }
       }
+      if (!read.length) return
+      cache.clear()
       setBatch((n) => n + 1)
       select(
         Math.max(
@@ -452,26 +553,25 @@ export default function AtomResults() {
         ),
       )
       setResults(read)
-      if (read.length)
-        record({
-          kind: 'atom',
-          model: 'VASP',
-          title: read.map((r) => r.name).join(' · '),
-          parameters: {
-            files: read.map((r) => ({
-              name: r.name,
-              gap_eV: r.bands?.gap,
-              direct_gap_eV: r.bands?.directGap,
-              final_F_eV: r.energies?.at(-1),
-              E_F_eV: r.dos?.fermi ?? r.fermi,
-              optical_points: r.spectrum?.length,
-            })),
-          },
-          description: t(
-            'Local output analysis. Confirm convergence and run settings.',
-            '本地输出分析。请核对收敛性与计算设置。',
-          ),
-        })
+      record({
+        kind: 'atom',
+        model: 'VASP',
+        title: read.map((r) => r.name).join(' · '),
+        parameters: {
+          files: read.map((r) => ({
+            name: r.name,
+            gap_eV: r.bands?.gap,
+            direct_gap_eV: r.bands?.directGap,
+            final_F_eV: r.energies?.at(-1),
+            E_F_eV: r.dos?.fermi ?? r.fermi,
+            optical_points: r.spectrum?.length,
+          })),
+        },
+        description: t(
+          'Local output analysis. Confirm convergence and run settings.',
+          '本地输出分析。请核对收敛性与计算设置。',
+        ),
+      })
     } catch (e) {
       failed.push(e.message)
     } finally {
@@ -481,12 +581,47 @@ export default function AtomResults() {
   }
   const gaps = results.filter((r) => r.bands)
   return (
-    <div className="split">
+    <div className="split atom-results">
       <section className="card flow">
-        <h3>{t('Local result files', '本地计算结果')}</h3>
-        <button className="primary" disabled={busy} onClick={() => input.current.click()}>
-          <Upload size={16} />
-          {busy ? t('Reading…', '读取中…') : t('Open results', '导入结果文件')}
+        <div className="row">
+          <h3>{t('Upload results', '上传结果')}</h3>
+          {results.length > 0 && (
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() => {
+                cache.clear()
+                setResults([])
+                setErrors([])
+              }}
+            >
+              {t('Clear', '清空')}
+            </button>
+          )}
+        </div>
+        <button
+          className={'atom-drop' + (dragging ? ' dragging' : '')}
+          disabled={busy}
+          onClick={() => input.current.click()}
+          onDragOver={(e) => {
+            e.preventDefault()
+            e.dataTransfer.dropEffect = 'copy'
+            setDragging(true)
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setDragging(false)
+            open(e.dataTransfer.files)
+          }}
+        >
+          <Upload size={24} />
+          <b>{busy ? t('Reading…', '读取中…') : t('Drop files or click to browse', '拖入文件或点击选择')}</b>
+          <small>
+            {results.length
+              ? t('New selection replaces this batch', '新选择会替换本批结果')
+              : t('Up to 10 files · 160 MB total', '最多 10 个文件 · 共 160 MB')}
+          </small>
         </button>
         <input
           hidden
@@ -494,68 +629,52 @@ export default function AtomResults() {
           multiple
           aria-label={t('VASP results', 'VASP 结果文件')}
           ref={input}
-          onChange={open}
+          onChange={(e) => {
+            open(e.target.files)
+            e.target.value = ''
+          }}
         />
-        <small className="muted">
-          {t(
-            'Select related files together. A new selection replaces the batch. Files stay in the browser. Check convergence separately.',
-            '请同时选择同一体系的文件。新选择会替换本批数据。文件仅在浏览器中解析，请另行确认收敛性。',
-          )}
-        </small>
-        {errors.map((error, i) => (
+        {errors.map((err, i) => (
           <small key={i} role="alert">
-            {error}
+            {err}
           </small>
         ))}
-        {results.map((r, i) => (
-          <button
-            key={i}
-            aria-pressed={i === index}
-            className={i === index ? 'primary' : 'outline'}
-            onClick={() => select(i)}
-          >
-            {r.name}
-          </button>
-        ))}
-        <div className="tablewrap">
-          <table>
-            <tbody>
-              <tr>
-                <th>vasprun.xml</th>
-                <td>{t('Bands, DOS, energy, optics', '带边、态密度、能量、光学')}</td>
-              </tr>
-              <tr>
-                <th>OUTCAR</th>
-                <td>{t('Energy, EF, optics', '能量、费米能、光学')}</td>
-              </tr>
-              <tr>
-                <th>EIGENVAL</th>
-                <td>{t('Band edges', '能带边缘')}</td>
-              </tr>
-              <tr>
-                <th>DOSCAR</th>
-                <td>{t('Total DOS', '总态密度')}</td>
-              </tr>
-              <tr>
-                <th>OSZICAR</th>
-                <td>{t('Ionic steps', '离子步能量')}</td>
-              </tr>
-              <tr>
-                <th>CSV</th>
-                <td>{t('Absorption', '吸收谱')} · eV, cm⁻¹</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <small>
-          {t(
-            'EIGENVAL ≤ 40 MB, others ≤ 80 MB each. 10 files / 160 MB total.',
-            'EIGENVAL 至多 40 MB，其他文件各 80 MB。每批最多 10 个文件、160 MB。',
-          )}
+        {results.length > 0 && (
+          <div className="atom-files">
+            {results.map((r, i) => (
+              <button key={i} aria-label={r.name} aria-pressed={i === index} onClick={() => select(i)}>
+                <FileText size={17} />
+                <span>
+                  <b>{r.name}</b>
+                  <small>
+                    {r.size < 1e6 ? (r.size / 1e3).toFixed(1) + ' KB' : (r.size / 1e6).toFixed(1) + ' MB'} ·{' '}
+                    {sections(r, t)
+                      .map(([, name]) => name)
+                      .join(' · ') || t('Summary', '摘要')}
+                  </small>
+                </span>
+                <ChevronRight size={16} />
+              </button>
+            ))}
+          </div>
+        )}
+        {!results.length && (
+          <small className="atom-formats">
+            vasprun.xml · OUTCAR · EIGENVAL · DOSCAR · OSZICAR · {t('Absorption CSV', '吸收谱 CSV')}
+          </small>
+        )}
+        <small className="atom-local">
+          <ShieldCheck size={15} />
+          {t('Files stay in your browser', '文件仅在浏览器中解析')}
         </small>
-        <details>
-          <summary>AM1.5G · ASTM G173-03</summary>
-          <pre>{spectrumNotice}</pre>
+        <details className="atom-info">
+          <summary>{t('File limits and units', '文件限制与单位')}</summary>
+          <small>
+            {t(
+              'Choose related files together. Uncompressed text only. EIGENVAL ≤ 40 MB, others ≤ 80 MB each. Use eV and cm⁻¹ for absorption CSV. Verify run identity and convergence.',
+              '请同时选择同一体系的未压缩文本文件。EIGENVAL ≤ 40 MB，其他文件各 ≤ 80 MB。吸收谱 CSV 两列单位为 eV 和 cm⁻¹。请核对计算体系和收敛性。',
+            )}
+          </small>
         </details>
       </section>
       {results[index] ? (
@@ -566,20 +685,15 @@ export default function AtomResults() {
           gapSource={gaps.length === 1 ? gaps[0] : null}
         />
       ) : (
-        <section className="card flow">
-          <h3>{t('Estimate SLME from absorption', '从吸收谱估算 SLME')}</h3>
-          <p>
+        <section className="card atom-empty" aria-live="polite">
+          <ChartSpline size={33} />
+          <h3>{busy ? t('Reading results…', '正在读取结果…') : t('Result preview', '结果预览')}</h3>
+          <small>
             {t(
-              'Open a completed LOPTICS vasprun.xml or OUTCAR. Alternatively, import a two-column spectrum with ascending photon energy in eV and α in cm⁻¹.',
-              '导入 LOPTICS 输出的 vasprun.xml、OUTCAR，或两列吸收谱，第一列为递增光子能量（eV），第二列为吸收系数（cm⁻¹）。',
+              'Available plots and values appear here automatically.',
+              '导入后将自动识别文件，显示对应的图表与数值。',
             )}
-          </p>
-          <p>
-            {t(
-              'Provide Eg and Eda. A static, spin-degenerate EIGENVAL can supply candidate gaps. The spectrum should span the onset through at least 4.43 eV.',
-              '需提供基本带隙 Eg 与直接允许跃迁能 Eda。静态、自旋简并 EIGENVAL 可提供候选带隙。光谱建议从吸收边以下覆盖到至少 4.43 eV。',
-            )}
-          </p>
+          </small>
         </section>
       )}
     </div>
