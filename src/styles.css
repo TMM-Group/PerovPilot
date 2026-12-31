@@ -906,3 +906,179 @@ th {
     gap: 9px;
   }
 }
+
+.engine-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 12px;
+}
+.engine-grid button {
+  text-align: left;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 15px;
+}
+.engine-grid small {
+  display: block;
+  margin-top: 3px;
+}
+.engine-grid button[aria-pressed='true'] {
+  color: var(--green);
+  border-color: #13907b;
+  background: #effaf7;
+}
+.engine-grid button:disabled {
+  color: #526276;
+  opacity: 1;
+  background: #f9fbfc;
+  border-style: dashed;
+}
+.service-info {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  gap: 12px;
+}
+.service-list span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.service-list .configured {
+  color: var(--green);
+}
+.prompt-controls {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.prompt-controls .link,
+.prompt-controls label {
+  font-size: 14px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.prompt-controls .engine {
+  color: var(--green);
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.prompt .row > button {
+  flex-shrink: 0;
+}
+.prompt .privacy {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.trace-list {
+  list-style: none;
+  padding-left: 0;
+  max-height: 455px;
+  overflow: auto;
+}
+.trace-list:empty {
+  display: none;
+}
+.trace-list li {
+  margin: 0 0 0 6px;
+  padding: 0 0 16px 20px;
+  border-left: 2px solid #d3e4e0;
+  position: relative;
+}
+.trace-list li:last-child {
+  padding-bottom: 0;
+}
+.trace-list li::before {
+  content: '';
+  position: absolute;
+  background: #0c8c76;
+  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+  top: 6px;
+  left: -6px;
+}
+.trace-list .attention::before {
+  background: #c58429;
+}
+.trace-list p {
+  margin: 4px 0;
+  color: #34465a;
+}
+.trace-list details {
+  font-size: 13px;
+  color: var(--dim);
+}
+.trace-list code {
+  color: var(--green);
+  overflow-wrap: anywhere;
+}
+.operations .badge {
+  flex-shrink: 0;
+}
+.badge.pending {
+  color: #784318;
+  background: #fff0d9;
+}
+.working {
+  animation: rotate-progress 1.6s linear infinite;
+}
+@keyframes rotate-progress {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .working {
+    animation: none;
+  }
+}
+@media (min-width: 980px) {
+  .shortcuts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 979px) {
+  .shortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 740px) {
+  .shortcuts button {
+    flex-direction: row;
+  }
+  .prompt-controls {
+    gap: 4px 12px;
+  }
+  .prompt-controls .engine {
+    font-size: 12px;
+  }
+  .operations .row {
+    flex-wrap: wrap;
+  }
+  .shortcuts svg {
+    width: 17px;
+  }
+}
+@media (max-width: 560px) {
+  .prompt > .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .prompt-controls {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .prompt-controls .engine {
+    letter-spacing: -0.25px;
+    padding-left: 4px;
+  }
+}

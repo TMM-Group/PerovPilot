@@ -1,4 +1,5 @@
-// PerovPilot local analysis. No imports or network access.
+// PerovPilot local analysis. No network access.
+import { ensemble, explain } from './ensembles.js'
 function splitRow(line, delimiter, rowNumber) {
   if (!delimiter) return line.trim().split(/\s+/)
   let quoted = false,
@@ -310,9 +311,37 @@ function fitRidge(x, y, rows, lambda) {
   }
 }
 
+const defaultGroup = /^(?:batch|study|paper|publication|source|doi|group|批次|文献|来源)(?:[ _-]?id|编号)?$/i
+const identifier =
+  /^(?:id|index|sample|device|name|material|formula|date|样品|器件|组分|材料|日期)(?:[ _-]?id|编号)?$/i
+
+export function trainingDefaults(text) {
+  const headers = csvHeaders(text)
+  const target = headers.find((h) => /^(?:pce\b|pce_|efficiency|转换效率|效率)/i.test(h)) || headers.at(-1)
+  const group = headers.length > 2 ? headers.find((h) => h !== target && defaultGroup.test(h)) || '' : ''
+  const features = headers
+    .filter(
+      (h) =>
+        h !== target &&
+        h !== group &&
+        !identifier.test(h) &&
+        !defaultGroup.test(h) &&
+        !/^(?:v_?oc|j_?sc|ff|p_?max|fill.?factor)(?:\b|_)/i.test(h),
+    )
+    .slice(0, 24)
+  return { headers, target, group, features, folds: 5, lambda: 1 }
+}
+
+export function compareCSV(text, target, features, options = {}) {
+  return ['ridge', 'forest', 'boost']
+    .map((method) => trainCSV(text, target, features, { ...options, method }))
+    .sort((a, b) => a.mae - b.mae)
+}
+
 /** OOF errors are on unseen rows. Reported coefficients come from a final fit on all rows. */
 export function trainCSV(text, target, features, options = {}) {
-  const { lambda = 1, folds = 5, group = '' } = options
+  const { lambda = 1, folds = 5, group = '', method = 'ridge' } = options
+  if (!['ridge', 'forest', 'boost'].includes(method)) throw Error('Unknown regression method.')
   const data = tableRows(text),
     headers = columnNames(data.shift())
   if (!Number.isFinite(lambda) || lambda <= 0) throw Error('Use a positive ridge penalty.')
@@ -348,14 +377,13 @@ export function trainCSV(text, target, features, options = {}) {
   const splits = makeFolds(groups, Math.min(folds, groups.size)),
     predicted = Array(n)
   const indices = actual.map((_, i) => i)
+  const fit = (rows) =>
+    method === 'ridge'
+      ? fitRidge(x, actual, rows, lambda)
+      : ensemble(x, actual, rows, method, seededAnalystRng(173))
   for (const heldOut of splits) {
     const excluded = new Set(heldOut)
-    const model = fitRidge(
-      x,
-      actual,
-      indices.filter((i) => !excluded.has(i)),
-      lambda,
-    )
+    const model = fit(indices.filter((i) => !excluded.has(i)))
     for (const i of heldOut) predicted[i] = model.predict(x[i])
   }
   const mu = actual.reduce((a, b) => a + b, 0) / n
@@ -364,16 +392,18 @@ export function trainCSV(text, target, features, options = {}) {
   const mae = actual.reduce((s, v, i) => s + Math.abs(v - predicted[i]), 0) / n
   if (![total, rss, mae].every(Number.isFinite)) throw Error('Numerical overflow. Rescale extreme inputs.')
   const r2 = total > 0 && actual.some((v) => v !== actual[0]) ? 1 - rss / total : null
-  const model = fitRidge(x, actual, indices, lambda)
-  const coefficients = features.map((feature, i) => ({
-    feature,
-    value: model.slopes[i],
-    standardized: model.weights[i],
-  }))
+  const model = fit(indices)
+  const coefficients =
+    model.slopes &&
+    features.map((feature, i) => ({
+      feature,
+      value: model.slopes[i],
+      standardized: model.weights[i],
+    }))
   const warnings = []
   if (!group) warnings.push('Row-wise validation. Group related devices by study or batch to avoid leakage.')
   if (r2 === null) warnings.push('Constant target. R² is undefined.')
-  if (model.scales.includes(0)) warnings.push('Constant features receive zero weight.')
+  if (model.scales?.includes(0)) warnings.push('Constant features receive zero weight.')
   if (
     /pce|efficiency|效率/i.test(target) &&
     features.some((s) => /v_?oc|j_?sc|\bff\b|fill.?factor|p_?max|pce|efficiency|效率/i.test(s))
@@ -385,7 +415,9 @@ export function trainCSV(text, target, features, options = {}) {
     target,
     group: group || null,
     folds: splits.length,
-    lambda,
+    method,
+    shap: explain(model, x, features, seededAnalystRng(317)),
+    lambda: method === 'ridge' ? lambda : undefined,
     r2,
     rmse: Math.sqrt(rss / n),
     mae,

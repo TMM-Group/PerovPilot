@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { BookOpen, Globe2, Upload, Search, ArrowUpRight, Download } from 'lucide-react'
 import { usePP, save, post } from './util.js'
-import { crossref, parseRIS, extractPaper, findPapers, mergePapers } from './scholar.js'
+import { shanHaiPapers, crossref, parseRIS, extractPaper, findPapers, mergePapers } from './scholar.js'
 
 export async function readDocs(file, api) {
   if (file.size > 10 * 1024 ** 2) throw Error('Use a document under 10 MiB.')
@@ -34,6 +34,14 @@ export function Papers({ items }) {
             )}
           </div>
           <h4>{p.title || p.doi}</h4>
+          {p.zh && p.zh !== p.title && <p>{p.zh}</p>}
+          {p.locations?.length > 0 && (
+            <p>
+              <small>
+                ShanHai · {p.locations.map((h) => (h.si ? 'SI ' : '') + 'p. ' + h.page).join(' · ')}
+              </small>
+            </p>
+          )}
           <small>
             {p.authors.slice(0, 6).join(', ')}
             {p.authors.length > 6 ? ' et al.' : ''}
@@ -76,17 +84,46 @@ export function Papers({ items }) {
   )
 }
 export default function Scholar() {
-  const { t, papers, setPapers, api, notify, record, query, setQuery } = usePP()
+  const { t, papers, setPapers, api, notify, record, query, setQuery, enableShanhai, setEnableShanhai } =
+    usePP()
   const [busy, setBusy] = useState(false),
     [online, setOnline] = useState(null)
-  const local = findPapers(papers, query)
-  const results = online || local
+  const [catalog, setCatalog] = useState(null),
+    [hits, setHits] = useState(null),
+    [offset, setOffset] = useState(0),
+    [status, setStatus] = useState('')
+  const search = !!api.shanhai && enableShanhai && !online && !catalog && query.trim()
+  React.useEffect(() => {
+    setHits(null)
+    if (!search) return
+    let active = true
+    const timer = setTimeout(async () => {
+      try {
+        const response = await post('shanhai', { query: search, offset })
+        if (active) setHits({ items: shanHaiPapers(response), count: response.count })
+      } catch (e) {
+        if (active) setHits({ error: e.message })
+      }
+    }, 550)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [search, offset])
+  const local = React.useMemo(() => findPapers(catalog || papers, query), [catalog, papers, query])
+  const results = online || (catalog ? local.slice(offset, offset + 25) : local)
   function add(items) {
     if (!items.length) return
     const next = mergePapers(items, papers)
+    const added = next.length - papers.length
+    setStatus(
+      t('New records', '新增') + ' ' + added + ' · ' + t('Merged', '合并') + ' ' + (items.length - added),
+    )
     setPapers(next)
-    setQuery('')
-    setOnline(null)
+    if (!catalog && !search) {
+      setQuery('')
+      setOnline(null)
+    }
     record({
       kind: 'scholar',
       title: t('Literature import', '文献导入') + ' · ' + items.length,
@@ -102,7 +139,15 @@ export default function Scholar() {
     if (!file) return
     setBusy(true)
     try {
-      add(await readDocs(file, api.ok))
+      if (/\.json$/i.test(file.name)) {
+        if (file.size > 64000000) throw Error('Use a ShanHai catalogue under 64 MB.')
+        const data = shanHaiPapers(JSON.parse((await file.text()).replace(/^\uFEFF/, '')))
+        if (!data.length) throw Error('No ShanHai catalogue records found.')
+        setCatalog(data)
+        setOnline(null)
+        setStatus('')
+        setOffset(0)
+      } else add(await readDocs(file, api.ok))
     } catch (e) {
       notify(e.message)
     } finally {
@@ -113,11 +158,29 @@ export default function Scholar() {
     setBusy(true)
     try {
       setOnline(await crossref(query))
+      setOffset(0)
     } catch (e) {
       notify(e.message)
     } finally {
       setBusy(false)
     }
+  }
+  function pager(count) {
+    return (
+      count > 25 && (
+        <div className="row">
+          <button className="link" disabled={!offset} onClick={() => setOffset(offset - 25)}>
+            {t('Previous', '上一页')}
+          </button>
+          <small>
+            {offset + 1}–{Math.min(count, offset + 25)} / {count}
+          </small>
+          <button className="link" disabled={offset + 25 >= count} onClick={() => setOffset(offset + 25)}>
+            {t('Next', '下一页')}
+          </button>
+        </div>
+      )
+    )
   }
   return (
     <div className="flow">
@@ -126,12 +189,12 @@ export default function Scholar() {
           <h3>{t('Literature & evidence', '文献与原始证据')}</h3>
           <label className="btn outline">
             <Upload size={16} />
-            {t('Import RIS / TXT / PDF', '导入 RIS / TXT / PDF')}
+            {t('Import RIS / TXT / PDF / ShanHai JSON', '导入 RIS / TXT / PDF / 山海 JSON')}
             <input
               hidden
               type="file"
               disabled={busy}
-              accept=".ris,.txt,.pdf"
+              accept=".ris,.txt,.pdf,.json"
               onChange={(e) => {
                 load(e.target.files[0])
                 e.target.value = ''
@@ -144,10 +207,13 @@ export default function Scholar() {
           <input
             aria-label="Search papers"
             value={query}
+            disabled={busy}
             placeholder={t('Search by title, author, DOI or keyword', '输入标题、作者、DOI 或关键词')}
             onChange={(e) => {
               setQuery(e.target.value)
               setOnline(null)
+              setOffset(0)
+              setStatus('')
             }}
           />
           <button disabled={!query.trim() || busy} onClick={remote} className="primary">
@@ -157,25 +223,88 @@ export default function Scholar() {
         </div>
         <small>
           {t(
-            'Local filtering is automatic. Crossref receives only your search terms. Import a ShanHai RIS export, or text with form-feed page breaks. PDF text extraction requires the local server.',
-            '输入时自动筛选本地文献。点击联网检索时仅发送关键词。支持山海导出的 RIS、分页文本和本地服务解析的文字版 PDF。',
+            'Local filtering is automatic. Only a Crossref search sends keywords online. Load ShanHai’s catalog.json to preview records and import matching pages. PDF extraction uses the local service.',
+            '输入时自动筛选本地文献。仅点击 Crossref 才联网发送关键词。导入山海 catalog.json 可预览并分批合并题录。解析 PDF 需要本地服务。',
           )}
         </small>
+        {api.shanhai ? (
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={enableShanhai}
+              onChange={(e) => {
+                setEnableShanhai(e.target.checked)
+                setOffset(0)
+              }}
+            />
+            {t(
+              'Also search the local ShanHai index and SI as I type. Allow Pilot to search this index.',
+              '输入时同时检索本机山海索引与补充材料，允许 Pilot 检索此索引。',
+            )}
+          </label>
+        ) : (
+          <a
+            href="https://github.com/TMM-Group/PerovPilot/blob/main/docs/data.md"
+            rel="noreferrer"
+            target="_blank"
+          >
+            {t('Connect a local ShanHai index', '连接本机山海索引')} ↗
+          </a>
+        )}
+        {status && <small role="status">{status}</small>}
       </section>
-      <section className="card">
+      {search && (
+        <section className="card flow">
+          <div className="row">
+            <h3>ShanHai · {hits?.count ?? '…'}</h3>
+            {hits?.items?.length > 0 && (
+              <button className="outline" onClick={() => add(hits.items)}>
+                <BookOpen size={16} />
+                {t('Merge page', '合并本页')}
+              </button>
+            )}
+          </div>
+          {!hits ? (
+            <small role="status">{t('Searching the local index…', '正在检索本机索引…')}</small>
+          ) : hits.error ? (
+            <p role="alert">{hits.error}</p>
+          ) : (
+            <>
+              <Papers key={query + offset} items={hits.items} />
+              {pager(hits.count)}
+            </>
+          )}
+        </section>
+      )}
+      <section className="card flow">
         <div className="row">
           <h3>
-            {online ? 'Crossref' : t('Library', '本地文献库')} · {results.length}
+            {online ? 'Crossref' : catalog ? t('ShanHai preview', '山海预览') : t('Library', '本地文献库')} ·{' '}
+            {online ? results.length : local.length}
           </h3>
           <div className="inline">
-            {online && (
+            {(online || catalog) && (
               <>
-                <button className="link" onClick={() => setOnline(null)}>
+                <button
+                  className="link"
+                  onClick={() => {
+                    if (online) setOnline(null)
+                    else setCatalog(null)
+                    setOffset(0)
+                  }}
+                >
                   {t('Back', '返回')}
                 </button>
-                <button className="outline" disabled={!results.length} onClick={() => add(results)}>
+                <button
+                  className="outline"
+                  disabled={!results.length}
+                  onClick={() => {
+                    add(results)
+                    setOnline(null)
+                  }}
+                >
                   <BookOpen size={16} />
-                  {t('Add results', '收入文献库')}
+                  {t('Merge page', '合并本页')}
                 </button>
               </>
             )}
@@ -196,8 +325,9 @@ export default function Scholar() {
             )}
           </p>
         ) : (
-          <Papers items={results} />
+          <Papers key={query + offset} items={results} />
         )}
+        {catalog && !online && pager(local.length)}
       </section>
     </div>
   )

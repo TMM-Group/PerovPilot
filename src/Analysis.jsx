@@ -2,11 +2,12 @@ import React, { useState } from 'react'
 import { Upload, Download } from 'lucide-react'
 import { JV } from './visuals.jsx'
 import Analyst from './Analyst.jsx'
+import Atlas from './Atlas.jsx'
 import { usePP, save, curveCSV } from './util.js'
 import { baseline } from './pilot.js'
 import { parseJV, metrics } from './analyst.js'
 export default function Analysis() {
-  const { t, notify, record, analysisTab, setAnalysisTab, measured, setMeasured } = usePP()
+  const { t, notify, record, analysisTab, setAnalysisTab, measured, setMeasured, visit } = usePP()
   const [pin, setPin] = useState(measured?.metrics.pin || 100)
   async function read(file) {
     if (!file) return
@@ -41,13 +42,21 @@ export default function Analysis() {
   return (
     <div className="flow">
       <div className="tabs">
-        {['J–V', t('Machine learning', '机器学习')].map((a, i) => (
+        {['J–V', t('Machine learning', '机器学习'), 'Perovskite Atlas'].map((a, i) => (
           <button key={a} className={i === analysisTab ? 'selected' : ''} onClick={() => setAnalysisTab(i)}>
             {a}
           </button>
         ))}
       </div>
-      {analysisTab === 1 ? (
+      {analysisTab === 2 ? (
+        <Atlas
+          onCurve={(c) => {
+            setMeasured(record(c))
+            setPin(c.metrics.pin)
+            setAnalysisTab(0)
+          }}
+        />
+      ) : analysisTab === 1 ? (
         <Analyst />
       ) : (
         <div className="split">
@@ -92,13 +101,14 @@ export default function Analysis() {
               <Download size={16} />
               {t('Download synthetic example', '下载模拟示例')}
             </button>
-            <a
-              href="https://tmm-group.github.io/Perovskite-Atlas/#curves/jv"
-              rel="noreferrer"
-              target="_blank"
-            >
-              Perovskite Atlas ↗
-            </a>
+            <button className="link" onClick={() => setAnalysisTab(2)}>
+              {t('Browse Atlas data', '浏览 Atlas 数据')} ↗
+            </button>
+            {measured && (
+              <button className="outline" onClick={() => visit('Device')}>
+                {t('Fit this scan in Device', '在器件仿真中拟合这条曲线')}
+              </button>
+            )}
           </div>
           <div className="flow">
             <div className="row">
@@ -106,6 +116,7 @@ export default function Analysis() {
               <span className="badge">{measured ? t('IMPORTED', '已导入') : t('DEMO', '示例')}</span>
             </div>
             <JV s={s} />
+            {s.description && <small>{s.description}</small>}
             <small>
               Vmp {s.metrics.vmp.toFixed(4)} V · Jmp {s.metrics.jmp.toFixed(3)} mA/cm² · Pin {s.metrics.pin}{' '}
               mW/cm²

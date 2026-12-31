@@ -9,16 +9,16 @@ const Q = 1.602176634e-19,
 const CONTACT = 1e17,
   DOS = 1e18,
   PIN = 100
-const bernoulli = (x) => (x === 0 ? 1 : x / Math.expm1(x))
-const derivative = (x, value) => (Math.abs(x) < 1e-5 ? -0.5 + x / 6 : value * ((1 - value) / x - 1))
+export const bernoulli = (x) => (x === 0 ? 1 : x / Math.expm1(x))
+export const derivative = (x, value) => (Math.abs(x) < 1e-5 ? -0.5 + x / 6 : value * ((1 - value) / x - 1))
 
 // The Jacobian is block tridiagonal (3 unknowns per node). Store full rows
 // for straightforward pivoting, but use only the bands in elimination.
-function solveBanded(A, rhs) {
+export function solveBanded(A, rhs, block = 3) {
   const count = rhs.length
   for (let i = 0; i < count; ++i) {
-    const bottom = Math.min(i + 5, count - 1)
-    const right = Math.min(i + 8, count - 1) // 3 superdiagonals plus pivot fill
+    const bottom = Math.min(i + 2 * block - 1, count - 1)
+    const right = Math.min(i + 3 * block - 1, count - 1) // account for pivot fill
     let pivot = i
     for (let j = i + 1; j <= bottom; ++j) {
       if (Math.abs(A[j][i]) > Math.abs(A[pivot][i])) pivot = j
@@ -41,7 +41,7 @@ function solveBanded(A, rhs) {
     }
   }
   for (let i = count - 1; i >= 0; --i) {
-    const right = Math.min(i + 8, count - 1)
+    const right = Math.min(i + 3 * block - 1, count - 1)
     for (let k = i + 1; k <= right; ++k) rhs[i] -= A[i][k] * rhs[k]
     rhs[i] /= A[i][i]
   }

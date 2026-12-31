@@ -1,0 +1,58 @@
+.atlas-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px auto;
+  align-items: center;
+  gap: 16px;
+}
+.atlas-table td:nth-child(2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 130px;
+  max-width: 260px;
+}
+.shap-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(80px, 1fr) 2fr 85px;
+  gap: 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.shap-row > span {
+  overflow-wrap: anywhere;
+}
+.shap-row > span:last-child {
+  text-align: right;
+}
+.shap-row > div {
+  background: #eef2f6;
+  border-radius: 5px;
+  height: 9px;
+}
+.shap-row i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  border-radius: 5px;
+}
+.shap-row .negative {
+  background: #a75317;
+}
+.model-results tr.active {
+  background: #ebf8f6;
+}
+.ml-fields {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+@media (max-width: 820px) {
+  .atlas-filter {
+    grid-template-columns: 1fr;
+  }
+  .atlas-filter .search {
+    flex-direction: row;
+    align-items: center;
+  }
+}

@@ -6,10 +6,8 @@ import os
 import subprocess
 import sys
 import threading
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import urlsplit
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -18,7 +16,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import drift
+from . import agents, drift, shanhai, simsalabim
+from .agents import provider
+from . import __version__
 
 INDEX = Path(__file__).resolve().parents[1] / "dist" / "index.html"
 PDF_LIMIT = 10 * 1024 * 1024
@@ -26,6 +26,8 @@ _PDF_WORKERS = threading.BoundedSemaphore(2)
 HOSTS = {f"{name}:{port}" for name in ("localhost", "127.0.0.1", "[::1]") for port in (5173, 8765)}
 ORIGINS = {f"http://{name}" for name in HOSTS}
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(agents.router)
+app.include_router(simsalabim.router)
 app.add_middleware(CORSMiddleware, allow_origins=sorted(ORIGINS),
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
@@ -92,32 +94,6 @@ async def read_json(request, schema):
         raise HTTPException(422, "Check JSON field names, values and units.") from None
 
 
-@dataclass(frozen=True)
-class Provider:
-    url: str
-    model: str
-    key: str = field(repr=False)
-
-
-def provider():
-    base = os.environ.get("PEROVPILOT_BASE_URL", "").strip().rstrip("/")
-    model = os.environ.get("PEROVPILOT_MODEL", "").strip()
-    key = os.environ.get("PEROVPILOT_API_KEY", "").strip()
-    if not base or not model:
-        return None
-    try:
-        parts = urlsplit(base)
-        local = parts.hostname in {"localhost", "127.0.0.1", "::1"}
-        if (not parts.hostname or parts.username is not None or parts.password is not None
-                or parts.query or parts.fragment or not (parts.scheme == "https"
-                or (local and parts.scheme == "http"))):
-            return None
-        _ = parts.port  # Validate the optional port before advertising the model.
-    except ValueError:
-        return None
-    return Provider(base + "/chat/completions", model, key)
-
-
 @app.get("/")
 def frontend():
     if not INDEX.is_file():
@@ -128,7 +104,18 @@ def frontend():
 @app.get("/api/health")
 def health():
     p = provider()
-    return {"ok": True, "planner": bool(p), "model": p.model if p else None}
+    return {
+        "ok": True, "version": __version__,
+        "planner": bool(p), "model": p.model if p else None,
+        "providers": agents.providers(),
+        "simsalabim": simsalabim.available(), "shanhai": shanhai.configured(),
+    }
+
+
+@app.post("/api/shanhai")
+async def search_shanhai(request: Request):
+    goal = await read_json(request, shanhai.Query)
+    return await run_in_threadpool(shanhai.search, goal)
 
 
 @app.post("/api/solve")
@@ -221,7 +208,11 @@ async def plan(request: Request):
         raise HTTPException(502, "Model unavailable or invalid response. Use the local workflow.") from None
 
 
-if __name__ == "__main__":
+def serve():
     import uvicorn
 
     uvicorn.run(app, host="127.0.0.1", port=8765, proxy_headers=False, access_log=False)
+
+
+if __name__ == "__main__":
+    serve()

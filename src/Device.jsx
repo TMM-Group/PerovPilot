@@ -1,5 +1,8 @@
 import React, { useState } from 'react'
 import { Download, Play } from 'lucide-react'
+import { scanStack, solveStack, stackDefaults } from './stack.js'
+import { fitJV } from './fit.js'
+import { DeviceExtras, FitFields, StackFields, externalStack } from './DeviceExtras.jsx'
 import { solveDD } from './drift.js'
 import { initialDD, initialDiode, diode, thicknessSeries } from './pilot.js'
 import { JV, Plot } from './visuals.jsx'
@@ -41,11 +44,26 @@ export function DeviceDetails({ s }) {
   const profileData = () =>
     save(
       'PerovPilot-short-circuit.csv',
-      'x_nm,phi_V,n_cm-3,p_cm-3,Ec_eV,Ev_eV\n' +
-        s.profile.map((r) => [r.x, r.phi, r.n, r.p, r.ec, r.ev].join(',')).join('\n'),
+      'x_nm,phi_V,n_cm-3,p_cm-3,Ec_eV,Ev_eV' +
+        (s.profile[0].layer ? ',layer,ion_initial_cm-3,ion_turn_cm-3,ion_end_cm-3' : '') +
+        '\n' +
+        s.profile
+          .map((r, i) =>
+            [
+              r.x,
+              r.phi,
+              r.n,
+              r.p,
+              r.ec,
+              r.ev,
+              ...(r.layer ? [r.layer, r.ion, s.ion_turn?.[i], s.ion_end?.[i]] : []),
+            ].join(','),
+          )
+          .join('\n'),
     )
   return (
     <>
+      <DeviceExtras s={s} />
       {s.series && (
         <section className="card flow">
           <h3>{t('Thickness comparison', '厚度对比')}</h3>
@@ -124,12 +142,26 @@ export function DeviceDetails({ s }) {
 }
 export default function Device() {
   const { t, record, notify, dd, setDD, deviceRun, setDeviceRun, python, gapHint, setGapHint } = usePP()
-  const [mode, setMode] = useState('dd'),
+  const { measured, api } = usePP()
+  const [mode, setMode] = useState(measured ? 'jvfit' : 'stack'),
+    [extra, setExtra] = useState({ ...stackDefaults, vmax: 1.3 }),
+    [source, setSource] = useState(measured),
+    [fit, setFit] = useState({ temp: 300, pin: measured?.metrics.pin || 100 }),
     [di, setDi] = useState(initialDiode),
     [busy, setBusy] = useState(false),
     [ds, setDs] = useState('300, 500, 700')
   const multi = mode === 'sweep',
-    fast = mode === 'diode'
+    fast = mode === 'diode',
+    fitting = mode === 'jvfit',
+    external = mode === 'simss' || mode === 'zimt',
+    stack = external || mode === 'stack' || mode === 'hysteresis'
+  const names = {
+    stack: t('Multilayer heterojunction', '多层异质结'),
+    hysteresis: t('Ion migration & hysteresis', '离子迁移与迟滞'),
+    jvfit: t('Fit experimental J–V', '实验 J–V 拟合'),
+    simss: 'SIMsalabim · SimSS',
+    zimt: 'SIMsalabim · ZimT',
+  }
   const data = fast ? di : dd,
     update = fast ? setDi : setDD
   async function run(e) {
@@ -137,6 +169,25 @@ export default function Device() {
     setBusy(true)
     try {
       const p = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, Number(v)]))
+      notify('')
+      if (stack || fitting) {
+        const { vmax, ...extras } = Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, Number(v)]))
+        const inputs = { ...extras, ...p }
+        const out = fitting
+          ? fitJV(source.curve, { temp: +fit.temp, pin: +fit.pin })
+          : external
+            ? await externalStack(mode, inputs, vmax)
+            : mode === 'stack'
+              ? solveStack(inputs)
+              : scanStack(inputs)
+        const item = record({
+          ...out,
+          title: names[mode] + ' · ' + (fitting ? source.title : p.thickness_nm + ' nm'),
+          description: fitting ? out.model : gapHint || out.model,
+        })
+        setDeviceRun(item)
+        return
+      }
       const result = multi
         ? await sweep(
             ds
@@ -166,57 +217,123 @@ export default function Device() {
     <div className="split">
       <form className="card flow" onSubmit={run}>
         <h3>{t('Device model', '器件模型')}</h3>
-        <select value={mode} onChange={(e) => setMode(e.target.value)} aria-label="Device model">
+        <select
+          disabled={busy}
+          value={mode}
+          onChange={(e) => setMode(e.target.value)}
+          aria-label="Device model"
+        >
+          {Object.entries(names).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
           <option value="dd">{t('1D Poisson + drift–diffusion', '一维泊松 + 漂移扩散')}</option>
           <option value="sweep">{t('Thickness sweep · 1D', '一维厚度扫描')}</option>
           <option value="diode">{t('Single diode', '单二极管')}</option>
         </select>
-        <small>
-          {fast
-            ? t('Equivalent circuit. No spatially resolved layers.', '等效电路，不解析空间分布。')
-            : t(
-                'Homogeneous absorber, selective contacts and SRH recombination. No explicit transport layers, mobile ions or ageing.',
-                '均匀吸收层、理想选择性接触和 SRH 复合。未显式包含传输层、可移动离子和老化。',
-              )}
-        </small>
-        {multi && (
-          <label>
-            {t('Compare thicknesses (nm)', '待比较的厚度 (nm)')}
-            <input value={ds} onChange={(e) => setDs(e.target.value)} required />
-          </label>
+        {fitting ? (
+          <FitFields source={source} setSource={setSource} data={fit} update={setFit} />
+        ) : (
+          <>
+            <small>
+              {stack
+                ? mode === 'hysteresis'
+                  ? t(
+                      'HTL / perovskite / ETL. Quasistatic electrons and holes coupled to time-dependent ionic drift and diffusion.',
+                      '空穴层 / 钙钛矿 / 电子层。准静态电子、空穴与随时间演化的离子漂移扩散耦合。',
+                    )
+                  : external
+                    ? t(
+                        'Run a local SIMsalabim 5.37 binary. Use a maximum bias above Voc. ZimT uses an equilibrium initial state.',
+                        '调用本机 SIMsalabim 5.37，最高偏压须高于开路电压。ZimT 从稳态开始扫描。',
+                      )
+                    : t(
+                        'HTL / perovskite / ETL. Coupled Poisson and carrier transport with bulk and interface SRH recombination.',
+                        '空穴层 / 钙钛矿 / 电子层。自洽求解泊松方程与载流子输运，包含体相及界面 SRH 复合。',
+                      )
+                : fast
+                  ? t('Equivalent circuit. No spatially resolved layers.', '等效电路，不解析空间分布。')
+                  : t(
+                      'Homogeneous absorber, selective contacts and SRH recombination. No explicit transport layers, mobile ions or ageing.',
+                      '均匀吸收层、理想选择性接触和 SRH 复合。未显式包含传输层、可移动离子和老化。',
+                    )}
+            </small>
+            {external && !api.simsalabim?.[mode] && (
+              <p className="notice">
+                {t(
+                  'Local only. Install SIMsalabim 5.37 and set PEROVPILOT_SIMSALABIM to its root folder before starting PerovPilot.',
+                  '仅限本地服务。安装 SIMsalabim 5.37，将 PEROVPILOT_SIMSALABIM 设为其根目录后启动 PerovPilot。',
+                )}{' '}
+                <a
+                  href="https://github.com/TMM-Group/PerovPilot/blob/main/docs/drift.md"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t('Setup', '配置说明')} ↗
+                </a>
+              </p>
+            )}
+            {stack && <h3>{t('Absorber', '吸收层')}</h3>}
+            {multi && (
+              <label>
+                {t('Compare thicknesses (nm)', '待比较的厚度 (nm)')}
+                <input value={ds} onChange={(e) => setDs(e.target.value)} required />
+              </label>
+            )}
+            <div className="formgrid">
+              {(fast ? diodeNames : ddNames).map(([k, en, zh, u, min, max]) => (
+                <label key={k}>
+                  {multi && k === 'thickness_nm' ? t('Reference d', '参考厚度') : t(en, zh)}{' '}
+                  {u && <em>{u}</em>}
+                  <input
+                    required
+                    type="number"
+                    min={min}
+                    max={max}
+                    step="any"
+                    value={data[k]}
+                    onChange={(e) => {
+                      update({ ...data, [k]: e.target.value })
+                      if (k === 'bandgap_ev') setGapHint('')
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+            {!fast && gapHint && <p className="notice">{gapHint}</p>}
+            {stack && <StackFields mode={mode} data={extra} update={setExtra} />}
+            <small>
+              {t('Incident power', '入射功率')} 100 mW/cm² ·{' '}
+              {external
+                ? names[mode]
+                : stack || fast || !python
+                  ? t('Browser solver', '浏览器求解')
+                  : 'Python / SciPy'}
+            </small>
+          </>
         )}
-        <div className="formgrid">
-          {(fast ? diodeNames : ddNames).map(([k, en, zh, u, min, max]) => (
-            <label key={k}>
-              {multi && k === 'thickness_nm' ? t('Reference d', '参考厚度') : t(en, zh)} {u && <em>{u}</em>}
-              <input
-                required
-                type="number"
-                min={min}
-                max={max}
-                step="any"
-                value={data[k]}
-                onChange={(e) => {
-                  update({ ...data, [k]: e.target.value })
-                  if (k === 'bandgap_ev') setGapHint('')
-                }}
-              />
-            </label>
-          ))}
-        </div>
-        {!fast && gapHint && <p className="notice">{gapHint}</p>}
-        <small>
-          {t('Incident power', '入射功率')} 100 mW/cm² ·{' '}
-          {fast || !python ? t('Browser solver', '浏览器求解') : 'Python / SciPy'}
-        </small>
-        <button disabled={busy} className="primary">
+        <button
+          disabled={busy || (fitting && !source) || (external && !api.simsalabim?.[mode])}
+          className="primary"
+        >
           <Play size={16} />
-          {busy ? t('Solving…', '计算中…') : t('Run simulation', '运行仿真')}
+          {busy
+            ? t('Solving…', '计算中…')
+            : fitting
+              ? t('Fit curve', '拟合曲线')
+              : t('Run simulation', '运行仿真')}
         </button>
         <button
           type="button"
           className="link"
           onClick={() => {
+            if (fitting) {
+              setSource(measured)
+              setFit({ temp: 300, pin: measured?.metrics.pin || 100 })
+              return
+            }
+            if (stack) setExtra({ ...stackDefaults, vmax: 1.3 })
             update(fast ? initialDiode : initialDD)
             if (!fast) setGapHint('')
             setDs('300, 500, 700')
@@ -231,9 +348,16 @@ export default function Device() {
             {t('Last result', '上次结果')} · {deviceRun.title}
           </span>
           <span className="badge">
-            {deviceRun.kind === 'demo' ? t('DEMO', '示例') : t('SIMULATED', '模拟')}
+            {deviceRun.kind === 'jvfit'
+              ? t('FITTED', '拟合')
+              : deviceRun.kind === 'demo'
+                ? t('DEMO', '示例')
+                : t('SIMULATED', '模拟')}
           </span>
         </div>
+        {deviceRun.reverse && (
+          <small>{t('Forward scan · see both directions below', '正向扫描 · 下方对照正反扫')}</small>
+        )}
         <JV s={deviceRun} />
         <DeviceDetails s={deviceRun} />
         <details className="card">

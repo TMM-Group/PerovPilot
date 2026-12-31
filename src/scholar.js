@@ -187,12 +187,14 @@ function paperKey(value) {
 export function mergePapers(existing, added) {
   const out = [],
     byDOI = new Map(),
+    byShanHai = new Map(),
     byTitle = new Map()
   for (const r of [...existing, ...added]) {
     const doi = paperDOI(r.doi),
       key = paperKey(r.title)
     const previous =
       byDOI.get(doi) ??
+      (doi && byShanHai.get(r.shanHaiID)?.doi ? undefined : byShanHai.get(r.shanHaiID)) ??
       byTitle
         .get(key)
         ?.find((p) => !(p.doi && doi) && (!p.year || !r.year || String(p.year) === String(r.year)))
@@ -200,6 +202,7 @@ export function mergePapers(existing, added) {
       const next = { ...r, doi, authors: [...(r.authors || [])], evidence: [...(r.evidence || [])] }
       out.push(next)
       if (doi) byDOI.set(doi, next)
+      if (r.shanHaiID) byShanHai.set(r.shanHaiID, next)
       if (key) {
         if (!byTitle.has(key)) byTitle.set(key, [])
         byTitle.get(key).push(next)
@@ -210,7 +213,12 @@ export function mergePapers(existing, added) {
       previous.doi = doi
       byDOI.set(doi, previous)
     }
-    for (const name of ['title', 'year', 'journal', 'abstract', 'source'])
+    if (r.shanHaiID) {
+      previous.shanHaiID = r.shanHaiID
+      byShanHai.set(r.shanHaiID, previous)
+    }
+    if (!previous.locations?.length && r.locations?.length) previous.locations = r.locations
+    for (const name of ['zh', 'title', 'year', 'journal', 'abstract', 'source'])
       if (!previous[name] && r[name]) previous[name] = r[name]
     if (!previous.authors.length && r.authors?.length) previous.authors = [...r.authors]
     const seen = new Set(previous.evidence.map((e) => JSON.stringify(e)))
@@ -235,6 +243,7 @@ export function findPapers(records, query) {
   return records.filter((r) => {
     const haystack = [
       r.title,
+      r.zh,
       r.year,
       r.journal,
       r.doi,
@@ -296,4 +305,36 @@ export async function crossref(query) {
   } finally {
     clearTimeout(timer)
   }
+}
+
+// Portable ShanHai catalogue or read-only shanhai_search response. Allow-list
+// metadata fields so a local catalogue cannot import paths, tokens or notes.
+export function shanHaiPapers(data) {
+  const entries = Array.isArray(data) ? data : data?.papers
+  if (!Array.isArray(entries) || entries.length > 100000) throw Error('Expected a ShanHai catalog.json file.')
+  return entries
+    .filter((p) => p && typeof p === 'object')
+    .map((p) => {
+      const title = cleanText(p.title_en || p.title_zh)
+      const authors = Array.isArray(p.authors) ? p.authors : [p.authors]
+      const abstract = cleanText(p.abstract_en || p.abstract_zh).slice(0, 8000)
+      return {
+        title,
+        zh: cleanText(p.title_zh),
+        shanHaiID: cleanText(p.id),
+        source: 'ShanHai',
+        authors: authors.map((a) => cleanText(a?.name || a)).filter(Boolean),
+        year: paperYear(p.year),
+        journal: cleanText(p.journal || p.journal_abbr),
+        doi: paperDOI(p.doi),
+        abstract,
+        evidence: paperEvidence(abstract, 0),
+        locations: Array.isArray(p.hits)
+          ? p.hits
+              .filter((h) => Number.isSafeInteger(h?.page) && h.page > 0)
+              .map((h) => ({ page: h.page, si: !!h.si }))
+          : [],
+      }
+    })
+    .filter((p) => p.title || p.doi)
 }

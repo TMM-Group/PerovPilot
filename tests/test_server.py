@@ -36,12 +36,21 @@ def pdf(text=None, count=1):
 
 class LocalAPI(unittest.TestCase):
     def setUp(self):
-        settings = {key: "" for key in ("PEROVPILOT_MODEL", "PEROVPILOT_BASE_URL", "PEROVPILOT_API_KEY")}
+        settings = {key: "" for key in ("PEROVPILOT_MODEL", "PEROVPILOT_BASE_URL", "PEROVPILOT_API_KEY",
+                                         "DEEPSEEK_API_KEY", "MOONSHOT_API_KEY", "KIMI_API_KEY",
+                                         "PEROVPILOT_SHANHAI", "PEROVPILOT_LIBRARY")}
         self.enterContext(patch.dict(os.environ, settings))
         self.client = self.enterContext(TestClient(server.app))
 
     def test_health_and_frontend(self):
-        self.assertEqual(self.client.get("/api/health").json(), {"ok": True, "model": None, "planner": False})
+        health = self.client.get("/api/health").json()
+        self.assertTrue(health["ok"])
+        self.assertFalse(health["planner"])
+        self.assertIsNone(health["model"])
+        self.assertFalse(health["shanhai"])
+        self.assertEqual(set(health["simsalabim"]), {"simss", "zimt"})
+        self.assertEqual(health["providers"], [])
+        self.assertEqual(health["version"], json.loads(Path("package.json").read_text())["version"])
         with tempfile.TemporaryDirectory() as tmp:
             index = Path(tmp) / "index.html"
             with patch.object(server, "INDEX", index):
@@ -57,6 +66,18 @@ class LocalAPI(unittest.TestCase):
             r = self.client.options("/api/solve", headers={"Origin": origin,
                                                          "Access-Control-Request-Method": "POST"})
             self.assertEqual(r.headers["access-control-allow-origin"], origin)
+
+    def test_connection_inventory(self):
+        os.environ.update(DEEPSEEK_API_KEY="sensitive-token", MOONSHOT_API_KEY="sensitive-token",
+                          KIMI_MODEL="moon-model", DEEPSEEK_MODEL="ds-model")
+        response = self.client.get("/api/health")
+        self.assertNotIn("sensitive-token", response.text)
+        self.assertEqual({p["id"]: p["model"] for p in response.json()["providers"]},
+                         {"deepseek": "ds-model", "kimi": "moon-model"})
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        for path in ("/api/shanhai", "/api/simsalabim"):
+            self.assertEqual(self.client.post(path, json={"file": "other"}).status_code, 422)
+            self.assertEqual(self.client.post(path, json={}, headers={"Origin": "null"}).status_code, 403)
 
     def test_drift(self):
         r = self.client.post("/api/solve", json={"thickness_nm": 450, "cells": 60})
@@ -100,7 +121,9 @@ class LocalAPI(unittest.TestCase):
         body = {"prompt": "比较厚度", "lang": "zh"}
         good = {"action": "sweep", "summary": "测试", "steps": ["扫描厚度"], "thicknesses": [300, 400]}
         health = self.client.get("/api/health")
-        self.assertEqual(health.json(), {"ok": True, "model": "model", "planner": True})
+        self.assertTrue(health.json()["planner"])
+        self.assertEqual(health.json()["model"], "model")
+        self.assertIn({"id": "custom", "model": "model"}, health.json()["providers"])
         self.assertNotIn("private-token", health.text)
         def respond(request):
             self.assertEqual(str(request.url), "https://model.example/v1/chat/completions")

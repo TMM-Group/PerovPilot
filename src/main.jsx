@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Plus,
@@ -17,11 +17,13 @@ import {
   Menu,
   X,
   ChartSpline,
+  Database,
+  Network,
   Trash2,
   ArrowUpRight,
 } from 'lucide-react'
 import { Logo, JV, Stack, Plot } from './visuals.jsx'
-import { save, Context, usePP, readStore, writeStore, post } from './util.js'
+import { save, Context, usePP, readStore, writeStore } from './util.js'
 import { planLocal, reviewSweep, report, baseline, initialDD, refs } from './pilot.js'
 import { parseJV, metrics, csvHeaders } from './analyst.js'
 import { analyzePOSCAR } from './atom.js'
@@ -30,6 +32,11 @@ import Device, { DeviceDetails, sweep, simulate } from './Device.jsx'
 import Analysis from './Analysis.jsx'
 import Atom from './Atom.jsx'
 import Scholar, { Papers, readDocs } from './Scholar.jsx'
+import { RuntimeSettings, Activity, providerNames } from './Connections.jsx'
+import { Explain, methods, Residuals } from './Models.jsx'
+import { runAgents } from './agents.js'
+import { clearAtlas } from './atlas.js'
+import notices from '../THIRD_PARTY.md?raw'
 import './styles.css'
 
 const agents = [
@@ -48,22 +55,22 @@ function Help() {
       <h3>{t('How Pilot works', 'Pilot 如何工作')}</h3>
       <p>
         {t(
-          'Run a supported task with keywords or a file. Try “Compare 300, 500 and 700 nm” or “Search papers about stability”. General questions return a planning checklist. Local routing uses rules. Optional model routing is enabled separately in Settings.',
-          '通过关键词或附件执行任务，例如“比较 300、500 和 700 nm”或“检索 stability 论文”。一般问题返回研究清单。本地使用规则路由，可在设置中单独启用大模型。',
+          'Run a supported task with keywords or a file. Try “Compare 300, 500 and 700 nm” or “Search papers about stability”. General questions return a planning checklist. Local mode uses rules. Choose DeepSeek or Kimi in Settings for planning, specialist tool calls and iterative review.',
+          '通过关键词或附件执行任务，例如“比较 300、500 和 700 nm”或“检索 stability 论文”。一般问题返回研究清单。本地模式使用规则。在设置中选用 DeepSeek 或 Kimi 后，智能体将分解任务、调用工具，并根据复核意见迭代。',
         )}
       </p>
       <h3>Scholar</h3>
       <p>
         {t(
-          'Import a ShanHai RIS export, text, or a text-layer PDF with the local service. Candidate values are unverified matches with source context. Search Crossref explicitly to go online.',
-          '导入山海 RIS、文本，或通过本地服务读取文字版 PDF。自动匹配的数值是带原文上下文的候选信息，需人工核对。Crossref 按需联网。',
+          'Import a ShanHai RIS export, text, or a text-layer PDF with the local service. Candidate values are unverified matches with source context. Search a connected ShanHai index or query Crossref online.',
+          '导入山海 RIS、文本，或通过本地服务读取文字版 PDF。自动匹配的数值是带原文上下文的候选信息，需人工核对。可以搜索已连接的山海索引，或按需联网检索 Crossref。',
         )}
       </p>
       <h3>Analyst</h3>
       <p>
         {t(
-          'Enter one scan in volts and mA/cm². Sign is normalized. Voc and Jsc use linear interpolation. MPP maximizes the piecewise quadratic VJ product. FF and PCE are percentages. Ridge regression scales features within each training fold. Keep related cells in the same group.',
-          '每次导入一条扫描曲线，单位 V 和 mA/cm²，自动统一正负号。Voc 和 Jsc 用线性插值，MPP 由分段二次功率求极值。FF 和 PCE 以百分数表示。岭回归在各折训练集内标准化，同一论文或批次建议分组验证。',
+          'Enter one scan in volts and mA/cm². Sign is normalized. Voc and Jsc use linear interpolation. MPP maximizes the piecewise quadratic VJ product. FF and PCE are percentages. Ridge regression scales features within each training fold. Keep related cells in the same group. Compare models with out-of-fold errors. SHAP attributes predictions to input features without establishing causality.',
+          '每次导入一条扫描曲线，单位 V 和 mA/cm²，自动统一正负号。Voc 和 Jsc 用线性插值，MPP 由分段二次功率求极值。FF 和 PCE 以百分数表示。岭回归在各折训练集内标准化，同一论文或批次建议分组验证。用折外预测误差比较模型。SHAP 衡量特征对预测的贡献，不代表因果关系。',
         )}
       </p>
       <h3>Atom</h3>
@@ -76,8 +83,8 @@ function Help() {
       <h3>Device</h3>
       <p>
         {t(
-          'The demo uses an illustrative single diode. The stack drawing is a schematic. The independent 1D solver couples Poisson and carrier continuity with Scharfetter–Gummel fluxes under ideal selective contacts. Assumptions include a homogeneous absorber, uniform generation, equal mobilities and midgap SRH recombination. Transport layers, ions, realistic optics, hysteresis and lifetime degradation are excluded. Compare results with multiple measured light intensities before interpreting material parameters.',
-          '首页使用单二极管算例，叠层图仅作示意。独立的一维求解器使用 Scharfetter–Gummel 通量，自洽求解泊松方程与载流子连续性方程。假设为均匀吸收层、均匀光生率、等迁移率、禁带中部 SRH 复合和理想选择性接触。未考虑传输层、离子、实际光场、迟滞与老化。物性分析需多光强实测数据校准。',
+          'The demo uses an illustrative single diode. The stack drawing is a schematic. The independent 1D solver couples Poisson and carrier continuity with Scharfetter–Gummel fluxes under ideal selective contacts. Assumptions include a homogeneous absorber, uniform generation, equal mobilities and midgap SRH recombination. For transport layers and interface traps, switch to the heterojunction solver. Sweep both directions to explore mobile ions. Experimental J–V fitting uses an equivalent circuit. Local SimSS and ZimT require separate installation. Compare results with multiple measured light intensities before interpreting material parameters.',
+          '首页使用单二极管算例，叠层图仅作示意。独立的一维求解器使用 Scharfetter–Gummel 通量，自洽求解泊松方程与载流子连续性方程。假设为均匀吸收层、均匀光生率、等迁移率、禁带中部 SRH 复合和理想选择性接触。需要考虑传输层、界面缺陷时，请切换至多层模型。通过正反扫研究离子迁移。实测 J–V 拟合采用等效电路。SimSS 和 ZimT 需要另行安装。物性分析需多光强实测数据校准。',
         )}
       </p>
       <div className="inline">
@@ -91,67 +98,58 @@ function Help() {
           {t('Validation dataset', '验证数据集')} ↗
         </a>
       </div>
+      <details>
+        <summary>{t('Third-party software notices', '第三方软件声明')}</summary>
+        <pre>{notices}</pre>
+      </details>
     </section>
   )
 }
 function Options() {
-  const { api, t, python, setPython, model, setModel, clear, lang, setLang } = usePP()
+  const { api, t, python, setPython, clear, lang, setLang } = usePP()
   return (
-    <section className="card flow">
-      <h3>{t('Workspace language', '工作区语言')}</h3>
-      <div className="tabs">
-        {['en', 'zh'].map((l) => (
-          <button className={lang === l ? 'selected' : ''} onClick={() => setLang(l)} key={l}>
-            {l === 'en' ? 'English' : '简体中文'}
-          </button>
-        ))}
-      </div>
-      <h3>{t('Computation', '计算设置')}</h3>
-      <p>
-        {api.ok
-          ? t('Local Python service is connected.', '已连接本地 Python 服务。')
-          : t(
-              'Standalone mode. Use the source package and start the Python service to add PDF text extraction, a second solver and optional model planning.',
-              '当前为独立版。使用源码包启动本地 Python 服务，可启用 PDF 文本提取、第二套求解器与可选大模型规划。',
-            )}
-      </p>
-      <label className="inline">
-        <input
-          type="checkbox"
-          checked={python}
-          disabled={!api.ok}
-          onChange={(e) => setPython(e.target.checked)}
-        />
-        {t('Use Python / SciPy for 1D simulations', '使用 Python / SciPy 完成一维仿真')}
-      </label>
-      <label className="inline">
-        <input
-          type="checkbox"
-          checked={model}
-          disabled={!api.planner}
-          onChange={(e) => setModel(e.target.checked)}
-        />
-        {t('Send Pilot prompts to the configured model', '发送 Pilot 输入的文字至配置的大模型')}{' '}
-        {api.model || t('(not configured)', '（未配置）')}
-      </label>
-      <small>
-        {t(
-          'Model routing sends the prompt only. Configure a trusted endpoint on the server. Do not enter credentials here.',
-          '大模型仅接收文本指令。请在本地服务端配置可信的模型接口，不要在页面输入密钥。',
-        )}
-      </small>
-      <h3>{t('Local data', '本地数据')}</h3>
-      <p>
-        {t(
-          'Recent studies and library entries, including imported values and excerpts, are stored in this browser when space permits. Export important reports separately. New study resets the working inputs but keeps recent results and the library.',
-          '空间允许时，最近任务和文献保存在当前浏览器中，包含导入的数值和摘录。重要结果请另行导出。新建研究会重置工作输入并保留历史和文献库。',
-        )}
-      </p>
-      <button className="outline" onClick={clear}>
-        <Trash2 size={17} />
-        {t('Clear history and imported references', '清除历史和导入的文献')}
-      </button>
-    </section>
+    <div className="flow">
+      <RuntimeSettings />
+      <section className="card flow">
+        <h3>{t('Workspace language', '工作区语言')}</h3>
+        <div className="tabs">
+          {['en', 'zh'].map((l) => (
+            <button className={lang === l ? 'selected' : ''} onClick={() => setLang(l)} key={l}>
+              {l === 'en' ? 'English' : '简体中文'}
+            </button>
+          ))}
+        </div>
+        <h3>{t('Computation', '计算设置')}</h3>
+        <p>
+          {api.ok
+            ? t('Local Python service is connected.', '已连接本地 Python 服务。')
+            : t(
+                'Browser mode supports local simulations, J–V fitting and machine learning. Connect the Python service for additional tools.',
+                '浏览器模式支持器件仿真、J–V 拟合及机器学习。启动本地 Python 服务可使用更多工具。',
+              )}
+        </p>
+        <label className="inline">
+          <input
+            type="checkbox"
+            checked={python}
+            disabled={!api.ok}
+            onChange={(e) => setPython(e.target.checked)}
+          />
+          {t('Use Python / SciPy for 1D simulations', '使用 Python / SciPy 完成一维仿真')}
+        </label>
+        <h3>{t('Local data', '本地数据')}</h3>
+        <p>
+          {t(
+            'Recent studies and library entries, including imported values and excerpts, are stored in this browser when space permits. Export important reports separately. New study resets the working inputs but keeps recent results and the library.',
+            '空间允许时，最近任务和文献保存在当前浏览器中，包含导入的数值和摘录。重要结果请另行导出。新建研究会重置工作输入并保留历史和文献库。',
+          )}
+        </p>
+        <button className="outline" onClick={clear}>
+          <Trash2 size={17} />
+          {t('Clear studies, library and Atlas cache', '清除历史、导入的文献及 Atlas 缓存')}
+        </button>
+      </section>
+    </div>
   )
 }
 function Result({ s }) {
@@ -159,7 +157,10 @@ function Result({ s }) {
   const demo = s.kind === 'demo'
   const badges = {
     demo: t('DEMO', '示例'),
-    dd: t('SIMULATED', '模拟'),
+    ...Object.fromEntries(
+      ['dd', 'stack', 'hysteresis', 'simss', 'zimt'].map((k) => [k, t('SIMULATED', '模拟')]),
+    ),
+    jvfit: t('FITTED', '拟合'),
     sweep: t('SIMULATED', '模拟'),
     diode: t('SIMULATED', '模拟'),
     jv: t('IMPORTED', '导入'),
@@ -175,6 +176,7 @@ function Result({ s }) {
         <span className="badge">{badges[s.kind]}</span>
       </div>
       {!demo && <p className="muted resultnote">{s.description || s.model}</p>}
+      <Activity events={s.trace} verified={s.verified} provider={s.provider} />
       {s.curve && (
         <div className={demo ? 'charts' : 'flow'}>
           <JV s={s} />
@@ -206,7 +208,31 @@ function Result({ s }) {
         </div>
       )}
       {s.fit && (
-        <div className="card">
+        <div className="card flow">
+          {(s.scores || s.fit.leaderboard) && (
+            <div className="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t('Model', '模型')}</th>
+                    <th>MAE</th>
+                    <th>RMSE</th>
+                    <th>R²</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(s.scores || s.fit.leaderboard).map((r) => (
+                    <tr key={r.method} className={r.method === s.fit.method ? 'best' : ''}>
+                      <td>{t(...methods[r.method])}</td>
+                      <td>{ff(r.mae)}</td>
+                      <td>{ff(r.rmse)}</td>
+                      <td>{ff(r.r2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <h3>
             R² {ff(s.fit.r2)} · MAE {ff(s.fit.mae)} · RMSE {ff(s.fit.rmse)}
           </h3>
@@ -217,6 +243,18 @@ function Result({ s }) {
             yLabel={t('Predicted', '预测')}
           />
         </div>
+      )}
+      {s.fit?.shap && (
+        <>
+          <small>
+            {t(
+              'History retains a sample of predictions and local explanations. Global SHAP and validation scores are from the original analysis.',
+              '历史记录按需抽样保留预测点和单样本解释，全局 SHAP 和验证指标来自原分析。',
+            )}
+          </small>
+          <Residuals fit={s.fit} />
+          <Explain key={s.time} fit={s.fit} />
+        </>
       )}
       {s.plan && (
         <div className="card flow">
@@ -252,6 +290,7 @@ function Pilot() {
     record,
     api,
     model,
+    enableShanhai,
     python,
     dd,
     setDeviceRun,
@@ -260,20 +299,89 @@ function Pilot() {
     setQuery,
     notify,
     setAnalysisTab,
+    mlFile,
     setMlFile,
+    atomFile,
     setAtomFile,
+    measured,
     setMeasured,
     lang,
     gapHint,
   } = usePP()
   const [text, setText] = useState(''),
     [file, setFile] = useState(null),
-    [busy, setBusy] = useState(false)
+    [busy, setBusy] = useState(false),
+    [progress, setProgress] = useState([])
+  const controller = useRef(null)
+  useEffect(() => () => controller.current?.abort(), [])
+  useEffect(() => {
+    setProgress([])
+  }, [study])
   async function run(prompt = text) {
     if (busy) return
+    const task = new AbortController()
+    controller.current = task
     setBusy(true)
+    setProgress([])
     notify('')
     try {
+      if (model && prompt.trim()) {
+        const context = { papers, measured, atomFile, mlFile }
+        if (file) {
+          if (file.size > 10 * 1024 * 1024) throw Error('10 MiB maximum')
+          const name = file.name
+          if (
+            /\.(ris|pdf)$/i.test(name) ||
+            (/\.txt$/i.test(name) && !/poscar|\bj[–-]?v\b/i.test(name + ' ' + prompt))
+          ) {
+            context.papers = mergePapers(await readDocs(file, api.ok), papers)
+            task.signal.throwIfAborted()
+            setPapers(context.papers)
+          } else {
+            const raw = await file.text()
+            task.signal.throwIfAborted()
+            if (/poscar|contcar|\.vasp|结构|晶格/i.test(name + ' ' + prompt)) {
+              analyzePOSCAR(raw)
+              context.atomFile = { text: raw, name }
+              setAtomFile(context.atomFile)
+            } else if (/ridge|机器学习|回归|train|模型|shap|forest|boost/i.test(prompt)) {
+              csvHeaders(raw)
+              context.mlFile = { text: raw, name }
+              setMlFile(context.mlFile)
+            } else {
+              const curve = parseJV(raw)
+              context.measured = {
+                kind: 'jv',
+                title: name,
+                curve,
+                metrics: metrics(curve),
+                model: 'Imported J–V · Pin 100 mW/cm²',
+              }
+              setMeasured(context.measured)
+            }
+          }
+        }
+        const result = await runAgents({
+          prompt,
+          lang,
+          provider: model,
+          shanhai: api.shanhai && enableShanhai,
+          dd,
+          python,
+          sweep,
+          simulate,
+          ...context,
+          signal: task.signal,
+          onProgress: (event) => setProgress((old) => [...old, event]),
+        })
+        task.signal.throwIfAborted()
+        const item = record({ ...result, provider: model, prompt })
+        if (['dd', 'sweep', 'stack', 'hysteresis', 'jvfit'].includes(item.kind)) setDeviceRun(item)
+        setFile(null)
+        setText('')
+        setProgress([])
+        return
+      }
       if (file) {
         if (file.size > 10 * 1024 * 1024) throw Error('10 MiB maximum')
         const name = file.name
@@ -335,7 +443,7 @@ function Pilot() {
         setText('')
         return
       }
-      const plan = model ? await post('plan', { prompt, lang }) : planLocal(prompt, lang)
+      const plan = planLocal(prompt, lang)
       if (plan.action === 'sweep' || plan.action === 'device') {
         const params = Object.fromEntries(Object.entries(dd).map(([k, v]) => [k, Number(v)]))
         const result =
@@ -347,12 +455,11 @@ function Pilot() {
             ? t('Thickness study', '厚度对比')
             : t('Absorber', '吸收层') + ' · ' + params.thickness_nm + ' nm'
         const follow = result.series ? reviewSweep(result, prompt, lang) : undefined
-        if (follow && model) follow.steps.push(plan.summary, ...plan.steps)
         setDeviceRun(
           record({
             ...result,
             title,
-            plan: follow || (model ? plan : undefined),
+            plan: follow,
             prompt,
             description: [
               t(
@@ -376,34 +483,34 @@ function Pilot() {
           model: 'Scholar · ' + q,
           records: findPapers(papers, q).slice(0, 12),
           prompt,
-          plan: model ? plan : undefined,
         })
       } else if (path[plan.action]) {
-        if (model)
-          record({ title: t('Study plan', '研究方案'), model: api.model, kind: 'plan', prompt, plan })
         setAnalysisTab(/岭回归|训练|回归|模型|机器学习|train|machine|ridge|\bml\b/i.test(prompt) ? 1 : 0)
         visit(path[plan.action])
       } else
         record({
           kind: 'plan',
           title: t('Study plan', '研究方案'),
-          model: model ? api.model : t('Rules · review before use', '本地规则 · 执行前请核对'),
+          model: t('Rules · review before use', '本地规则 · 执行前请核对'),
           plan,
           prompt,
           description: prompt,
         })
       setText('')
     } catch (e) {
-      notify(e.message)
+      if (!task.signal.aborted) notify(e.message)
+      else setProgress([])
     } finally {
+      controller.current = null
       setBusy(false)
     }
   }
   return (
     <>
-      <div className="prompt">
+      <div className="prompt" aria-busy={busy}>
         <textarea
           rows="2"
+          disabled={busy}
           maxLength="4000"
           aria-label="Pilot"
           value={text}
@@ -414,28 +521,54 @@ function Pilot() {
           placeholder={t('What would you like to investigate?', '你希望研究什么问题？')}
         />
         <div className="row">
-          {file ? (
-            <button className="link" onClick={() => setFile(null)}>
-              {file.name} <X size={16} />
+          <div className="prompt-controls">
+            {file ? (
+              <button className="link" onClick={() => setFile(null)}>
+                {file.name} <X size={16} />
+              </button>
+            ) : (
+              <label className="btn plain">
+                <Paperclip size={19} />
+                {t('Attach file', '添加文件')}
+                <input
+                  disabled={busy}
+                  type="file"
+                  hidden
+                  onChange={(e) => {
+                    setFile(e.target.files[0])
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            )}
+            <button className="link engine" disabled={busy} onClick={() => visit('Settings')}>
+              <Network size={17} />
+              {model ? providerNames[model] : t('Set up DeepSeek / Kimi', '接入 DeepSeek / Kimi')}
+            </button>
+          </div>
+          {busy && model ? (
+            <button onClick={() => controller.current?.abort()}>
+              <X size={16} />
+              {t('Stop', '停止')}
             </button>
           ) : (
-            <label className="btn plain">
-              <Paperclip size={19} />
-              {t('Attach file', '添加文件')}
-              <input
-                type="file"
-                hidden
-                onChange={(e) => {
-                  setFile(e.target.files[0])
-                  e.target.value = ''
-                }}
-              />
-            </label>
+            <button className="primary" disabled={busy} onClick={() => run()}>
+              {busy ? t('Running…', '运行中…') : t('Run study', '开始研究')} <ArrowRight size={18} />
+            </button>
           )}
-          <button className="primary" disabled={busy} onClick={() => run()}>
-            {busy ? t('Running…', '运行中…') : t('Run study', '开始研究')} <ArrowRight size={18} />
-          </button>
         </div>
+        {model && (
+          <p className="privacy">
+            {file && !text.trim()
+              ? t(
+                  'Attachment only · import locally. Add a question for agent analysis.',
+                  '仅附件会在本地导入，输入问题后可由智能体分析。',
+                )
+              : t('Sends your question and tool summaries to ', '问题及工具结果摘要将发送至 ') +
+                providerNames[model] +
+                t('. Usage charges may apply.', '，可能产生调用费用。')}
+          </p>
+        )}
       </div>
       <div className="shortcuts">
         <button
@@ -464,8 +597,21 @@ function Pilot() {
           <Search />
           {t('Search papers', '检索文献')}
         </button>
+        <button
+          onClick={() => {
+            setAnalysisTab(2)
+            visit('Analyst')
+          }}
+        >
+          <Database />
+          {t('Perovskite Atlas', '钙钛矿 Atlas')}
+        </button>
       </div>
-      <Result s={study} />
+      {(busy && model) || progress.length ? (
+        <Activity events={progress} running={busy} provider={model} />
+      ) : (
+        <Result s={study} />
+      )}
     </>
   )
 }
@@ -489,18 +635,31 @@ function App() {
     [measured, setMeasured] = useState(null)
   const [error, notify] = useState(''),
     [api, setApi] = useState({}),
-    [model, setModel] = useState(false),
+    [model, setModel] = useState(''),
+    [enableShanhai, setEnableShanhai] = useState(false),
     [python, setPython] = useState(false)
-  useEffect(() => {
+  async function refresh() {
     if (
-      ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) &&
-      ['8765', '5173'].includes(location.port)
-    ) {
-      fetch('/api/health')
-        .then((r) => r.json())
-        .then(setApi)
-        .catch(() => setApi({}))
+      !['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) ||
+      !['8765', '5173'].includes(location.port)
+    )
+      return
+    try {
+      const response = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+      const info = await response.json()
+      if (!response.ok || !info.ok) throw Error()
+      setApi(info)
+      if (!info.shanhai) setEnableShanhai(false)
+      setModel((old) => (info.providers?.some((p) => p.id === old) ? old : ''))
+    } catch {
+      setApi({})
+      setEnableShanhai(false)
+      setPython(false)
+      setModel('')
     }
+  }
+  useEffect(() => {
+    refresh()
   }, [])
   useEffect(() => {
     document.documentElement.lang = lang
@@ -532,6 +691,17 @@ function App() {
   }
   function record(r) {
     const item = { ...r, time: new Date().toISOString() }
+    if (r.fit?.shap && !r.fit.plotStride) {
+      const stride = Math.ceil(r.fit.actual.length / 2500) || 1
+      const keep = (_, i) => i % stride === 0
+      item.fit = {
+        ...r.fit,
+        actual: r.fit.actual.filter(keep),
+        predicted: r.fit.predicted.filter(keep),
+        shap: { ...r.fit.shap, samples: r.fit.shap.samples.slice(0, 3) },
+        plotStride: stride,
+      }
+    }
     setStudy(item)
     historyChange((old) => [item, ...old].slice(0, 12))
     return item
@@ -549,19 +719,30 @@ function App() {
     setAnalysisTab(0)
     visit('Pilot')
   }
-  function clear() {
+  async function clear() {
     if (
       !window.confirm(
         t(
-          'Remove all studies and imported papers from this browser?',
-          '从本浏览器删除全部研究记录和导入的文献？',
+          'Remove all studies, imported papers and the Atlas cache from this browser?',
+          '从本浏览器删除全部研究记录、导入的文献和 Atlas 缓存？',
         ),
       )
     )
       return
     historyChange([])
+    setEnableShanhai(false)
     setPapers(refs)
     reset()
+    try {
+      await clearAtlas()
+    } catch {
+      notify(
+        t(
+          'Could not clear Atlas storage. Close other tabs and try again.',
+          '未能清除 Atlas 缓存，请关闭其他标签页后重试。',
+        ),
+      )
+    }
   }
   const sendGap = (gap) => {
     setDD({ ...dd, bandgap_ev: gap })
@@ -577,9 +758,12 @@ function App() {
     t,
     lang,
     setLang: langChange,
+    refresh,
     api,
     model,
     setModel,
+    enableShanhai,
+    setEnableShanhai,
     python,
     setPython,
     clear,
@@ -676,7 +860,7 @@ function App() {
           <div className="inline">
             <button className="mode" onClick={() => visit('Settings')}>
               <i />
-              {model ? api.model : t('Local mode', '本地模式')}
+              {model ? providerNames[model] : t('Local rules', '本地规则')}
             </button>
             <div className="lang">
               <button className={lang === 'en' ? 'on' : ''} onClick={() => langChange('en')}>

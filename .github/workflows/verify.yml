@@ -1,0 +1,55 @@
+name: Verify PerovPilot
+on:
+  push:
+    branches: [main, integration/v0.2.0]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/check_browser.py
+      - run: python scripts/package_release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PerovPilot
+          path: release/*
+  simsalabim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: sudo apt-get update && sudo apt-get install -y fp-compiler
+      - name: Build SIMsalabim 5.37
+        run: |
+          git clone https://github.com/kostergroup/SIMsalabim.git "$RUNNER_TEMP/sim"
+          git -C "$RUNNER_TEMP/sim" checkout --detach cb60f4de75ac3945d47f48a10339b19840ada8c3
+          (cd "$RUNNER_TEMP/sim/SimSS" && fpc simss.pas)
+          (cd "$RUNNER_TEMP/sim/ZimT" && fpc zimt.pas)
+      - name: Run real SimSS and ZimT checks
+        run: PEROVPILOT_SIMSALABIM="$RUNNER_TEMP/sim" python -m unittest discover -s tests -p test_simsalabim.py -v

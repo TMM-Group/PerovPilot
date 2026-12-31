@@ -121,15 +121,20 @@ export function thicknessSeries(values, parameters = initialDD) {
 }
 export function report(s) {
   const m = s.metrics
+  // Render generated prose and imported metadata as text even in rich Markdown viewers.
+  const plain = (v) =>
+    String(v ?? '')
+      .replace(/[\r\n]+/g, ' ')
+      .replace(/[\\`<>\[\]!]/g, '\\$&')
   const lines = [
-    '# PerovPilot · ' + s.title,
+    '# PerovPilot · ' + plain(s.title),
     '',
     'Study time (UTC) ' + (s.time || new Date().toISOString()),
     '',
-    'Source / method — ' + (s.model || s.kind),
+    'Source / method — ' + plain(s.model || s.kind),
     '',
-    s.prompt || '',
-    s.description || '',
+    plain(s.prompt),
+    plain(s.description),
   ]
   if (m)
     lines.push(
@@ -163,28 +168,75 @@ export function report(s) {
   if (s.profile)
     lines.push(
       '',
-      'Ideal selective contacts, homogeneous absorber and SRH recombination. This simulation omits mobile ions, transport layers and ageing.',
+      ['stack', 'hysteresis'].includes(s.kind)
+        ? 'Three-layer heterojunction with neutral interface SRH traps. Electronic current excludes displacement and ion currents.'
+        : 'Ideal selective contacts, homogeneous absorber and SRH recombination. This simulation omits mobile ions, transport layers and ageing.',
       'Max current variation (mA/cm²) ' + s.current_error,
+    )
+  if (s.reverse)
+    lines.push(
+      '',
+      'Forward metrics above. Reverse PCE ' +
+        s.reverse.metrics.pce.toFixed(5) +
+        '%, HI = 100 × (1 − PCEfwd/PCErev) = ' +
+        s.hysteresis.toFixed(5) +
+        '%.',
+      'Bias range 0 → ' + s.curve.at(-1).v + ' → 0 V.',
+    )
+  if (s.kind === 'jvfit')
+    lines.push(
+      '',
+      'Single-diode fit. Holdout points are on the same sweep. Microscopic parameters are not uniquely determined.',
+      JSON.stringify(s.diagnostics, null, 2),
     )
   if (s.kind === 'demo' || s.kind === 'diode')
     lines.push(
       '',
       'Illustrative equivalent-circuit simulation. Layer geometry is schematic and does not enter this model.',
     )
-  if (s.plan) lines.push('', s.plan.summary, ...s.plan.steps.map((line) => '- ' + line))
+  if (s.plan) lines.push('', plain(s.plan.summary), ...s.plan.steps.map((line) => '- ' + plain(line)))
+  if (s.trace) {
+    lines.push(
+      '',
+      '## Agent activity',
+      '',
+      plain(s.provider) + ' · ' + plain(s.agentModel),
+      s.verified ? 'Agent reviewed. Experimental validation is still required.' : 'Needs manual review.',
+      '',
+      '```json',
+      JSON.stringify(s.trace, null, 2),
+      '```',
+    )
+  }
   if (s.records)
     for (const r of s.records)
       lines.push(
         '',
-        r.title + ' (' + r.year + ') ' + r.doi,
-        ...r.evidence.map((e) => '• Candidate, ' + (e.page ? 'p. ' + e.page : 'abstract') + ' ' + e.snippet),
+        plain(r.title) + ' (' + plain(r.year) + ') ' + plain(r.doi),
+        ...r.evidence.map(
+          (e) => '• Candidate, ' + (e.page ? 'p. ' + e.page : 'abstract') + ' ' + plain(e.snippet),
+        ),
       )
-  if (s.fit)
+  if (s.fit) {
+    const { actual, predicted, shap, ...details } = s.fit
     lines.push(
       '',
-      'Out-of-fold metrics & fitted coefficients',
-      JSON.stringify({ ...s.fit, actual: undefined, predicted: undefined }, null, 2),
+      '## Out-of-fold validation',
+      '',
+      ...(shap ? ['SHAP describes the final refit on all rows. It does not establish causality.', ''] : []),
+      '```json',
+      JSON.stringify(
+        {
+          ...details,
+          scores: s.scores,
+          shap: shap ? { ...shap, samples: undefined, retainedExamples: shap.samples.length } : undefined,
+        },
+        null,
+        2,
+      ),
+      '```',
     )
+  }
   return lines.join('\n')
 }
 
