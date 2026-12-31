@@ -7,8 +7,8 @@
     Arial,
     'Noto Sans CJK SC',
     sans-serif;
-  color: #101b30;
-  background: #fcfdfe;
+  color: var(--ink);
+  background: var(--page);
   font-size: 15px;
   line-height: 1.45;
   --green: #056e5c;
@@ -39,8 +39,8 @@ select {
 }
 button,
 .btn {
-  background: #fff;
-  border: 1px solid #bdc9d5;
+  background: var(--panel);
+  border: 1px solid var(--control-line);
   border-radius: 8px;
   min-height: 39px;
   padding: 8px 15px;
@@ -52,12 +52,12 @@ button,
   transition:
     background 0.14s,
     border-color 0.14s;
-  color: #142237;
+  color: var(--ink);
   font-weight: 500;
 }
 button:hover,
 .btn:hover {
-  background: #eef9f6;
+  background: var(--teal-surface);
   border-color: var(--green);
 }
 button:disabled {
@@ -103,23 +103,23 @@ button.icon,
 }
 button.icon:hover,
 .plain:hover {
-  background: #edf5f5;
+  background: var(--teal-surface);
 }
 button.icon {
-  color: #223248;
+  color: var(--ink);
 }
 .primary {
-  background: var(--green);
-  border-color: var(--green);
-  color: #fff;
+  background: var(--cta);
+  border-color: var(--cta);
+  color: var(--on-cta);
   font-weight: 600;
 }
 .primary:hover {
-  background: #03584c;
+  background: var(--cta-hover);
 }
 .outline {
   color: var(--green);
-  border-color: #488d83;
+  border-color: var(--accent-line);
   font-weight: 550;
 }
 .full {
@@ -166,8 +166,8 @@ button.icon {
   min-height: 22px;
   font-size: 12px;
   border-radius: 6px;
-  background: #d9f5ec;
-  color: #096c57;
+  background: var(--ctrl-focus);
+  color: var(--green);
   padding: 3px 9px;
   font-weight: 650;
   line-height: 1.2;
@@ -186,7 +186,7 @@ button.icon {
   gap: 20px;
 }
 .card {
-  background: white;
+  background: var(--panel);
   min-width: 0;
   padding: clamp(16px, 1.5vw, 24px);
   border: 1px solid var(--line);
@@ -313,9 +313,9 @@ select {
   display: block;
   width: 100%;
   min-width: 0;
-  border: 1px solid #bfccd8;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
-  background: white;
+  background: var(--panel);
   font-weight: 400;
   padding: 9px 10px;
   font-size: 15px;
@@ -367,7 +367,7 @@ label.inline {
 .tabs {
   display: flex;
   align-self: flex-start;
-  background: #edf1f5;
+  background: var(--neutral);
   border-radius: 8px;
   gap: 4px;
   padding: 4px;
@@ -377,16 +377,16 @@ label.inline {
 .tabs button {
   background: none;
   border: 1px solid transparent;
-  color: #415369;
+  color: var(--soft-ink);
   padding: 6px 12px;
   font-size: 14px;
   min-height: 33px;
 }
 .tabs .selected {
-  background: white;
+  background: var(--panel);
   color: var(--green);
   font-weight: 650;
-  border-color: #dbe3ea;
+  border-color: var(--line);
   box-shadow: 0 1px 2px #2434490b;
 }
 .search {
@@ -423,7 +423,7 @@ label.inline {
 }
 .evidence {
   padding: 10px 14px;
-  background: #f4f8fa;
+  background: var(--surface);
   border-radius: 6px;
 }
 summary {
@@ -449,26 +449,26 @@ table {
 }
 td,
 th {
-  border-bottom: 1px solid #e0e6ec;
+  border-bottom: 1px solid var(--line);
   padding: 9px 8px;
 }
 th {
   font-weight: 550;
-  color: #4a5a70;
+  color: var(--soft-ink);
   white-space: nowrap;
-  background: #f6f9fc;
+  background: var(--surface);
 }
 .best {
-  background: #e1f6ef;
-  color: #086552;
+  background: var(--ctrl-focus);
+  color: var(--green);
   font-weight: 600;
 }
 .notice,
 [role='alert'] {
-  color: #8d411f;
-  background: #fff5e8;
+  color: var(--warn-ink);
+  background: var(--warn-bg);
   padding: 12px 16px;
-  border: 1px solid #f2d4b9;
+  border: 1px solid var(--warn-line);
   border-radius: 8px;
   margin: 0 0 15px;
   overflow-wrap: anywhere;
@@ -546,12 +546,12 @@ th {
 .engine-grid button[aria-pressed='true'] {
   color: var(--green);
   border-color: #13907b;
-  background: #effaf7;
+  background: var(--teal-surface);
 }
 .engine-grid button:disabled {
-  color: #526276;
+  color: var(--soft-ink);
   opacity: 1;
-  background: #f9fbfc;
+  background: var(--surface);
   border-style: dashed;
 }
 .service-info {
@@ -581,7 +581,7 @@ th {
 .trace-list li {
   margin: 0 0 0 6px;
   padding: 0 0 16px 20px;
-  border-left: 2px solid #d3e4e0;
+  border-left: 2px solid var(--accent-line);
   position: relative;
 }
 .trace-list li:last-child {
@@ -602,7 +602,7 @@ th {
 }
 .trace-list p {
   margin: 4px 0;
-  color: #34465a;
+  color: var(--soft-ink);
 }
 .trace-list details {
   font-size: 13px;
@@ -616,8 +616,8 @@ th {
   flex-shrink: 0;
 }
 .badge.pending {
-  color: #784318;
-  background: #fff0d9;
+  color: var(--warn-ink);
+  background: var(--warn-bg);
 }
 .working {
   animation: rotate-progress 1.6s linear infinite;

@@ -94,8 +94,8 @@
   padding: 6px 10px;
 }
 .atom-workspace .atom-preset-tip {
-  color: #3e5960;
-  border-left: 3px solid #87cabe;
+  color: var(--soft-ink);
+  border-left: 3px solid var(--accent-line);
   padding-left: 10px;
   margin-top: -3px;
 }
@@ -115,7 +115,7 @@
 }
 .atom-view:fullscreen {
   padding: 20px;
-  background: #fff;
+  background: var(--panel);
 }
 .atom-viewhead.row {
   gap: 5px;
@@ -153,15 +153,15 @@
 .atom-tools button.icon {
   width: 31px;
   min-height: 31px;
-  color: #41546c;
+  color: var(--soft-ink);
   border-radius: 6px;
 }
 .atom-tools button.icon:hover {
-  background: #e9f4f2;
+  background: var(--hover);
   color: var(--green);
 }
 .atom-scene {
-  border: 1px solid #dbe3ec;
+  border: 1px solid var(--line);
   border-radius: 9px;
   overflow: hidden;
   position: relative;
@@ -169,7 +169,7 @@
   flex-direction: column;
   flex: 1;
   min-height: clamp(288px, 34vh, 420px);
-  background: radial-gradient(ellipse at 48% 40%, #fff 3%, #f6f9fc 95%);
+  background: radial-gradient(ellipse at 48% 40%, var(--panel) 3%, var(--surface) 95%);
 }
 .atom-view:fullscreen .atom-scene {
   min-height: 0;
@@ -243,7 +243,7 @@
 }
 .atom-elements span {
   font-weight: 600;
-  text-shadow: 0 0 4px white;
+  text-shadow: 0 0 4px var(--panel);
 }
 .atom-elements i {
   width: 11px;
@@ -256,7 +256,7 @@
 }
 .atom-metrics {
   margin: 0;
-  border-block: 1px solid #e6eaf0;
+  border-block: 1px solid var(--line);
   display: flex;
   gap: 12px 20px;
   flex-wrap: wrap;
@@ -280,7 +280,7 @@
   font-size: 13px;
 }
 .atom-setup b {
-  color: #223750;
+  color: var(--ink);
 }
 .atom-code {
   flex: 1;
@@ -289,11 +289,11 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
-  background: #f7f9fc;
+  background: var(--surface);
 }
 .atom-code > .row {
   padding: 0 9px 0 4px;
-  background: white;
+  background: var(--panel);
   border-bottom: 1px solid var(--line);
   gap: 4px;
 }
@@ -315,14 +315,14 @@
   min-height: 38px;
 }
 .atom-tabs button:hover {
-  background: #f3f8f8;
+  background: var(--neutral);
 }
 .atom-tabs button[aria-pressed='true'] {
   color: var(--green);
   border-bottom-color: currentColor;
 }
 .atom-workspace .atom-code pre {
-  color: #233951;
+  color: var(--ink);
   display: block;
   margin: 0;
   padding: 12px 14px;
@@ -343,7 +343,7 @@
   text-align: right;
   width: 2.1em;
   user-select: none;
-  color: #7f90a5;
+  color: var(--dim);
   margin-right: 1.2em;
 }
 .atom-code .atom-comment {
@@ -351,15 +351,15 @@
   display: block;
   padding-left: 3.3em;
   text-indent: -3.3em;
-  color: #67788c;
+  color: var(--dim);
   font-style: italic;
 }
 .atom-code b {
-  color: #00685b;
+  color: var(--green);
   font-weight: 600;
 }
 .atom-code em {
-  color: #5749a6;
+  color: var(--violet);
   font: inherit;
 }
 .atom-code small {
@@ -375,9 +375,9 @@
 .atom-drop {
   min-height: 143px;
   flex-direction: column;
-  border: 1px dashed #78a99d;
+  border: 1px dashed var(--accent-line);
   color: var(--green);
-  background: #f6fbfa;
+  background: var(--teal-surface);
 }
 .atom-drop > * {
   pointer-events: none;
@@ -388,7 +388,7 @@
 }
 .atom-drop.dragging,
 .atom-drop:hover {
-  background: #e5f6f1;
+  background: var(--ctrl-focus);
   border-color: var(--green);
 }
 .atom-formats {
@@ -436,12 +436,12 @@
   padding: 10px 8px;
   text-align: left;
   border: 1px solid transparent;
-  color: #40556e;
+  color: var(--soft-ink);
 }
 .atom-files button[aria-pressed='true'] {
-  background: #eff9f6;
+  background: var(--teal-surface);
   color: var(--green);
-  border-color: #b1d8ce;
+  border-color: var(--accent-line);
 }
 .atom-files button span {
   min-width: 0;
@@ -463,7 +463,7 @@
   gap: 16px;
   justify-content: center;
   padding: clamp(16px, 2.2cqw, 32px);
-  background: #f7fafb;
+  background: var(--surface);
   border-radius: 8px;
   margin-top: 6px;
 }

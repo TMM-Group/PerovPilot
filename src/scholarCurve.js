@@ -1,4 +1,6 @@
+import { lifetimeHeader, traceBreaks } from './scholarLifetime.js'
 import { metrics, parseJV } from './analyst.js'
+export { traceColor } from './scholarTracing.js'
 
 export const voltageScale = { V: 1, mV: 0.001 }
 const currentScale = { mA: 1, A: 1000, μA: 0.001 }
@@ -30,7 +32,7 @@ export function sweepTables(raw, page) {
   let budget = 2500
   for (let i = 0; i < lines.length && budget > 0 && tables.length < 8; i++) {
     if (lines[i].length > 128) continue
-    const units = tableUnits(lines[i])
+    const units = tableUnits(lines[i]) || lifetimeHeader(lines[i])
     if (!units) continue
     const points = []
     let k = i + 1
@@ -44,7 +46,7 @@ export function sweepTables(raw, page) {
       points.push({ x: +pair[0], y: +pair[1] })
     }
     // Never silently truncate an overlong sweep.
-    if (points.length >= 3 && points.length <= budget) {
+    if (points.length >= (units.kind === 'age' ? 2 : 3) && points.length <= budget) {
       tables.push({ method: 'table', header: lines[i], page, ...units, points })
       budget -= points.length
     }
@@ -96,62 +98,6 @@ export function digitize(pixels, axis, snap = false) {
   return points
 }
 
-// Walk both ways from a user-selected color. Only include pixels actually
-// observed in the plot. A gap or a color collision may stop/split the trace.
-export function traceColor({ data, width, height }, seed, anchors) {
-  const [o, xEnd, yEnd] = anchors
-  const left = Math.max(0, Math.min(o.x, xEnd.x)),
-    right = Math.min(width - 1, Math.max(o.x, xEnd.x))
-  const top = Math.max(0, Math.min(o.y, yEnd.y)),
-    bottom = Math.min(height - 1, Math.max(o.y, yEnd.y))
-  if (seed.x < left || seed.x > right || seed.y < top || seed.y > bottom)
-    throw Error('Select a line inside the axes. 请在坐标轴内选择曲线。')
-  const start = (seed.y * width + seed.x) * 4
-  const [r, g, b] = data.slice(start, start + 3)
-  if (Math.max(r, g, b) - Math.min(r, g, b) < 40)
-    throw Error('Choose a distinct color or pick points manually. 请选择彩色曲线，灰黑曲线请手动取点。')
-  function matching(x, y) {
-    const k = 4 * (y * width + x)
-    return (data[k] - r) ** 2 + (data[k + 1] - g) ** 2 + (data[k + 2] - b) ** 2 <= 65 ** 2
-  }
-  function walk(direction) {
-    const series = []
-    let y = seed.y,
-      missed = 0
-    for (let x = seed.x + direction; x >= left && x <= right; x += direction) {
-      let next
-      for (let d = 0; d <= Math.max(12, Math.ceil((bottom - top) * 0.075)); d++) {
-        if (y + d <= bottom && matching(x, y + d)) {
-          next = y + d
-          break
-        }
-        if (y - d >= top && matching(x, y - d)) {
-          next = y - d
-          break
-        }
-      }
-      if (next === undefined) {
-        if (++missed > 6) break
-        continue
-      }
-      missed = 0
-      let a = next,
-        b = next
-      while (a > top && matching(x, a - 1)) a--
-      while (b < bottom && matching(x, b + 1)) b++
-      y = Math.round((a + b) / 2)
-      series.push({ x, y })
-    }
-    return series
-  }
-  const points = [...walk(-1).reverse(), seed, ...walk(1)]
-  if (points.length < 6)
-    throw Error(
-      'Trace too short. Pick another color or add points manually. 轨迹过短，请重新选色或手动取点。',
-    )
-  return points
-}
-
 export function convertSweep({ points, xUnit, yUnit }, area) {
   if (!Object.hasOwn(voltageScale, xUnit) || !currentUnits.includes(yUnit))
     throw Error('Check axis units. 请核对坐标单位。')
@@ -174,6 +120,28 @@ export function analyzeSweep(scan, pin, area) {
 
 export function paperStudy(paper, document, scan, pin, area) {
   const result = analyzeSweep(scan, pin, area)
+  const gaps = traceBreaks(scan)
+  if (gaps.length) {
+    const converted = convertSweep(scan, area)
+    for (const i of gaps) {
+      const [a, b] = [converted[i - 1], converted[i]]
+      if (
+        a.v * b.v < 0 ||
+        a.j * b.j < 0 ||
+        (Math.abs(a.v) - result.metrics.vmp) * (Math.abs(b.v) - result.metrics.vmp) < 0
+      )
+        throw Error(
+          'An axis crossing or MPP is in a gap. Check the line and pick visible points manually. 缺口或突变处存在坐标轴交点或最大功率点。请核查原图并手动取点。',
+        )
+    }
+    // Normalizing a negative voltage sweep can reverse the sequence.
+    const reverse = result.curve.some(
+      (point, i) =>
+        Math.abs(point.v) !== Math.abs(converted[i].v) || Math.abs(point.j) !== Math.abs(converted[i].j),
+    )
+    for (const i of gaps) result.curve[reverse ? result.curve.length - i : i].breakBefore = true
+    result.gaps = gaps.length
+  }
   const parameters = { pin_mW_cm2: +pin, source: document.source, page: scan.page, doi: paper.doi }
   if (needsArea(scan.yUnit)) parameters.area_cm2 = +area
   return {

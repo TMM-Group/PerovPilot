@@ -28,7 +28,7 @@
   text-align: right;
 }
 .shap-row > div {
-  background: #eef2f6;
+  background: var(--neutral);
   border-radius: 5px;
   height: 9px;
 }
@@ -42,7 +42,7 @@
   background: #a75317;
 }
 .model-results tr.active {
-  background: #ebf8f6;
+  background: var(--teal-surface);
 }
 .ml-fields {
   padding: 0;
@@ -96,14 +96,14 @@
   color: var(--green);
   min-height: 120px;
   gap: 7px;
-  border: 1.5px dashed #78bcb1;
-  background: #f2faf8;
+  border: 1.5px dashed var(--accent-line);
+  background: var(--teal-surface);
   border-radius: 10px;
   cursor: pointer;
 }
 .data-input .file-box:hover,
 .data-input .file-box:focus-within {
-  background: #e9f7f3;
+  background: var(--ctrl-focus);
   border-color: var(--green);
 }
 .data-input .file-box input {
@@ -149,13 +149,13 @@
   min-height: 36px;
   border: 0;
   border-radius: 5px 5px 0 0;
-  color: var(--muted, #475467);
+  color: var(--soft-ink);
   font-weight: 550;
   background: transparent;
   font-size: 14px;
 }
 .data-subnav button:hover {
-  background: #f2f8f7;
+  background: var(--teal-surface);
 }
 .data-subnav button[aria-pressed='true'] {
   color: var(--green);
@@ -292,7 +292,7 @@
   }
   .atlas-table td[data-label]::before {
     content: attr(data-label);
-    color: #526676;
+    color: var(--soft-ink);
     font-size: 11px;
     flex: 1;
   }

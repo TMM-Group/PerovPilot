@@ -1,3 +1,4 @@
+import { timeUnit, lifetimeUnit } from './scholarLifetime.js'
 import { paperDOI } from './scholar.js'
 
 // A selectable table can be stored column-by-column. Rebuild aligned rows from
@@ -142,7 +143,7 @@ export function bibliography(info = {}, get, items, pages) {
 // A label alone is insufficient. Require explicit units, independent linear
 // progressions on both axes, and a shared corner near the origin. Store only
 // normalized locations so they scale with the rendered page.
-function linearTicks(ticks) {
+function linearTicks(ticks, requireZero = true) {
   if (ticks.length < 4 || ticks.length > 30) return false
   const n = ticks.length - 1
   const dv = (ticks[n].v - ticks[0].v) / n,
@@ -150,7 +151,7 @@ function linearTicks(ticks) {
   return (
     dx > 5 &&
     dv > 0 &&
-    ticks.some((t) => t.v === 0) &&
+    (!requireZero || ticks.some((t) => t.v === 0)) &&
     ticks.every(
       (t, i) =>
         Math.abs(t.v - ticks[0].v - i * dv) < dv * 0.001 && Math.abs(t.p - ticks[0].p - i * dx) < dx * 0.07,
@@ -161,19 +162,20 @@ function linearTicks(ticks) {
 export function plotAxes(items, box) {
   const labels = items.filter((i) => i.str.trim())
   const xtitles = labels.filter(
-    (i) => !i.transform[1] && /^(?:voltage|bias|电压)\s*\(V\)$/i.test(i.str.trim()),
+    (i) => !i.transform[1] && (timeUnit(i.str) || /^(?:voltage|bias|电压)\s*\(V\)$/i.test(i.str.trim())),
   )
   if (!xtitles.length || xtitles.length > 20) return []
   const ytitles = labels.filter(
     (i, n) =>
       i.transform[1] > 0 &&
-      /^(?:current density|电流密度)\s*\(mA\s*\/?\s*cm[−-]?2\)/i.test(
-        labels
-          .slice(n, n + 3)
-          .map((r) => r.str)
-          .join('')
-          .normalize('NFKC'),
-      ),
+      (lifetimeUnit(i.str) ||
+        /^(?:current density|电流密度)\s*\(mA\s*\/?\s*cm[−-]?2\)/i.test(
+          labels
+            .slice(n, n + 3)
+            .map((r) => r.str)
+            .join('')
+            .normalize('NFKC'),
+        )),
   )
   const numeric = labels.filter((i) => !i.transform[1] && /^[-−+]?\d+(?:\.\d+)?$/.test(i.str.trim()))
   const panels = []
@@ -183,6 +185,9 @@ export function plotAxes(items, box) {
       baseline = x.transform[5],
       h = x.height
     for (const y of ytitles) {
+      const xUnit = timeUnit(x.str),
+        yUnit = lifetimeUnit(y.str)
+      if (!!xUnit !== !!yUnit) continue
       const yAxis = y.transform[4]
       if (yAxis > center - 5 * h || Math.abs(y.transform[5] - baseline) > 9 * h) continue
       const ticks = numeric
@@ -204,7 +209,7 @@ export function plotAxes(items, box) {
         )
         .map((t) => ({ ...t, p: t.x }))
         .sort((a, b) => a.p - b.p)
-      if (!linearTicks(xs)) continue
+      if (!linearTicks(xs, !xUnit)) continue
       const x0 = xs[0],
         x1 = xs.at(-1)
       if (Math.abs((x0.p + x1.p) / 2 - center) > h || x0.p - yAxis > 4 * h) continue
@@ -218,12 +223,13 @@ export function plotAxes(items, box) {
         )
         .map((t) => ({ ...t, p: t.y + 0.355 * t.h }))
         .sort((a, b) => a.p - b.p)
-      if (!linearTicks(ys)) continue
+      if (!linearTicks(ys, !xUnit)) continue
       const y0 = ys[0],
         y1 = ys.at(-1)
       if (y0.p - x0.y > 2 * h || Math.abs((y0.p + y1.p) / 2 - y.transform[5] - y.width / 2) > 3 * h) continue
       const point = (u, v) => ({ x: (u.p - left) / (right - left), y: (top - v.p) / (top - bottom) })
       panels.push({
+        ...(xUnit ? { kind: 'age', xUnit, yUnit } : {}),
         anchors: [point(x0, y0), point(x1, y0), point(x0, y1)],
         limits: { x0: x0.v, x1: x1.v, y0: y0.v, y1: y1.v },
       })

@@ -2,18 +2,23 @@
 
 ## 中文操作路径
 
-1. **晶体结构**支持本地拖放，也可查询 Alexandria 或选用离线条目。检索 MAPbI₃ 可填 CH3NH3PbI3，检索 FAPbI₃ 可填 CH5N2PbI3。检查化学式、晶格与空间群。选择球棍、球体、线框或配位八面体视图，可沿晶轴观察、调整颜色、测距和测角。重复晶胞仅改变显示。导出图片可选 SVG、PNG、JPEG 或 WebP，位图最长边可达 4800 像素。
+1. **晶体结构**支持本地拖放，也可在结构库切换 Alexandria、Materials Project、WMD 杂化卤化物、三类钙钛矿候选和 JARVIS 二维材料。可切换 PerovPilot、VESTA 和 Jmol 配色与半径预设。检索 MAPbI₃ 可填 CH3NH3PbI3，检索 FAPbI₃ 可填 CH5N2PbI3。检查化学式、晶格与空间群。选择球棍、球体、线框或配位八面体视图，可沿晶轴观察、调整颜色、测距和测角。重复晶胞仅改变显示。导出图片可选 SVG、PNG、JPEG 或 WebP，位图最长边可达 4800 像素。
 2. **VASP 输入**提供 15 种起始设置。选择计算类型后生成文件，按文件名切换预览，可复制、单独下载或下载 ZIP。普通网格可选择 KPOINTS 或 KSPACING。能带使用独立的线模式路径，需先从相同体系的静态自洽计算取得 CHGCAR，并核对晶胞的高对称点。请按界面显示的顺序自行提供授权 POTCAR，检查收敛性后在本地运行。
-3. **结果可视化**可导入 VASP、Quantum ESPRESSO 和 Phonopy 的常用输出，或按界面提示提供数据列。可逐次追加同一体系的文件，切换文件和图谱，导出 SVG、PNG 和 CSV。含完整最终结构的 vasprun.xml 可直接打开晶体视图。对电子能带和声子谱，请核对波矢路径与单位。
-4. **SLME 预测**与结果可视化并列。可沿用已导入的吸收谱，或直接提供含 LOPTICS 介电函数的 vasprun.xml、OUTCAR 或两列吸收谱。检查基本带隙、最低允许直接跃迁能、温度和厚度，并确认光谱与带隙来自同一材料。估算后可下载 J–V 曲线、25–2000 nm 的厚度扫描表和参数。SLME 是理论筛选上限，单一带隙不足以推断实测效率。
+3. **结果可视化**从左侧导入，右侧显示对应图谱。初始示意图没有测量意义。可导入 VASP、Quantum ESPRESSO 和 Phonopy 的常用输出，或按界面提示提供数据列。可逐次追加同一体系的文件，切换文件和图谱，导出 SVG、PNG 和 CSV。含完整最终结构的 vasprun.xml 可直接打开晶体视图。对电子能带和声子谱，请核对波矢路径与单位。
+4. **SLME 预测**左侧可先填 Eg、Eda、厚度和温度，底部可查公式和假设。可沿用已导入的吸收谱，或直接提供含 LOPTICS 介电函数的 vasprun.xml、OUTCAR 或两列吸收谱。检查基本带隙、最低允许直接跃迁能、温度和厚度，并确认光谱与带隙来自同一材料。估算后可下载 J–V 曲线、25–2000 nm 的厚度扫描表和参数。SLME 是理论筛选上限，单一带隙不足以推断实测效率。
 
 请在离开晶体计算前保存所需结果。单个结构文件上限为 10 MB。普通 XYZ 未提供周期晶格时仅用于显示与测量。CIF 需为有序结构，含分数坐标。存在非标准晶轴、原点选择或特殊位点时，请提供显式对称操作，核对展开后的位点数。界面不再提供建模与 POSCAR 文本编辑。
 
 ## Structure sources and geometry
 
+The [structure guide](structure-sources.md) lists the available phases, upstream projects, data licenses, and display palettes. Use the library menu to search halide, oxide or nitride candidates or the JARVIS 2D snapshot locally. An entry is a candidate, not evidence that the phase is stable under experimental conditions. The Jmol and VESTA options are viewer presets. They do not run those programs.
+
+Materials Project accepts a temporary API key and a formula or MP ID. The browser submits the key only for the explicit lookup and clears the field. If the browser blocks the request, use the local query script and import its JSON, or open PerovPilot on localhost port 8765 and opt into the local MP relay. Consult [Materials Project](https://docs.materialsproject.org/downloading-data/using-the-api/querying-data) for access and [terms](https://materialsproject.org/about/terms).
+
+
 [moyo](https://github.com/spglib/moyo) evaluates symmetry locally on the current cell, up to 512 sites at a position tolerance of 0.0001 Å. The viewer distinguishes a database assignment from symmetry identified for the displayed coordinates.
 
-Search uses the [Alexandria PBE OPTIMADE API](https://alexandria.icams.rub.de/pbe/v1/structures). Only the reduced chemical formula and fixed query options are sent on search. The request omits credentials. Use element symbols and positive integer counts. Repeated symbols are summed and the formula is reduced in lexicographic order. The app screens the first 12 records for ordered 3D cells, checks the stoichiometry and converts Cartesian sites to a grouped Direct POSCAR. Disordered structures and incomplete records are skipped. A matching composition alone does not establish a perovskite phase or stability.
+Alexandria search uses the [Alexandria PBE OPTIMADE API](https://alexandria.icams.rub.de/pbe/v1/structures). Only the reduced chemical formula and fixed query options are sent on search. The request omits credentials. Use element symbols and positive integer counts. Repeated symbols are summed and the formula is reduced in lexicographic order. The app screens the first 12 records for ordered 3D cells, checks the stoichiometry and converts Cartesian sites to a grouped Direct POSCAR. Disordered structures and incomplete records are skipped. A matching composition alone does not establish a perovskite phase or stability.
 
 Eight [reference structures](../src/atomReferences.js) are available offline under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Their Alexandria IDs are retained in the POSCAR title. See [third-party notices](../THIRD_PARTY.md) and [Schmidt et al.](https://doi.org/10.1016/j.mtphys.2024.101560). The initial [CsPbI₃ example](../examples/POSCAR) is an ideal, unrelaxed cubic five-site cell at a chosen 6.30 Å. Select **Load structure** to replace it with a specific database entry.
 

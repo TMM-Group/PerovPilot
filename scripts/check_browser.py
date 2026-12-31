@@ -209,6 +209,18 @@ def exercise(browser):
     page.locator('.sch-controls input[type="file"]').wait_for(state="attached")
     button("科研助手").click()
     check_layout()
+    button("切换至深色模式").click()
+    page.reload()
+    button("方法说明").click()
+    assert page.locator("html").get_attribute("data-theme") == "dark"
+    methods = page.locator(".curve-methods")
+    methods.locator("summary").click()
+    assert all(term in methods.inner_text() for term in ("PDF.js", "动态规划", "首个采样值", "Khenkin", "Kato", "Penn State"))
+    for width in (320, 1366):
+        page.set_viewport_size({"width": width, "height": 860})
+        assert methods.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+        check_layout()
+    button("切换至浅色模式").click()
     assert len(calls) == 10 and not errors, errors
     page.close()
 

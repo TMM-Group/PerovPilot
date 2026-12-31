@@ -1,0 +1,77 @@
+.curve-methods {
+  font-size: 13px;
+  border-block: 1px solid var(--line);
+  color: var(--soft-ink);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.curve-methods > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 0;
+  cursor: pointer;
+  font-weight: 580;
+  color: var(--green);
+}
+.curve-methods > summary::after {
+  content: '+';
+  margin-left: auto;
+  font-size: 17px;
+}
+.curve-methods[open] > summary::after {
+  content: '−';
+}
+.curve-methods summary::-webkit-details-marker {
+  display: none;
+}
+.curve-method-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 16px;
+}
+.curve-methods h4 {
+  color: var(--ink);
+  font-size: 14px;
+  margin: 3px 0 6px;
+}
+.curve-methods p {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  color: var(--soft-ink);
+}
+.curve-eq {
+  display: grid;
+  gap: 4px;
+  font:
+    15px/1.5 Georgia,
+    serif;
+  padding: 9px 12px;
+  margin: 8px 0;
+  background: var(--teal-surface);
+  color: var(--ink);
+  border-radius: 7px;
+}
+.curve-methods .curve-check {
+  padding: 7px 10px;
+  border-left: 2px solid var(--accent-line);
+  background: var(--surface);
+}
+.curve-references {
+  padding: 5px 0 14px;
+}
+.curve-references ul {
+  margin: 5px 0 10px;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 4px 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 305px), 1fr));
+}
+.curve-methods .curve-references a {
+  font-size: 13px;
+  display: inline;
+  white-space: normal;
+}
+.curve-references a svg {
+  vertical-align: middle;
+}

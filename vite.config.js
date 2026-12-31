@@ -8,6 +8,17 @@ export default defineConfig(({ mode }) => ({
     target: 'es2022',
     sourcemap: false,
     outDir: mode === 'pages' ? 'web-dist' : 'dist',
-    ...(mode === 'pages' ? { assetsInlineLimit: 4096 } : {}),
+    ...(mode === 'pages'
+      ? {
+          assetsInlineLimit: 4096,
+          rollupOptions: {
+            output: {
+              manualChunks(id) {
+                if (id.endsWith('/structureCatalog.json')) return 'structures'
+              },
+            },
+          },
+        }
+      : {}),
   },
 }))

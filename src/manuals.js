@@ -1,5 +1,6 @@
 import device from '../docs/drift.md?raw'
 import scholar from '../docs/scholar.md?raw'
+import curves from '../docs/curve-digitization.md?raw'
 import analyst from '../docs/data.md?raw'
 import atom from '../docs/atom.md?raw'
 import pilot from '../docs/agents.md?raw'
@@ -9,6 +10,7 @@ import { rankDocs } from './retrieval.js'
 const docs = [
   ['Device', 'drift', device],
   ['Scholar', 'scholar', scholar],
+  ['Scholar', 'curve-digitization', curves],
   ['Analyst', 'data', analyst],
   ['Atom', 'atom', atom],
   ['Pilot', 'agents', pilot],
@@ -34,7 +36,7 @@ const docs = [
             title: page + ' · ' + section,
             text: chunk,
             page,
-            url: 'https://github.com/TMM-Group/PerovPilot/blob/v0.6.0/docs/' + name + '.md',
+            url: 'https://github.com/TMM-Group/PerovPilot/blob/v0.7.0/docs/' + name + '.md',
           })),
         )
     })

@@ -566,3 +566,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Structure library and display palettes
+
+The offline structure selection includes additional Alexandria PBE and JARVIS-DFT geometries. Attribution, dataset references, record identifiers, conversion steps and palette licensing are in [Structure sources](docs/structure-sources.md). WMD structures are retrieved from their upstream repository on request. Materials Project lookups use the visitor's own access credentials. Respect the original terms attached to every record. The application includes the pymatgen color table license in its [palette source](src/crystalPalette.js).
+
+## Curve digitization
+
+PerovPilot uses the bundled Mozilla PDF.js reader and a local implementation of axis calibration and curve tracing. The [method notes](docs/curve-digitization.md) distinguish the implemented algorithms from related research.

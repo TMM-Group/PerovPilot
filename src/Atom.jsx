@@ -5,7 +5,6 @@ import {
   Download,
   Copy,
   Upload,
-  Search,
   Undo2,
   Database as DatabaseIcon,
   FileUp,
@@ -13,8 +12,8 @@ import {
 } from 'lucide-react'
 import { usePP, save } from './util.js'
 import { analyzePOSCAR, examplePOSCAR, directPOSCAR, vaspInputs } from './atom.js'
-import { references } from './atomReferences.js'
-import { database, referenceLicense, displayFormula, findStructures } from './atomStructures.js'
+import StructureLibrary from './StructureLibrary.jsx'
+import { displayFormula } from './atomStructures.js'
 import { inputZip } from './atomZip.js'
 import AtomResults from './AtomResults.jsx'
 import AtomCrystal from './AtomCrystal.jsx'
@@ -22,112 +21,6 @@ import './atom.css'
 
 import { importCrystal } from './crystalImport.js'
 import { vaspGroups, vaspModes, cubicPath } from './vaspModes.js'
-
-function Database({ load }) {
-  const { t } = usePP()
-  const [query, setQuery] = useState('CsPbI₃')
-  const [busy, setBusy] = useState(false)
-  const [rows, setRows] = useState(null)
-  const [error, setError] = useState('')
-  const [selected, select] = useState(0)
-  const options = rows?.length ? rows : references
-  const current = options[selected] || options[0]
-  async function search(e) {
-    e.preventDefault()
-    setBusy(true)
-    setError('')
-    select(0)
-    try {
-      const results = await findStructures(query)
-      setRows(results)
-      if (!results.length) setError(t('No supported ordered structures found.', '未找到可用的有序晶体结构。'))
-    } catch (e) {
-      setRows(null)
-      setError(
-        t('Lookup failed. Offline records below. ', '查询失败，下方可选离线条目。') +
-          atomMessage(e.message, t),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <>
-      <form className="atom-query" onSubmit={search}>
-        <label>
-          {t('Formula · Alexandria PBE', '化学式 · Alexandria PBE')}
-          <input
-            value={query}
-            disabled={busy}
-            spellCheck={false}
-            onChange={(e) => {
-              setQuery(e.target.value)
-              setRows(null)
-              select(0)
-              setError('')
-            }}
-          />
-        </label>
-        <button className="outline" disabled={busy || !query.trim()}>
-          <Search size={16} />
-          {busy ? t('Searching…', '正在检索…') : t('Search', '查询')}
-        </button>
-      </form>
-      <small className="muted">
-        {t(
-          'Only the reduced formula is sent. Search CH₆NPbI₃ for MAPbI₃.',
-          '在线查询仅发送最简化学式。检索 MAPbI₃ 请填 CH₆NPbI₃。',
-        )}
-      </small>
-      {error && <small role="alert">{error}</small>}
-      <label>
-        {rows?.length ? t('Online candidates', '在线候选结构') : t('Offline references', '离线参考结构')} ·{' '}
-        {options.length}
-        <select value={selected} disabled={busy} onChange={(e) => select(+e.target.value)}>
-          {options.map((row, i) => (
-            <option title={row.id} key={row.id} value={i}>
-              {displayFormula(row.formula)} · {t('SG', '空间群')} {row.group || '—'} · {row.nsites}{' '}
-              {t('sites', '原子')}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="row">
-        <button
-          className="primary"
-          disabled={busy}
-          onClick={() =>
-            load({ text: current.text, name: current.id, source: current.id, databaseGroup: current.group })
-          }
-        >
-          {t('Load structure', '载入结构')}
-          <ArrowRight size={15} />
-        </button>
-        {rows?.length > 0 && (
-          <button
-            className="link"
-            onClick={() => {
-              setRows(null)
-              select(0)
-            }}
-          >
-            {t('Offline list', '离线列表')}
-          </button>
-        )}
-      </div>
-      <small className="muted">
-        <a href={database + '/' + current.id} target="_blank" rel="noreferrer">
-          {current.id}
-        </a>{' '}
-        · Alexandria PBE · Schmidt et al. ·{' '}
-        <a href={referenceLicense} target="_blank" rel="noreferrer">
-          CC BY 4.0
-        </a>{' '}
-        · {t('Converted to POSCAR. Verify phase and symmetry.', '已转为 POSCAR。请核对物相与对称性。')}
-      </small>
-    </>
-  )
-}
 
 function InputFiles({ files }) {
   const { t, notify } = usePP()
@@ -426,6 +319,7 @@ export default function Atom() {
   const { cell, error } = React.useMemo(() => {
     try {
       const cell = analyzePOSCAR(text)
+      if (atomFile?.layer) cell.layer = true
       if (atomFile?.nonPeriodic) {
         cell.nonPeriodic = true
         for (const s of cell.sites) s.cart = s.cart.map((x, i) => x + atomFile.offset[i])
@@ -560,14 +454,14 @@ export default function Atom() {
               <DatabaseIcon size={17} />
               {t('Structure library', '结构库')}
             </h3>
-            <Database load={load} />
+            <StructureLibrary load={load} />
           </section>
         </div>
         <section className="card flow atom-inspector">
           <div className="row atom-viewhead">
             <div>
               <h3>
-                {cell ? displayFormula(cell.formula) : 'POSCAR'}
+                {cell ? displayFormula(atomFile?.displayFormula || cell.formula) : 'POSCAR'}
                 {cell && (
                   <span>
                     {cell.sites.length} {t('sites', '个位点')}

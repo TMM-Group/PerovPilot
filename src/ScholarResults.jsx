@@ -15,6 +15,7 @@ import {
 import { pdfFile } from './scholar.js'
 import { paperResults, shownValue, term, rowLabel, conditionLabel } from './paperSummary.js'
 import { evidenceCSV, deviceCSV } from './scholarEvidence.js'
+import DeviceStack from './DeviceStack.jsx'
 import { DocumentTools } from './ScholarCurve.jsx'
 import { save, usePP } from './util.js'
 import './scholar.css'
@@ -319,27 +320,7 @@ function Results({ paper }) {
             </h5>
             {stacks.length ? (
               <>
-                <div className="sch-schematic">
-                  {stacks[0].layers.map((layer, i) => {
-                    const name =
-                      lang === 'zh'
-                        ? { glass: '玻璃', perovskite: '钙钛矿', substrate: '衬底' }[layer.toLowerCase()] ||
-                          layer
-                        : layer
-                    return (
-                      <button
-                        key={i}
-                        className={
-                          'sch-band' + (/perovskite|钙钛矿|Pb[IB]/i.test(layer) ? ' sch-absorber' : '')
-                        }
-                        onClick={() => inspect(stacks[0])}
-                        title={layer}
-                      >
-                        {name}
-                      </button>
-                    )
-                  })}
-                </div>
+                <DeviceStack layers={stacks[0].layers} inspect={() => inspect(stacks[0])} />
                 <div className="row">
                   <small>{t('First layer at the bottom · not to scale', '首层在下，厚度仅示意')}</small>
                   <Source row={stacks[0]} inspect={inspect} />
@@ -403,6 +384,17 @@ function Results({ paper }) {
 function Publication({ paper: p }) {
   const { t } = usePP()
   const [tools, setTools] = useState(null)
+  const opened = React.useRef(new Set())
+  const open = (key) => {
+    opened.current.add(key)
+    setTools(key)
+  }
+  const modes = [
+    ['jv', t('Digitize J–V / I–V', '提取 J–V / I–V 曲线')],
+    ['age', t('Digitize lifetime', '提取寿命曲线')],
+  ].filter(([kind]) =>
+    p.documents?.some((doc) => doc.pdf || doc.tables?.some((table) => (table.kind || 'jv') === kind)),
+  )
   const [authors, expand] = useState(false)
   return (
     <article className="sch-publication">
@@ -439,29 +431,39 @@ function Publication({ paper: p }) {
             .join(' · ')}
         </small>
       )}
-      {p.documents?.some((doc) => doc.pdf || doc.tables.length > 0) && (
+      {modes.length > 0 && (
         <div className="sch-modes">
           <button aria-pressed={!tools} onClick={() => tools && setTools(false)}>
             {t('Results', '解析结果')}
           </button>
-          <button aria-pressed={!!tools} onClick={() => setTools(true)}>
-            {t('Digitize J–V / I–V', '提取 J–V / I–V 曲线')}
-          </button>
+          {modes.map(([key, name]) => (
+            <button key={key} aria-pressed={tools === key} onClick={() => open(key)}>
+              {name}
+            </button>
+          ))}
         </div>
       )}
       {!tools && (!!p.evidence?.length || !!p.documents?.length) && <Results paper={p} />}
-      <div hidden={!tools}>
-        {tools !== null &&
-          p.documents?.map((doc, i) => (
-            <DocumentTools
-              doc={doc}
-              paper={p}
-              key={doc.source}
-              initial={i === 0}
-              single={p.documents.length === 1}
-            />
-          ))}
-      </div>
+      {modes.map(([kind]) => {
+        if (!opened.current.has(kind)) return null
+        const docs = p.documents.filter(
+          (doc) => doc.pdf || doc.tables?.some((table) => (table.kind || 'jv') === kind),
+        )
+        return (
+          <div key={kind} hidden={tools !== kind}>
+            {docs.map((doc, i) => (
+              <DocumentTools
+                doc={doc}
+                kind={kind}
+                paper={p}
+                key={doc.source + kind}
+                initial={i === 0}
+                single={docs.length === 1}
+              />
+            ))}
+          </div>
+        )
+      })}
       {p.abstract && (
         <details className="sch-extra">
           <summary>{t('Abstract', '摘要')}</summary>

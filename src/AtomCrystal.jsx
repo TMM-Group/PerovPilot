@@ -25,6 +25,7 @@ import {
 } from './atomView.js'
 
 import { paintCrystal, crystalSVG } from './crystalDrawing.js'
+import { palettes } from './crystalPalette.js'
 import './crystalView.css'
 
 const fmt = (xs) => xs.map((x) => +x.toFixed(4)).join(' · ')
@@ -59,7 +60,7 @@ function SpaceGroup({ cell, databaseGroup }) {
     : undefined
   return (
     <div className="atom-group" title={title}>
-      <dt>{t('Space group', '空间群')}</dt>
+      <dt>{cell.layer ? t('3D space group', '三维空间群') : t('Space group', '空间群')}</dt>
       <dd aria-live="polite">
         {group
           ? group.symbol + ' · ' + group.number
@@ -72,7 +73,8 @@ function SpaceGroup({ cell, databaseGroup }) {
               : null}
         {db && group !== undefined && db !== group?.number && (
           <span>
-            {group && ' · '}Alexandria #{db}
+            {group && ' · '}
+            {t('Source', '数据库')} #{db}
           </span>
         )}
       </dd>
@@ -89,7 +91,9 @@ export default function AtomCrystal({ cell, databaseGroup }) {
   const [view, rotate] = useState(initialView)
   const [zoom, scale] = useState(1)
   const [selection, select] = useState(null)
-  const [colors, recolor] = useState({})
+  const [overrides, recolor] = useState({})
+  const [palette, setPalette] = useState('PerovPilot')
+  const colors = { ...palettes[palette], ...overrides }
   const [representation, setStyle] = useState('sticks')
   const [repeat, setRepeat] = useState(1)
   const [measuring, measure] = useState(false)
@@ -111,8 +115,11 @@ export default function AtomCrystal({ cell, databaseGroup }) {
     picks,
     measuring,
     colors,
+    palette,
   }
-  const radius = { sticks: 1.03, octahedra: 0.79, spheres: 2.3, wire: 0.38 }[style]
+  const radius =
+    { sticks: 1.03, octahedra: 0.79, spheres: 2.3, wire: 0.38 }[style] *
+    (palette === 'VESTA' ? 0.87 : palette === 'Jmol' ? 1.1 : 1)
   const frame = useMemo(
     () =>
       projectCrystal(
@@ -135,12 +142,12 @@ export default function AtomCrystal({ cell, databaseGroup }) {
     rotate((rows) => orbit(rows, horizontal, vertical))
   }
   function reset() {
-    orient('3D')
+    orient(cell.layer ? 'abc'[model.layerAxis] : '3D')
     select(null)
   }
   useLayoutEffect(() => {
     reset()
-    setRepeat(1)
+    setRepeat(cell.layer ? 3 : 1)
   }, [cell])
   useLayoutEffect(() => {
     const node = canvas.current
@@ -264,6 +271,18 @@ export default function AtomCrystal({ cell, databaseGroup }) {
                 <option value="spheres">{t('Spheres', '球体模型')}</option>
                 <option value="wire">{t('Wireframe', '线框模型')}</option>
               </select>
+              <select
+                aria-label={t('Visual style', '可视化风格')}
+                value={palette}
+                onChange={(e) => {
+                  setPalette(e.target.value)
+                  recolor({})
+                }}
+              >
+                <option value="PerovPilot">PerovPilot</option>
+                <option value="VESTA">VESTA</option>
+                <option value="Jmol">Jmol</option>
+              </select>
               {crystal && (
                 <select
                   aria-label={t('Display cells', '显示晶胞数')}
@@ -276,8 +295,12 @@ export default function AtomCrystal({ cell, databaseGroup }) {
                 >
                   <option value={1}>{t('One cell', '单胞')}</option>
                   {[2, 3].map((n) => (
-                    <option key={n} value={n} disabled={cell.sites.length * n ** 3 > previewLimit}>
-                      {[n, n, n].join('×')}
+                    <option
+                      key={n}
+                      value={n}
+                      disabled={cell.sites.length * n ** (cell.layer ? 2 : 3) > previewLimit}
+                    >
+                      {[0, 1, 2].map((i) => (i === model.layerAxis ? 1 : n)).join('×')}
                     </option>
                   ))}
                 </select>
@@ -323,11 +346,11 @@ export default function AtomCrystal({ cell, databaseGroup }) {
                     type="color"
                     aria-label={t('Color for ', '元素颜色 · ') + symbol}
                     value={colors[symbol] || color}
-                    onChange={(e) => recolor({ ...colors, [symbol]: e.target.value })}
+                    onChange={(e) => recolor({ ...overrides, [symbol]: e.target.value })}
                   />
                 </label>
               ))}
-              {Object.keys(colors).length > 0 &&
+              {Object.keys(overrides).length > 0 &&
                 action(t('Reset colors', '重置颜色'), RotateCcw, () => recolor({}))}
             </div>
             <button

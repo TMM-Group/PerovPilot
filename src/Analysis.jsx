@@ -34,8 +34,9 @@ export function AnalysisPlot({ s }) {
       : a.field === 'pce'
         ? 'PCE (%)'
         : t('Retention (%)', '保持率 (%)')
-  const curve = relative && !eqe ? a.curve.map(({ v, j }) => ({ v, j: (100 * j) / a.initial })) : a.curve
-  const hours = (x) => (x === null ? t('Not reached', '未达到') : fmt(x) + ' h')
+  const curve = relative && !eqe ? a.curve.map((p) => ({ ...p, j: (100 * p.j) / a.initial })) : a.curve
+  const hours = (x, uncertain) =>
+    uncertain ? t('Gap · verify', '跨缺口，待核实') : x === null ? t('Not reached', '未达到') : fmt(x) + ' h'
   return (
     <section className="card flow analysis-plot">
       <div className="row">
@@ -79,16 +80,17 @@ export function AnalysisPlot({ s }) {
               <b>{t('Retention', '保持率')}</b> {fmt(a.retention)}%
             </span>
             <span>
-              <b>T₉₀</b> {hours(a.t90)}
+              <b>T₉₀</b> {hours(a.t90, a.t90Uncertain)}
             </span>
             <span>
-              <b>T₈₀</b> {hours(a.t80)}
+              <b>T₈₀</b> {hours(a.t80, a.t80Uncertain)}
             </span>
           </>
         )}
       </div>
       <Plot
         key={axis}
+        fitY={!eqe}
         xLabel={eqe ? t('Wavelength (nm)', '波长 (nm)') : t('Time (h)', '时间 (h)')}
         yLabel={axis}
         series={[{ curve }]}

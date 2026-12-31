@@ -311,8 +311,8 @@ export function RuntimeSettings() {
             )}
           </p>
           <div className="inline">
-            <a href={repo + '/releases/tag/v0.6.0'} target="_blank" rel="noreferrer">
-              {t('Download v0.6.0', '下载 v0.6.0')}
+            <a href={repo + '/releases/tag/v0.7.0'} target="_blank" rel="noreferrer">
+              {t('Download v0.7.0', '下载 v0.7.0')}
               <ArrowUpRight size={15} />
             </a>
             <a href={repo + '/blob/main/docs/quickstart.zh-CN.md'} target="_blank" rel="noreferrer">

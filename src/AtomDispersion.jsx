@@ -184,7 +184,8 @@ export default function AtomDispersion({ data, phonon, zero = 0, yLabel, xLabel 
       <div className="atom-range inline">
         {data.spin === 2 && (
           <span>
-            <b style={{ color: '#067e71' }}>↑</b> <b style={{ color: '#8954b4' }}>↓</b>
+            <b style={{ color: 'var(--series-0, #067e71)' }}>↑</b>{' '}
+            <b style={{ color: 'var(--series-1, #8954b4)' }}>↓</b>
           </span>
         )}
         <label>

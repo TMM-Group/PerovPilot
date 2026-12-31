@@ -1,7 +1,7 @@
 .scholar-doc {
   margin-top: 14px;
   padding: 14px;
-  background: #f5f9fb;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 10px;
 }
@@ -194,7 +194,7 @@
   color: inherit;
 }
 .sch-data thead {
-  background: #f5f8fa;
+  background: var(--surface);
 }
 .sch-data th,
 .sch-data td {
@@ -217,10 +217,10 @@
   border-bottom: none;
 }
 .sch-data tr:hover td {
-  background: #f6fbfa;
+  background: var(--teal-surface);
 }
 .sch-missing {
-  color: #8d9baa;
+  color: var(--dim);
 }
 .sch-source {
   white-space: nowrap;
@@ -248,12 +248,12 @@
 .sch-chain span {
   padding: 4px 8px;
   border-radius: 5px;
-  background: #edf6f4;
+  background: var(--teal-surface);
   font-size: 13px;
-  color: #1a514e;
+  color: var(--green);
 }
 .sch-chain > svg {
-  color: #849897;
+  color: var(--dim);
 }
 .sch-groups {
   display: grid;
@@ -284,7 +284,7 @@
   font-size: 12px;
 }
 .sch-line + .sch-line {
-  border-top: 1px solid #edf1f4;
+  border-top: 1px solid var(--line);
 }
 .sch-extra {
   font-size: 13px;
@@ -309,7 +309,7 @@
 .sch-citation p {
   padding: 12px 14px;
   margin: 12px 0;
-  background: #f3f7fa;
+  background: var(--neutral);
   border-radius: 7px;
   font-size: 14px;
 }
@@ -339,7 +339,7 @@
 }
 .scholar-doc {
   margin-top: 14px;
-  background: #f9fbfc;
+  background: var(--surface);
   padding: 9px 12px;
 }
 .scholar-doc > .row > small {
@@ -449,17 +449,17 @@
   gap: 6px;
   padding: 10px 13px;
   margin-top: 10px;
-  background: #f0faf7;
+  background: var(--teal-surface);
   border-left: 3px solid #0f9482;
   border-radius: 6px;
-  color: #165952;
+  color: var(--green);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 .sch-receipt.sch-error {
-  background: #fff6ef;
+  background: var(--warn-bg);
   border-color: #c96023;
-  color: #963e11;
+  color: var(--warn-ink);
 }
 .sch-receipt div,
 .sch-receipt div span,
@@ -475,7 +475,7 @@
   gap: 4px;
 }
 .sch-receipt div + div span {
-  border-left: 1px solid #a9cec4;
+  border-left: 1px solid var(--accent-line);
   padding-left: 10px;
 }
 .sch-modes {
@@ -521,45 +521,6 @@
   min-height: 28px;
   flex-wrap: wrap;
 }
-.sch-schematic {
-  display: flex;
-  flex-direction: column-reverse;
-  gap: 2px;
-  margin: 0 5px 6px 0;
-}
-.sch-schematic .sch-band {
-  border: none;
-  border-radius: 3px 5px 3px 3px;
-  padding: 3px 8px;
-  min-height: 21px;
-  font-size: 12px;
-  color: #294966;
-  background: #dfecf9;
-}
-.sch-schematic .sch-band:nth-child(2n) {
-  background: #cfeee8;
-  color: #155c56;
-}
-.sch-schematic .sch-band:nth-child(3n) {
-  background: #f8e7cc;
-  color: #7d4a0d;
-}
-.sch-schematic .sch-band:first-child {
-  background: #edf1f4;
-  color: #435573;
-}
-.sch-schematic .sch-band:last-child {
-  background: #798a9e;
-  color: white;
-}
-.sch-schematic .sch-band.sch-absorber {
-  background: #e6def8;
-  color: #473877;
-  min-height: 31px;
-}
-.sch-schematic .sch-band:hover {
-  box-shadow: 0 0 0 1px #15806c inset;
-}
 .sch-stage {
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr);
@@ -577,16 +538,16 @@
   flex-wrap: wrap;
 }
 .sch-stage-value {
-  color: #475c72;
+  color: var(--soft-ink);
 }
 .sch-op {
   display: grid;
   place-items: center;
-  background: #e6effb;
+  background: var(--blue-bg);
   border-radius: 50%;
   width: 26px;
   height: 26px;
-  color: #42669a;
+  color: var(--blue);
 }
 .sch-step {
   grid-template-columns: clamp(68px, 29%, 98px) minmax(0, 1fr);
@@ -594,11 +555,11 @@
   gap: 12px;
 }
 .sch-step + .sch-step {
-  border-top: 1px solid #e7edee;
+  border-top: 1px solid var(--line);
 }
 .sch-step .sch-op {
   justify-self: center;
-  background: #dcf3ed;
+  background: var(--ctrl-focus);
   color: var(--green);
 }
 .sch-method {
@@ -607,7 +568,7 @@
 }
 .sch-retain {
   margin-top: 5px;
-  background: #eaf1f6;
+  background: var(--neutral);
   border-radius: 3px;
   overflow: hidden;
 }
@@ -679,7 +640,7 @@
 }
 .sch-traces button[aria-pressed='true'] {
   border-color: var(--green);
-  background: #eefaf6;
+  background: var(--teal-surface);
   color: var(--green);
 }
 .sch-plot-controls {
@@ -748,7 +709,7 @@
   padding: 10px 12px 6px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: white;
+  background: var(--panel);
 }
 .sch-replot .row,
 .sch-readout.row {
@@ -800,7 +761,7 @@
 }
 .sch-metrics strong {
   font-size: 16px;
-  color: #132a3b;
+  color: var(--ink);
 }
 .sch-metrics > span:last-child strong {
   color: var(--green);
@@ -814,8 +775,8 @@
   flex-basis: 100%;
 }
 .scholar-doc .sch-issue {
-  color: #914315;
-  background: #fff2e3;
+  color: var(--warn-ink);
+  background: var(--warn-bg);
   padding: 7px 9px;
   border-radius: 6px;
 }
@@ -943,5 +904,37 @@
   .sch-conditions + .sch-conditions {
     border-left: none;
     border-top: 1px solid var(--line);
+  }
+}
+.sch-plot-controls .scholar-axes.sch-age-axes {
+  grid-template-columns: minmax(116px, 1.7fr) repeat(2, minmax(0, 1fr));
+}
+.sch-metrics.sch-lifetime > span {
+  gap: 2px 6px;
+}
+.sch-lifetime strong {
+  color: var(--text, inherit);
+  font-size: 15px;
+}
+
+@container (min-width: 870px) and (max-width: 1079px) {
+  .sch-plot-layout.sch-age {
+    grid-template-areas: 'tools figure';
+  }
+  .sch-plot-layout.sch-age:has(.scholar-review) {
+    grid-template-areas: 'tools figure' 'review plot';
+  }
+  .sch-age .sch-figure {
+    grid-area: figure;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .sch-age :is(.scholar-viewport, .sch-plot-status) {
+    grid-area: auto;
+  }
+  .sch-age .sch-plot-status {
+    border: none;
+    padding: 0;
   }
 }

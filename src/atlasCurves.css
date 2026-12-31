@@ -4,7 +4,7 @@
 }
 .atlas-table .atlas-expanded td {
   white-space: normal;
-  background: #f4faf9;
+  background: var(--teal-surface);
   padding: 15px;
 }
 .atlas-device-detail {

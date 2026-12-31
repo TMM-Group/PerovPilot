@@ -19,26 +19,51 @@ const swatches = {
 const rest = ['#bc4c88', '#187aa3', '#a27e27', '#567690', '#608442', '#bf6762']
 const dot = (v, w) => v[0] * w[0] + v[1] * w[1] + v[2] * w[2]
 
+// Identify the vacuum by its real thickness normal to each pair of lattice
+// planes. Several JARVIS entries use a permuted or oblique cell.
+function layerGap(cell) {
+  const gaps = cell.lattice.map((_, axis) => {
+    const positions = cell.sites
+      .map((site) => site.frac[axis] - Math.floor(site.frac[axis]))
+      .sort((a, b) => a - b)
+    const area = Math.hypot(...cross(cell.lattice[(axis + 1) % 3], cell.lattice[(axis + 2) % 3]))
+    let gap = 0,
+      mid = 0
+    for (const [i, x] of positions.entries()) {
+      const step = (positions[i + 1] ?? positions[0] + 1) - x
+      if (step > gap) {
+        gap = step
+        mid = x + step / 2
+      }
+    }
+    return { axis, mid, depth: (gap * cell.volume) / area }
+  })
+  return gaps.sort((a, b) => b.depth - a.depth)[0]
+}
+
 export function buildCrystal(cell, periodic = true, repeat = 1) {
   if (cell.nonPeriodic) {
     periodic = false
     repeat = 1
   }
   // Tile only the view, keeping the physical cell for symmetry, inputs and measurements.
-  if (![1, 2, 3].includes(repeat) || cell.sites.length * repeat ** 3 > previewLimit) repeat = 1
+  const layer = cell.layer ? layerGap(cell) : null
+  if (![1, 2, 3].includes(repeat) || cell.sites.length * repeat ** (layer ? 2 : 3) > previewLimit) repeat = 1
+  const counts = [0, 1, 2].map((axis) => (layer?.axis === axis ? 1 : repeat))
   const colors = new Map([...new Set(cell.species)].map((e, i) => [e, swatches[e] || rest[i % rest.length]]))
   const center = (frac) =>
-    cell.lattice[0].map((_, j) => frac.reduce((x, f, i) => x + (f - repeat / 2) * cell.lattice[i][j], 0))
+    cell.lattice[0].map((_, j) => frac.reduce((x, f, i) => x + (f - counts[i] / 2) * cell.lattice[i][j], 0))
   const corners = Array.from({ length: 8 }, (_, i) =>
-    center([i & 1, (i >> 1) & 1, (i >> 2) & 1].map((x) => x * repeat)),
+    center([i & 1, (i >> 1) & 1, (i >> 2) & 1].map((x, i) => x * counts[i])),
   )
   const atoms = []
   for (const [i, site] of cell.sites.slice(0, previewLimit).entries()) {
-    const faces = site.frac.map((x) => {
+    const faces = site.frac.map((x, axis) => {
       if (cell.nonPeriodic) return [x]
+      if (layer?.axis === axis) return [x - Math.floor(x - layer.mid) - layer.mid]
       const f = x - Math.floor(x)
       const edge = f < 1e-8 || 1 - f < 1e-8
-      return Array.from({ length: repeat + Number(edge && periodic) }, (_, n) => n + (edge ? 0 : f))
+      return Array.from({ length: counts[axis] + Number(edge && periodic) }, (_, n) => n + (edge ? 0 : f))
     })
     for (const a of faces[0])
       for (const b of faces[1])
@@ -46,7 +71,7 @@ export function buildCrystal(cell, periodic = true, repeat = 1) {
           atoms.push({
             id: atoms.length,
             site: i + 1,
-            frac: [a, b, c],
+            frac: [a, b, c].map((x, axis) => (layer?.axis === axis ? site.frac[axis] : x)),
             cart: site.cart,
             element: site.element,
             point: center([a, b, c]),
@@ -80,7 +105,17 @@ export function buildCrystal(cell, periodic = true, repeat = 1) {
   }
   const axes = cell.lattice.map((v, i) => v.map((a) => a / cell.lengths[i]))
   const faces = octahedra(atoms, bonds)
-  return { atoms, colors, bonds, corners, axes, repeat, faces, nonPeriodic: cell.nonPeriodic }
+  return {
+    atoms,
+    colors,
+    bonds,
+    corners,
+    axes,
+    repeat,
+    layerAxis: layer?.axis,
+    faces,
+    nonPeriodic: cell.nonPeriodic,
+  }
 }
 
 // Rows are right, down, and toward the observer. Rotations are relative

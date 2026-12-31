@@ -33,7 +33,7 @@
   padding: 2px 9px 4px 6px;
   margin: 0 -9px 0 -6px;
   scrollbar-width: thin;
-  scrollbar-color: #b5c5d0 transparent;
+  scrollbar-color: var(--track) transparent;
   scroll-padding: 8px;
 }
 .device-fields.flow,
@@ -94,7 +94,7 @@
 .device-submit {
   display: grid;
   gap: 7px;
-  background: white;
+  background: var(--panel);
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
@@ -141,7 +141,7 @@
   background: transparent;
 }
 .device-views button:hover {
-  background: #f0f9f7;
+  background: var(--teal-surface);
 }
 .device-views button[aria-pressed='true'] {
   color: var(--green);
@@ -206,7 +206,7 @@
   padding: 12px 14px;
   max-height: 46dvh;
   overflow-y: auto;
-  background: #f5f8fa;
+  background: var(--surface);
   border-radius: 6px;
 }
 .device-strip {
@@ -234,16 +234,16 @@
   font-size: 12px;
 }
 .device-layers .p-film {
-  background: #feead1;
-  color: #854006;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
 }
 .device-layers .n-film {
-  background: #d8f5ef;
-  color: #076353;
+  background: var(--ctrl-focus);
+  color: var(--green);
 }
 .device-layers .active-film {
-  background: #e9e1fa;
-  color: #573592;
+  background: var(--violet-bg);
+  color: var(--violet);
 }
 .device-add {
   display: flex;
@@ -352,7 +352,7 @@
     max-height: var(--panel-limit);
     overflow-y: auto;
     scrollbar-width: thin;
-    scrollbar-color: #b5c5d0 transparent;
+    scrollbar-color: var(--track) transparent;
   }
   .device-output > .device-results > * {
     flex-shrink: 0;

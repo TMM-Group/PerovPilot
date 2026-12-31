@@ -57,7 +57,23 @@ function render(draw, model, frame, { width, height }, options) {
       const width = style === 'wire' ? 1.8 : Math.max(1, Math.min(a.r, b.r) * 0.44)
       const start = { x: a.x + dx * a.r * 0.94, y: a.y + dy * a.r * 0.94 }
       const end = { x: b.x - dx * b.r * 0.94, y: b.y - dy * b.r * 0.94 }
-      draw.line(start, end, style === 'wire' ? '#65778d' : steel, width)
+      if (options.palette === 'Jmol') {
+        const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
+        for (const [atom, point] of [
+          [a, start],
+          [b, end],
+        ]) {
+          const color = colors[atom.element] || atom.color
+          draw.line(point, mid, [shade(color, 0.65), color, shade(color, 0.65)], width)
+        }
+      } else {
+        draw.line(
+          start,
+          end,
+          style === 'wire' ? '#65778d' : steel,
+          options.palette === 'VESTA' ? width * 0.73 : width,
+        )
+      }
       continue
     }
     const { x, y, r, element, id } = obj

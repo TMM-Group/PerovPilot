@@ -144,12 +144,21 @@ function ticks(min, max, n = 5) {
   )
 }
 const num = (x) => (Number.isFinite(x) ? +x.toPrecision(4) : '—')
+function lineSegments(curve) {
+  const parts = []
+  for (const point of curve) {
+    if (point.breakBefore || !parts.length) parts.push([])
+    parts.at(-1).push(point)
+  }
+  return parts
+}
 export function Plot({
   series,
   xLabel = 'V (V)',
   yLabel = 'J (mA cm⁻²)',
   mpp,
   scatter = false,
+  fitY = false,
   residual = false,
   tall = false,
 }) {
@@ -158,7 +167,7 @@ export function Plot({
   if (!all.length) return null
   let u = scatter ? Infinity : 0,
     v = -Infinity,
-    l = scatter ? Infinity : 0,
+    l = scatter || fitY ? Infinity : 0,
     h = -Infinity
   for (const p of all) {
     u = Math.min(u, p.v)
@@ -239,22 +248,22 @@ export function Plot({
           />
         )}
         {series.map(({ curve }, i) =>
-          scatter ? (
-            curve
-              .filter((_, i) => i % Math.ceil(curve.length / 2500) === 0)
-              .map((p, k) => (
-                <circle key={k} cx={x(p.v)} cy={y(p.j)} r="3.4" fill={colors[i]} opacity=".63" />
-              ))
-          ) : (
-            <polyline
-              key={i}
-              points={curve.map((p) => x(p.v) + ',' + y(p.j)).join(' ')}
-              stroke={colors[i]}
-              strokeLinecap="round"
-              fill="none"
-              strokeWidth={series.length === 1 ? 3.3 : 2.3}
-            />
-          ),
+          scatter
+            ? curve
+                .filter((_, i) => i % Math.ceil(curve.length / 2500) === 0)
+                .map((p, k) => (
+                  <circle key={k} cx={x(p.v)} cy={y(p.j)} r="3.4" fill={colors[i]} opacity=".63" />
+                ))
+            : lineSegments(curve).map((part, k) => (
+                <polyline
+                  key={i + '-' + k}
+                  points={part.map((p) => x(p.v) + ',' + y(p.j)).join(' ')}
+                  stroke={colors[i]}
+                  strokeLinecap="round"
+                  fill="none"
+                  strokeWidth={series.length === 1 ? 3.3 : 2.3}
+                />
+              )),
         )}
         {!hover && mpp && (
           <g transform={'translate(' + x(mpp.vmp) + ' ' + y(mpp.jmp) + ')'}>
@@ -288,7 +297,7 @@ export function Plot({
         <div className="legend">
           {series.map((s, i) => (
             <span key={i}>
-              <i style={{ background: colors[i] }} />
+              <i style={{ background: `var(--series-${i}, ${colors[i]})` }} />
               {s.label}
             </span>
           ))}

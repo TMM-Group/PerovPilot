@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #fff;
+  background: var(--panel);
 }
 .shell .page-Pilot {
   flex: 1;
@@ -29,7 +29,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #ccd7db transparent;
+  scrollbar-color: var(--track) transparent;
   overflow-wrap: anywhere;
 }
 .messages .intro {
@@ -61,8 +61,8 @@
   margin-top: 17px;
 }
 .prompts button {
-  border: 1px solid #e2e8e9;
-  background: #fff;
+  border: 1px solid var(--line);
+  background: var(--panel);
   justify-content: flex-start;
   gap: 11px;
   text-align: left;
@@ -74,8 +74,8 @@
   border-radius: 12px;
 }
 .prompts button:hover {
-  background: #f6fbfa;
-  border-color: #bddcd5;
+  background: var(--teal-surface);
+  border-color: var(--accent-line);
 }
 .prompts button svg:last-child {
   margin-left: auto;
@@ -101,11 +101,11 @@
   max-width: 84%;
   padding: 10px 17px;
   margin: 0 0 22px auto;
-  background: #f0f3f4;
+  background: var(--neutral);
   border-radius: 17px 17px 5px 17px;
   line-height: 1.65;
   font-size: 15.5px;
-  color: #1e292d;
+  color: var(--ink);
 }
 .answer-label {
   display: flex;
@@ -129,15 +129,15 @@
 .provider-name {
   font-size: 13px;
   line-height: 16px;
-  color: #526169;
-  border-left: 1px solid #d3dcde;
+  color: var(--soft-ink);
+  border-left: 1px solid var(--line);
   padding-left: 11px;
 }
 .answer {
   margin-left: 39px;
   font-size: 15.5px;
   line-height: 1.75;
-  color: #1c2a31;
+  color: var(--ink);
 }
 .answer > p {
   white-space: pre-wrap;
@@ -163,7 +163,7 @@
 }
 .answer code {
   font-size: 0.92em;
-  background: #f2f5f6;
+  background: var(--neutral);
   padding: 2px 4px;
   border-radius: 5px;
 }
@@ -182,8 +182,8 @@
   vertical-align: top;
 }
 .chat-table th {
-  color: #24323a;
-  background: #f3f6f7;
+  color: var(--ink);
+  background: var(--neutral);
   font-weight: 580;
 }
 .chat-table tr:last-child td {
@@ -224,7 +224,7 @@
   margin: 5px 0 0;
   border: 1px solid var(--line);
   border-radius: 10px;
-  color: #4c5b65;
+  color: var(--soft-ink);
 }
 .grounding div p {
   white-space: pre-wrap;
@@ -239,11 +239,11 @@
   margin-bottom: 6px;
 }
 .answer .copy-answer {
-  color: #718288;
+  color: var(--dim);
 }
 .answer .warning {
   display: block;
-  color: #8d5a16;
+  color: var(--warn-ink);
   margin: 8px 0;
 }
 .answer .warning .link {
@@ -273,12 +273,12 @@
   width: var(--dialog);
   margin: auto;
   padding: 12px 0 max(24px, env(safe-area-inset-bottom));
-  background: #fff;
+  background: var(--panel);
 }
 .prompt {
   border-radius: 23px;
-  background: white;
-  border: 1px solid #d8e0e2;
+  background: var(--panel);
+  border: 1px solid var(--line);
   padding: 9px 12px;
   box-shadow:
     0 4px 16px #12252c0c,
@@ -288,7 +288,7 @@
     border-color 0.15s;
 }
 .prompt:focus-within {
-  border-color: #9fc9c0;
+  border-color: var(--accent-line);
   box-shadow:
     0 3px 16px #16392f0e,
     0 1px 4px #16392f0a;
@@ -316,7 +316,7 @@
   margin: 0;
 }
 .prompt .write-line textarea::placeholder {
-  color: #79878d;
+  color: var(--dim);
 }
 .prompt button.send,
 .prompt button.attach,
@@ -345,7 +345,7 @@
   gap: 6px;
   font-size: 13px;
   margin: 4px 3px 8px;
-  background: #f2f6f6;
+  background: var(--neutral);
   width: fit-content;
   max-width: 96%;
   padding: 3px 5px 3px 10px;
@@ -446,7 +446,7 @@
   flex-wrap: wrap;
   font-size: 13px;
   font-weight: 550;
-  color: #425962;
+  color: var(--soft-ink);
 }
 .web-refs header small {
   font-size: 12px;
@@ -468,7 +468,7 @@
   text-align: center;
   line-height: 21px;
   border-radius: 6px;
-  background: #e8f5f1;
+  background: var(--ctrl-focus);
 }
 .web-ref b {
   display: -webkit-box;
@@ -477,7 +477,7 @@
   overflow: hidden;
   font-size: 14px;
   font-weight: 500;
-  color: #1a3a43;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .web-ref small {

@@ -39,8 +39,8 @@ function frames(dark, w, h) {
     for (const s of bars) {
       const bottom = Math.round((s.y + s.end) / 2)
       if (
-        bottom - top < (r.b - r.x) * 0.28 ||
-        bottom - top < 85 ||
+        bottom - top < (r.b - r.x) * 0.09 ||
+        bottom - top < 72 ||
         bottom - top > (r.b - r.x) * 1.6 ||
         Math.abs(r.x - s.x) > 15 ||
         Math.abs(r.b - s.b) > 15
@@ -160,11 +160,11 @@ function labelsForFrame(dark, frame, templates) {
       for (let i = l; i < l + w; i++) if (dark(i, j)) return true
       return false
     })
-  const xs = [],
-    ys = []
+  let X, Y
   for (const [t, e] of rows(x - pad, bottom + 2, b - x + 2 * pad, pad)) {
     if (e - t < 7) continue
-    const groups = []
+    const groups = [],
+      xs = []
     for (const p of segments(dark, x - pad, t, b - x + 2 * pad, e - t)) {
       const last = groups.at(-1)?.at(-1)
       if (!last || p.x - last.x - last.w > (e - t) * 0.55) groups.push([])
@@ -172,24 +172,36 @@ function labelsForFrame(dark, frame, templates) {
     }
     for (const group of groups) {
       const v = number(group, templates)
-      if (v !== undefined) xs.push({ p: (group[0].x + group.at(-1).x + group.at(-1).w) / 2, v })
+      if (v !== undefined && group.at(-1).x + group.at(-1).w - group[0].x >= 4)
+        xs.push({ p: (group[0].x + group.at(-1).x + group.at(-1).w) / 2, v })
     }
-    break
+    X = linearScale(xs)
+    if (X) break
   }
-  for (const [t, e] of rows(x - 37, top - 14, 29, bottom - top + 20).reverse()) {
-    if (e - t < 7) continue
-    const parts = segments(dark, x - 37, t, 29, e - t)
-    const chosen = []
-    for (const p of parts.reverse()) {
-      const last = chosen[0]
-      if (last && last.x - p.x - p.w > (e - t) * 0.5) break
-      chosen.unshift(p)
+  // Dense multi-panel figures need a narrow label strip; decimal labels on
+  // wide lifetime plots need a wider one, excluding protruding tick marks.
+  for (const [pad, inset] of [
+    [37, 8],
+    [58, 17],
+    [65, 8],
+    [84, 15],
+  ]) {
+    const ys = []
+    for (const [t, e] of rows(x - pad, top - 14, pad - inset, bottom - top + 20).reverse()) {
+      if (e - t < 7) continue
+      const parts = segments(dark, x - pad, t, pad - inset, e - t)
+      const chosen = []
+      for (const p of parts.reverse()) {
+        const last = chosen[0]
+        if (last && last.x - p.x - p.w > (e - t) * 0.5) break
+        chosen.unshift(p)
+      }
+      const v = number(chosen, templates)
+      if (v !== undefined) ys.push({ p: -(t + e) / 2, v })
     }
-    const v = number(chosen, templates)
-    if (v !== undefined) ys.push({ p: -(t + e) / 2, v })
-  }
-  const X = linearScale(xs),
     Y = linearScale(ys)
+    if (Y) break
+  }
   if (!X || !Y) return
   const [a, c] = X,
     [d, f] = Y
@@ -210,90 +222,4 @@ export function rasterPanels(image) {
   return list.map((frame) => ({ frame, ...labelsForFrame(dark, frame, templates) }))
 }
 
-function hue(data, i) {
-  const r = data[i],
-    g = data[i + 1],
-    b = data[i + 2]
-  const high = Math.max(r, g, b),
-    delta = high - Math.min(r, g, b)
-  if (delta < 46 || data[i + 3] < 128) return -1
-  const angle = high === r ? (g - b) / delta : high === g ? 2 + (b - r) / delta : 4 + (r - g) / delta
-  return Math.round(angle * 60 + 360) % 360
-}
-// Curves of distinct hues. Keep only measured pixels. Do not interpolate
-// occluded stretches, or infer the identity of overlapping scans.
-export function findSeries({ data, width, height }, frame) {
-  const l = Math.max(0, Math.round(frame.x)),
-    r = Math.min(width - 1, Math.round(frame.b))
-  const t = Math.max(0, Math.round(frame.top)),
-    b = Math.min(height - 1, Math.round(frame.bottom))
-  if (r - l < 35 || b - t < 24) return []
-  const hist = new Uint32Array(36),
-    colors = []
-  for (let x = l; x <= r; x++)
-    for (let y = t; y <= b; y++) {
-      const i = 4 * (y * width + x),
-        h = hue(data, i)
-      if (h >= 0) hist[Math.round(h / 10) % 36]++
-    }
-  const delta = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
-  for (let n = 0; n < 6; n++) {
-    const k = hist.indexOf(Math.max(...hist))
-    if (hist[k] < (r - l) * 0.25) break
-    colors.push(k * 10)
-    for (let j = 0; j < 36; j++) if (delta(k * 10, j * 10) < 30) hist[j] = 0
-  }
-  const curves = []
-  for (const color of colors) {
-    const tracks = []
-    for (let x = l; x <= r; x++) {
-      const runs = []
-      for (let y = t; y <= b; y++) {
-        const h = hue(data, 4 * (y * width + x))
-        if (h === -1 || delta(h, color) > 16) continue
-        if (!runs.length || y - runs.at(-1).end > Math.max(4, (b - t) * 0.026)) runs.push({ y, end: y })
-        runs.at(-1).end = y
-      }
-      if (runs.length > 128) break
-      const candidates = tracks
-        .filter((a) => x - a.at(-1).x <= Math.max(8, (r - l) * 0.035))
-        .sort((a, b) => b.length - a.length)
-      for (const trace of candidates) {
-        if (!runs.length) break
-        const last = trace.at(-1)
-        const distance = (p) => Math.abs((p.end + p.y) / 2 - last.y)
-        runs.sort((a, b) => distance(a) - distance(b))
-        if (distance(runs[0]) > Math.max(13, (b - t) * 0.16) * (x - last.x) ** 0.4) continue
-        const p = runs.shift()
-        trace.push({ x, y: (p.y + p.end) / 2 })
-      }
-      for (const p of runs) tracks.push([{ x, y: (p.y + p.end) / 2 }])
-      if (tracks.length > 2500) break
-    }
-    for (const points of tracks)
-      if (points.length > (r - l) * 0.3 && points.at(-1).x - points[0].x > (r - l) * 0.44) {
-        // A near-vertical endpoint can be hidden by the last marker's width.
-        // If the same hue visibly reaches the bottom there, keep that actual
-        // pixel and trim the trailing edge of the marker, without extrapolation.
-        if (
-          points.at(-1).y > b - 0.1 * (b - t) &&
-          points.at(-1).y < b - 2 &&
-          points.at(-9).y < points.at(-1).y
-        ) {
-          tail: for (let k = points.length - 1; k >= points.length - 7; k--) {
-            const px = points[k].x
-            for (let py = b; py >= b - 2; py--) {
-              const h = hue(data, 4 * (py * width + px))
-              if (h >= 0 && delta(h, color) <= 16) {
-                points.length = k
-                points.push({ x: px, y: py })
-                break tail
-              }
-            }
-          }
-        }
-        curves.push({ color, points })
-      }
-  }
-  return curves.sort((a, b) => b.points.length - a.points.length).slice(0, 6)
-}
+export { findSeries } from './scholarTracing.js'

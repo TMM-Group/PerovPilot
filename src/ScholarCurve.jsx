@@ -1,9 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react'
+import CurveMethods from './CurveMethods.jsx'
 import { ChartSpline, Undo2, RotateCcw, Download, ScanLine } from 'lucide-react'
 import { usePP, curveCSV, save } from './util.js'
 import { pdfFile } from './scholar.js'
 import { rasterPanels, findSeries } from './scholarRaster.js'
 import { Plot } from './visuals.jsx'
+import { timeUnits, lifetimeUnits, traceBreaks } from './scholarLifetime.js'
+import { LifetimeReview } from './ScholarLifetime.jsx'
+import { methodLabel } from './scholarMethod.js'
+import { vectorSeries } from './pdfVectors.js'
 import {
   calibration,
   digitize,
@@ -69,6 +74,7 @@ export function CurveReview({ paper, doc, scan, verify }) {
   }
   // An incomplete scan can still be compared to the figure. Keep its original
   // units and signs, and never report fitted metrics or send it to Analyst.
+  const breaks = new Set(result ? [] : traceBreaks(scan))
   const rawScan =
     !result &&
     scan.points.length > 1 &&
@@ -91,7 +97,9 @@ export function CurveReview({ paper, doc, scan, verify }) {
             <Plot series={[{ curve: result.curve }]} xLabel="V (V)" yLabel="J (mA/cm²)" />
           ) : (
             <Plot
-              series={[{ curve: scan.points.map(({ x, y }) => ({ v: x, j: y })) }]}
+              series={[
+                { curve: scan.points.map(({ x, y }, i) => ({ v: x, j: y, breakBefore: breaks.has(i) })) },
+              ]}
               xLabel={'V (' + scan.xUnit + ')'}
               yLabel={(needsArea(scan.yUnit) ? 'I (' : 'J (') + scan.yUnit + ')'}
             />
@@ -103,7 +111,7 @@ export function CurveReview({ paper, doc, scan, verify }) {
           <div className="row sch-readout">
             <b>{t('Scan analysis', '扫描分析')}</b>
             <small>
-              {scan.points.length}{' '}
+              {methodLabel(scan.method, t)} · {scan.points.length}{' '}
               {scan.method === 'image trace' ? t('pixel samples', '个像素采样点') : t('points', '个点')} ·{' '}
               {scan.xUnit} / {scan.yUnit}
             </small>
@@ -161,6 +169,14 @@ export function CurveReview({ paper, doc, scan, verify }) {
               ))}
             </>
           )}
+          {!!result?.gaps && (
+            <small className="sch-issue">
+              {t(
+                'Gaps or abrupt changes. Interpolated J–V metrics may be inaccurate. Check the plotted segments.',
+                '扫描存在缺口或突变，插值指标可能不准确，请核对原图。',
+              )}
+            </small>
+          )}
           {error && (
             <small role="status" className="sch-issue">
               {explain(error, t)}{' '}
@@ -207,12 +223,13 @@ export function CurveReview({ paper, doc, scan, verify }) {
   )
 }
 
-function Digitizer({ paper, doc, page, panel }) {
+function Digitizer({ paper, doc, page, panel, age }) {
+  const Review = age ? LifetimeReview : CurveReview
   const { t } = usePP()
   const [automatic, setAutomatic] = useState(!!panel)
   const [limits, setLimits] = useState(panel?.limits || { x0: '0', x1: '', y0: '0', y1: '' })
-  const [xUnit, setX] = useState('V'),
-    [yUnit, setY] = useState('mA/cm²')
+  const [xUnit, setX] = useState(age ? 'h' : 'V'),
+    [yUnit, setY] = useState(age ? 'retention-fraction' : 'mA/cm²')
   const [anchors, setAnchors] = useState([]),
     [pixels, setPixels] = useState([])
   const [snap, setSnap] = useState(false),
@@ -243,7 +260,7 @@ function Digitizer({ paper, doc, page, panel }) {
     async function render() {
       try {
         const { renderPage } = await import('./pdfReader.js')
-        const image = await renderPage(doc[pdfFile], page, ctrl.signal)
+        const image = await renderPage(doc[pdfFile], page, ctrl.signal, true)
         if (ctrl.signal.aborted) return
         const data = image.getContext('2d').getImageData(0, 0, image.width, image.height)
         let plots = []
@@ -256,6 +273,8 @@ function Digitizer({ paper, doc, page, panel }) {
             {
               anchors,
               limits: panel.limits,
+              xUnit: panel.xUnit,
+              yUnit: panel.yUnit,
               frame: {
                 x: anchors[0].x,
                 b: anchors[1].x,
@@ -268,7 +287,17 @@ function Digitizer({ paper, doc, page, panel }) {
           try {
             plots = rasterPanels(data)
             // Typical voltage span is a ranking hint only, never an assignment of units.
-            const rank = (p) => (!p.anchors ? 0 : p.limits.x1 > 0 && p.limits.x1 <= 5 ? 2 : 1)
+            const rank = (p) =>
+              !p.anchors
+                ? 0
+                : age
+                  ? 1 +
+                    (p.limits.x1 > 5 ? 2 : 0) +
+                    (p.limits.y1 <= 1.5 ? 2 : 0) +
+                    (p.limits.y1 <= 100 ? 1 : 0)
+                  : p.limits.x1 > 0 && p.limits.x1 <= 5
+                    ? 2
+                    : 1
             plots.sort((a, b) => rank(b) - rank(a))
           } catch {
             /* retain manual tools on unsupported bitmaps */
@@ -283,7 +312,7 @@ function Digitizer({ paper, doc, page, panel }) {
     }
     render()
     return () => ctrl.abort()
-  }, [doc, page, panel])
+  }, [doc, page, panel, age])
   useEffect(() => {
     if (!original) return
     const { image, data } = original
@@ -298,8 +327,13 @@ function Digitizer({ paper, doc, page, panel }) {
     setAutomatic(!!frame)
     setSnap(!!frame)
     setZoom('1')
-    setX('V')
-    setY('mA/cm²')
+    setX(age ? frame?.xUnit || 'h' : 'V')
+    setY(
+      age
+        ? frame?.yUnit ||
+            (frame?.limits?.y1 > 1.6 ? (frame.limits.y1 > 50 ? 'retention' : 'pce') : 'retention-fraction')
+        : 'mA/cm²',
+    )
     setMode(frame ? 'color' : 'manual')
     setSeries([])
     setLimits(frame?.limits || { x0: '', x1: '', y0: '', y1: '' })
@@ -319,9 +353,9 @@ function Digitizer({ paper, doc, page, panel }) {
         { x: r.x, y: r.top },
       ]
       setAnchors(anchors.map((p) => ({ x: p.x - left, y: p.y - top })))
-      const traces = findSeries(data, r).map((row) => ({
+      const traces = [...findSeries(data, r, !age), ...vectorSeries(image, r)].map((row) => ({
         ...row,
-        points: row.points.map((p) => ({ x: p.x - left, y: p.y - top })),
+        points: row.points.map((p) => ({ ...p, x: p.x - left, y: p.y - top })),
       }))
       setSeries(traces)
       if (traces.length) showSeries(traces[0])
@@ -331,7 +365,7 @@ function Digitizer({ paper, doc, page, panel }) {
     setCanvas(source)
     const viewport = holder.current.parentElement.parentElement
     viewport.scrollLeft = viewport.scrollTop = 0
-  }, [original, frame])
+  }, [original, frame, age])
   let axis, axisError
   if (anchors.length === 3) {
     try {
@@ -351,7 +385,6 @@ function Digitizer({ paper, doc, page, panel }) {
     setError('')
     if (anchors.length < 3) return setAnchors([...anchors, point])
     if (!axis) return
-    selectSeries(null)
     if (mode === 'manual') return setPixels([...pixels, point])
     if (extend && pixels.length) {
       const left = point.x < pixels[0].x
@@ -367,17 +400,22 @@ function Digitizer({ paper, doc, page, panel }) {
       const bounds = automatic
         ? [anchors[0], anchors[1], { ...anchors[2], y: anchors[2].y - 0.12 * (anchors[0].y - anchors[2].y) }]
         : anchors
-      setPixels(traceColor(image, point, bounds))
+      setPixels(traceColor(image, point, bounds, !age))
+      selectSeries(null)
     } catch (e) {
       setError(e.message)
     }
   }
   function undo() {
     verify(false)
-    selectSeries(null)
     if (pixels[0]?.manual === pixels.length - 1) setPixels(pixels.slice(1))
-    else if (pixels.length) setPixels(mode === 'manual' || pixels.at(-1).manual ? pixels.slice(0, -1) : [])
-    else setAnchors(anchors.slice(0, -1))
+    else if (pixels.length) {
+      if (mode === 'manual' || pixels.at(-1).manual) setPixels(pixels.slice(0, -1))
+      else {
+        selectSeries(null)
+        setPixels([])
+      }
+    } else setAnchors(anchors.slice(0, -1))
     setError('')
   }
   const prompt = [
@@ -385,10 +423,15 @@ function Digitizer({ paper, doc, page, panel }) {
     t('2 · Click the lower right corner (X₁, Y₀).', '2 · 点击右下角 (X₁, Y₀)。'),
     t('3 · Click the upper left corner (X₀, Y₁).', '3 · 点击左上角 (X₀, Y₁)。'),
     mode === 'manual'
-      ? t(
-          'Click one series in scan order. Include both axis crossings.',
-          '沿单条曲线顺序取点，覆盖两个坐标轴交点。',
-        )
+      ? age
+        ? t(
+            'Pick one series in time order. Start at the first measurement.',
+            '从首个测量点开始，按时间顺序选取同一条曲线。',
+          )
+        : t(
+            'Click one series in scan order. Include both axis crossings.',
+            '沿单条曲线顺序取点，覆盖两个坐标轴交点。',
+          )
       : t(
           'Click a colored curve. Check the overlay for gaps, markers and shared colors.',
           '点击彩色曲线，检查标记、断点及同色曲线干扰。',
@@ -415,40 +458,46 @@ function Digitizer({ paper, doc, page, panel }) {
           <div className="sch-traces">
             {series.map((row, i) => (
               <button key={i} aria-pressed={row === selected} onClick={() => showSeries(row)}>
-                <i style={{ background: 'hsl(' + row.color + ' 72% 46%)' }} />
-                {t('Trace', '候选曲线')} {i + 1} · {row.points.length} {t('points', '点')}
+                <i style={{ background: row.ink || 'hsl(' + row.color + ' 72% 46%)' }} />
+                {row.vector ? t('PDF vector', 'PDF 矢量') : t('Trace', '候选曲线')} {i + 1} ·{' '}
+                {row.points.length} {t('points', '点')}
               </button>
             ))}
           </div>
         </div>
       )}
-      <div className={'sch-plot-layout' + (mode === 'color' ? ' sch-compare' : '')}>
+      <div className={'sch-plot-layout' + (mode === 'color' ? ' sch-compare' : '') + (age ? ' sch-age' : '')}>
         <section className="sch-plot-controls">
           <h5>
             <ScanLine size={15} />
-            {t('Calibrate & trace', '标定与取点')}
+            {age ? t('Time & efficiency', '时间与效率') : t('Calibrate & trace', '标定与取点')}
           </h5>
           <small>
-            {automatic
-              ? frame?.anchors
-                ? t(
-                    'Estimated ticks. Verify plot, axis values and units against the original.',
-                    '已识别刻度。请核对原图类型、标记点、刻度及单位。',
-                  )
+            {age && automatic && frame?.anchors
+              ? t(
+                  'Check the time unit, PCE scale and linear ticks. Do not use log axes.',
+                  '请核对时间单位、PCE 标度及线性刻度，不适用于对数轴。',
+                )
+              : automatic
+                ? frame?.anchors
+                  ? t(
+                      'Estimated ticks. Verify plot, axis values and units against the original.',
+                      '已识别刻度。请核对原图类型、标记点、刻度及单位。',
+                    )
+                  : t(
+                      'Frame detected. Enter the values at the three markers.',
+                      '已定位图框，请按三个标记点填写横纵轴刻度。',
+                    )
                 : t(
-                    'Frame detected. Enter the values at the three markers.',
-                    '已定位图框，请按三个标记点填写横纵轴刻度。',
-                  )
-              : t(
-                  'For linear axes, enter the printed limits and mark three corners.',
-                  '仅支持线性坐标。输入图中起止刻度，再标出三个角。',
-                )}
+                    'For linear axes, enter the printed limits and mark three corners.',
+                    '仅支持线性坐标。输入图中起止刻度，再标出三个角。',
+                  )}
           </small>
-          <div className="scholar-axes">
+          <div className={age ? 'scholar-axes sch-age-axes' : 'scholar-axes'}>
             {['x', 'y'].map((axis, i) => (
               <React.Fragment key={axis}>
                 <label>
-                  {i ? 'J / I' : 'V'}
+                  {age ? (i ? t('Efficiency', '效率') : t('Time', '时间')) : i ? 'J / I' : 'V'}
                   <select
                     value={i ? yUnit : xUnit}
                     onChange={(e) => {
@@ -456,8 +505,15 @@ function Digitizer({ paper, doc, page, panel }) {
                       i ? setY(e.target.value) : setX(e.target.value)
                     }}
                   >
-                    {(i ? currentUnits : Object.keys(voltageScale)).map((u) => (
-                      <option key={u}>{u}</option>
+                    {(age
+                      ? Object.keys(i ? lifetimeUnits : timeUnits)
+                      : i
+                        ? currentUnits
+                        : Object.keys(voltageScale)
+                    ).map((u) => (
+                      <option value={u} key={u}>
+                        {age && i ? t(...lifetimeUnits[u]) : u}
+                      </option>
                     ))}
                   </select>
                 </label>
@@ -615,7 +671,7 @@ function Digitizer({ paper, doc, page, panel }) {
             {axis && (
               <small className="sch-scale">
                 {t('Per pixel', '每像素约')} {+Math.abs(axis.sx).toPrecision(3)} {xUnit} ·{' '}
-                {+Math.abs(axis.sy).toPrecision(3)} {yUnit}
+                {+Math.abs(axis.sy).toPrecision(3)} {age ? t(...lifetimeUnits[yUnit]) : yUnit}
                 {t('. ', '。')}
                 {t('Check line width and calibration.', '线宽和标定会影响精度。')}
               </small>
@@ -623,22 +679,23 @@ function Digitizer({ paper, doc, page, panel }) {
           </div>
         </div>
         {axis && !!pixels.length && (
-          <CurveReview
+          <Review
             key={which}
             verify={automatic ? verify : undefined}
             paper={paper}
             doc={doc}
             scan={{
               page,
+              kind: age ? 'age' : 'jv',
               panelIndex: which < 0 ? undefined : which + 1,
-              traceHue: selected?.color,
+              traceHue: selected?.vector ? undefined : selected?.color,
+              traceInk: selected?.ink,
+              curvedVector: selected?.curved,
               traceIndex: selected ? series.indexOf(selected) + 1 : undefined,
               confirmed: automatic ? verified : undefined,
-              method: selected
-                ? 'image trace'
-                : pixels.some((p) => p.manual)
-                  ? 'color + picked endpoints'
-                  : mode,
+              method:
+                (selected?.vector ? 'PDF vector' : selected ? 'image trace' : mode) +
+                (pixels.some((p) => p.manual) ? ' + picked endpoints' : ''),
               xUnit,
               yUnit,
               points: digitize(pixels, axis, snap),
@@ -662,30 +719,39 @@ function Digitizer({ paper, doc, page, panel }) {
   )
 }
 
-export function DocumentTools({ doc, paper, initial = false, single = false }) {
+export function DocumentTools({ doc, paper, initial = false, single = false, kind = 'jv' }) {
+  const age = kind === 'age'
+  const Review = age ? LifetimeReview : CurveReview
+  const sources = (doc.panels || []).filter((p) => (p.kind || 'jv') === kind)
+  const tables = (doc.tables || []).filter((p) => (p.kind || 'jv') === kind)
+  const pages = (age ? doc.lifetimePages : doc.figurePages) || []
   const { t } = usePP()
   const [open, setOpen] = useState(initial && !!doc[pdfFile]),
-    [page, setPage] = useState(doc.panels?.[0]?.page || doc.figurePages[0] || 1)
+    [page, setPage] = useState(sources[0]?.page || pages[0] || 1)
   const [panelIndex, setPanelIndex] = useState(0)
-  const panels = doc.panels?.filter((p) => p.page === page) || []
-  const [table, setTable] = useState(doc.tables.length ? 0 : null)
-  if (!doc.pdf && !doc.tables.length) return null
+  const panels = sources.filter((p) => p.page === page) || []
+  const [table, setTable] = useState(tables.length ? 0 : null)
+  if (!doc.pdf && !tables.length) return null
   return (
     <div className="scholar-doc flow">
       <div className="row">
         <small>
           {doc.source} · {doc.pages} {t('pages', '页')}
-          {doc.tables.length > 0 && ' · ' + doc.tables.length + ' ' + t('scan tables', '扫描表')}
-          {doc.panels?.length > 0 &&
-            ' · ' + doc.panels.length + ' ' + t('J–V (axes detected)', '张图可预标定')}
+          {tables.length > 0 && ' · ' + tables.length + ' ' + t('scan tables', '扫描表')}
+          {sources.length > 0 && ' · ' + sources.length + ' ' + t('plots with axes detected', '张图可预标定')}
         </small>
         {!single && doc[pdfFile] && (
           <button className="outline" onClick={() => setOpen(!open)}>
             <ChartSpline size={16} />
-            {open ? t('Close figure', '关闭原图') : t('Digitize J–V / I–V', '提取 J–V / I–V 曲线')}
+            {open
+              ? t('Close figure', '关闭原图')
+              : age
+                ? t('Digitize lifetime', '提取寿命曲线')
+                : t('Digitize J–V / I–V', '提取 J–V / I–V 曲线')}
           </button>
         )}
       </div>
+      <CurveMethods kind={kind} />
       {doc.pdf && !doc.textPages && (
         <small>
           {t(
@@ -717,10 +783,10 @@ export function DocumentTools({ doc, paper, initial = false, single = false }) {
                 {Array.from({ length: doc.pages }, (_, i) => (
                   <option key={i} value={i + 1}>
                     {i + 1}
-                    {doc.panels?.some((p) => p.page === i + 1)
+                    {sources.some((p) => p.page === i + 1)
                       ? ' · ' + t('Axes', '刻度')
-                      : doc.figurePages.includes(i + 1)
-                        ? ' · ' + t('J–V mention', '提及 J–V')
+                      : pages.includes(i + 1)
+                        ? ' · ' + (age ? t('Stability mention', '提及稳定性') : t('J–V mention', '提及 J–V'))
                         : ''}
                   </option>
                 ))}
@@ -732,7 +798,7 @@ export function DocumentTools({ doc, paper, initial = false, single = false }) {
                 <select value={panelIndex} onChange={(e) => setPanelIndex(+e.target.value)}>
                   {panels.map((p, i) => (
                     <option key={i} value={i}>
-                      #{i + 1} · {p.limits.x0} – {p.limits.x1} V
+                      #{i + 1} · {p.limits.x0} – {p.limits.x1} {p.xUnit || 'V'}
                     </option>
                   ))}
                 </select>
@@ -751,6 +817,7 @@ export function DocumentTools({ doc, paper, initial = false, single = false }) {
             doc={doc}
             page={page}
             panel={panels[panelIndex]}
+            age={age}
           />
         </>
       )}
@@ -759,7 +826,7 @@ export function DocumentTools({ doc, paper, initial = false, single = false }) {
           <label>
             {t('Candidate scan table', '候选扫描数据表')}{' '}
             <select value={table} onChange={(e) => setTable(+e.target.value)}>
-              {doc.tables.map((scan, i) => (
+              {tables.map((scan, i) => (
                 <option key={i} value={i}>
                   #{i + 1} · p. {scan.page} · {scan.header}
                 </option>
@@ -767,7 +834,7 @@ export function DocumentTools({ doc, paper, initial = false, single = false }) {
             </select>
           </label>
           <div className="sch-plot-layout sch-table-review">
-            <CurveReview key={table} paper={paper} doc={doc} scan={doc.tables[table]} />
+            <Review key={table} paper={paper} doc={doc} scan={tables[table]} />
           </div>
         </>
       )}

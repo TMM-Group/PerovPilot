@@ -73,6 +73,11 @@ function Receipt({ state }) {
                     {items.length} {label}
                   </span>
                 ))}
+                {details.lifetime > 0 && (
+                  <span>
+                    {details.lifetime} {t('pages mention stability', '页提及稳定性')}
+                  </span>
+                )}
                 {details.mentions > 0 && (
                   <span>
                     {details.mentions} {t('pages mention J–V / I–V', '页提及 J–V / I–V')}
@@ -180,7 +185,11 @@ export default function Scholar() {
         items = await readDocs(file, api.ok, (page, pages) => stage(1, { page, pages }))
         if (!items.length) throw Error(t('No records identified.', '未识别到文献记录。'))
         if (items[0].documents?.length)
-          details = { ...paperResults(items[0]), mentions: items[0].documents[0].figurePages.length }
+          details = {
+            ...paperResults(items[0]),
+            mentions: items[0].documents[0].figurePages.length,
+            lifetime: items[0].documents[0].lifetimePages?.length || 0,
+          }
         add(items)
         setCatalog(null)
       }

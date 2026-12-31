@@ -21,8 +21,8 @@
   font-family: var(--sans);
   font-size: 14px;
   line-height: 1.5;
-  color: #19272e;
-  background: #fff;
+  color: var(--ink);
+  background: var(--page);
   --green: #037963;
   --line: #dfe6e8;
   --dim: #64717b;
@@ -85,7 +85,7 @@ select {
   font-size: 14px;
   padding: 8px 11px;
   line-height: 1.5;
-  border: 1px solid #cfdadb;
+  border: 1px solid var(--control-line);
   border-radius: 8px;
 }
 label,
@@ -116,7 +116,7 @@ button.primary,
   font-weight: 560;
 }
 .outline {
-  border-color: #9fc9c0;
+  border-color: var(--accent-line);
 }
 .card {
   border-color: var(--line);
@@ -124,7 +124,7 @@ button.primary,
   box-shadow: 0 2px 5px #1f414906;
 }
 .tabs {
-  background: #edf2f3;
+  background: var(--neutral);
   padding: 4px;
   border-radius: 10px;
 }
@@ -138,8 +138,8 @@ button.primary,
 }
 th {
   font-weight: 560;
-  background: #f6f8f9;
-  color: #43545e;
+  background: var(--surface);
+  color: var(--soft-ink);
 }
 pre {
   font-size: 13px;
@@ -149,7 +149,7 @@ svg text {
 }
 .shell {
   --side: var(--nav);
-  --active: #d8f2eb;
+  --active: var(--active-bg);
 }
 .shell.compact {
   --side: 67px;
@@ -173,13 +173,13 @@ svg text {
 .sidebar-divider::after {
   content: '';
   grid-area: 1 / 1;
-  background: #dfe6e8;
+  background: var(--line);
   width: 1px;
   height: 100%;
   transition: background-color 120ms;
 }
 .sidebar-divider::after {
-  background: #b7c9c7;
+  background: var(--track);
   border-radius: 4px;
   width: 4px;
   height: 42px;
@@ -200,14 +200,14 @@ svg text {
   inset: 0 auto 0 0;
   z-index: 4;
   width: var(--side);
-  background: #f5f7f8;
-  border-right: 1px solid #eff2f3;
+  background: var(--side-bg);
+  border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   padding: 0 11px 12px;
   gap: 2px;
-  color: #203039;
+  color: var(--ink);
 }
 aside button,
 .app-header button {
@@ -231,7 +231,7 @@ aside button {
 }
 aside button:hover,
 .app-header button:hover {
-  background: #e8eef0;
+  background: var(--hover);
 }
 aside :is(.new, nav button, footer button) {
   min-height: 41px;
@@ -250,7 +250,7 @@ aside .brand {
   width: auto;
   font-size: 20px;
   letter-spacing: -0.65px;
-  color: #11232a;
+  color: var(--ink);
   font-weight: 660;
   gap: 8px;
 }
@@ -269,7 +269,7 @@ aside .more {
   padding: 0;
   flex-shrink: 0;
   justify-content: center;
-  color: #56636a;
+  color: var(--soft-ink);
 }
 aside .new {
   margin-bottom: 12px;
@@ -282,7 +282,7 @@ aside nav {
   margin-bottom: 16px;
 }
 aside button.active {
-  color: #075f52;
+  color: var(--green);
   background: var(--active);
   font-weight: 580;
 }
@@ -298,7 +298,7 @@ aside footer {
   gap: 4px;
   justify-content: space-between;
   margin-bottom: 4px;
-  color: #5e6d74;
+  color: var(--dim);
   font-size: 13px;
   font-weight: 550;
 }
@@ -314,12 +314,12 @@ aside .history {
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #dce2e5 transparent;
+  scrollbar-color: var(--track) transparent;
 }
 .history > small {
   padding: 5px 12px;
   display: block;
-  color: #748189;
+  color: var(--dim);
 }
 .recent-item {
   position: relative;
@@ -327,10 +327,10 @@ aside .history {
 .recent-item.current .recent-open,
 .recent-item:hover .recent-open,
 .recent-item:focus-within .recent-open {
-  background: #e8edef;
+  background: var(--hover);
 }
 .recent-item.current .recent-open {
-  background: #e2ebeb;
+  background: var(--hover);
 }
 .recent-open {
   font-size: 13px;
@@ -347,19 +347,19 @@ aside .history {
   font-weight: 540;
 }
 [data-agent='Pilot'] {
-  color: #067966;
+  color: var(--green);
 }
 [data-agent='Scholar'] {
-  color: #966513;
+  color: var(--warn-ink);
 }
 [data-agent='Device'] {
-  color: #7852ba;
+  color: var(--violet);
 }
 [data-agent='Atom'] {
-  color: #256ca9;
+  color: var(--blue);
 }
 [data-agent='Analyst'] {
-  color: #0e7587;
+  color: var(--aqua);
 }
 .recent-text,
 .chat-title span {
@@ -372,11 +372,11 @@ aside .more {
   right: 4px;
   top: 50%;
   transform: translateY(-50%);
-  background: #e8edef;
+  background: var(--hover);
   opacity: 0;
 }
 aside .more:hover {
-  background: #d7e1e4;
+  background: var(--track);
 }
 .recent-item:hover .more,
 .recent-item:focus-within .more,
@@ -395,7 +395,7 @@ aside .more:hover {
   padding: 4px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--panel);
   box-shadow: 0 4px 20px #19384116;
 }
 .recent-actions.up {
@@ -407,7 +407,7 @@ aside .more:hover {
   padding: 7px 12px;
 }
 button.remove {
-  color: #b42318;
+  color: var(--error);
 }
 .edit-chat {
   width: min(90%, 390px);
@@ -440,9 +440,9 @@ aside footer {
   align-items: center;
   height: var(--header);
   flex: none;
-  border-bottom: 1px solid #e9edee;
+  border-bottom: 1px solid var(--line);
   padding: 0 var(--pad);
-  background: #fff;
+  background: var(--panel);
 }
 .app-header h1 {
   font-size: 18px;
@@ -452,7 +452,7 @@ aside footer {
 .app-header .chat-title {
   padding: 4px 8px 4px 16px;
   min-width: 0;
-  border-left: 1px solid #dfe5e7;
+  border-left: 1px solid var(--line);
   border-radius: 0 6px 6px 0;
   font-size: 15px;
   font-weight: 520;
@@ -488,7 +488,7 @@ aside footer {
   padding-left: 16px;
 }
 .lang button {
-  color: #67767d;
+  color: var(--dim);
   font-size: 13px;
   padding: 4px 5px;
 }
@@ -527,7 +527,7 @@ aside footer {
   gap: 12px;
   padding: 16px;
   border-radius: 12px;
-  background: #f7f9fa;
+  background: var(--surface);
   border: 1px solid var(--line);
 }
 .key-form input {
@@ -706,14 +706,14 @@ aside .recent-open {
   grid-column: 1 / -1;
   font-size: 12px;
   font-weight: 430;
-  color: #546870;
+  color: var(--soft-ink);
 }
 .recent-preview > span:last-child {
   text-overflow: ellipsis;
   overflow: hidden;
 }
 .recent-web {
-  color: #057664;
+  color: var(--green);
   font-weight: 540;
   flex: none;
   min-width: 79px;
@@ -816,7 +816,7 @@ aside .recent-open {
   margin: 3px 0 10px;
   border-left: 3px solid #49a98e;
   padding: 12px 16px;
-  background: #f3faf8;
+  background: var(--teal-surface);
   border-radius: 0 7px 7px 0;
   overflow-wrap: anywhere;
 }

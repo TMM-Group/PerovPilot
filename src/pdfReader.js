@@ -1,8 +1,15 @@
 // Imported only when a PDF is opened. Both scripts ship with the app.
-import { getDocument, GlobalWorkerOptions, AnnotationMode, PDFWorker } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import {
+  getDocument,
+  GlobalWorkerOptions,
+  AnnotationMode,
+  PDFWorker,
+  OPS,
+} from 'pdfjs-dist/legacy/build/pdf.mjs'
 import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { extractPaper, pdfFile } from './scholar.js'
 
+import { storeStrokes } from './pdfVectors.js'
 import { bibliography, geometricRows, plotAxes } from './scholarPDF.js'
 
 GlobalWorkerOptions.workerSrc = worker
@@ -94,7 +101,7 @@ export async function readPDF(file, progress) {
   })
 }
 
-export async function renderPage(file, n, signal) {
+export async function renderPage(file, n, signal, vectors = false) {
   return withPDF(
     file,
     async (pdf) => {
@@ -106,6 +113,17 @@ export async function renderPage(file, n, signal) {
       canvas.width = Math.ceil(viewport.width)
       canvas.height = Math.ceil(viewport.height)
       await page.render({ canvas, viewport, annotationMode: AnnotationMode.DISABLE }).promise
+      signal.throwIfAborted()
+      if (vectors) {
+        page.cleanup()
+        try {
+          const list = await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE })
+          storeStrokes(canvas, list, viewport.transform, OPS, signal)
+        } catch {
+          // Scans and unsupported path encodings still have full pixel tracing.
+          signal.throwIfAborted()
+        }
+      }
       return canvas
     },
     signal,

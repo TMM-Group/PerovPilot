@@ -1,8 +1,20 @@
-# PerovPilot v0.6.0 快速入门
+# PerovPilot v0.7.0 快速入门
 
-[在线工作台](https://tmm-group.github.io/PerovPilot-Web/) · [发布包](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.6.0) · [源码](https://github.com/TMM-Group/PerovPilot)
+[在线工作台](https://tmm-group.github.io/PerovPilot-Web/) · [发布包](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.7.0) · [源码](https://github.com/TMM-Group/PerovPilot)
 
 ## 先用网页版
+
+右上角的月亮或太阳图标切换深浅色。浏览器会记住配色偏好。
+
+### 从论文提取曲线
+
+在文献助手导入 PDF，展开“提取 J–V / I–V 曲线”或“提取寿命曲线”。选择图和样品，核对刻度、单位及轨迹，再导出 CSV、含来源的 JSON 或送至数据分析。点击“识别方法与参考文献”可查看[具体方法和对比实验](curve-digitization.md)。寿命模块处理器件效率或保持率随时间的变化。T₉₀ 和 T₈₀ 以首点为基准，不外推未达到的阈值。
+
+### 查看晶体和计算结果
+
+“晶体计算”可切换[结构库](structure-sources.md)，也可导入本地文件。MP 查询需要使用本人密钥。如果浏览器阻止直连，可用界面提供的脚本在本地查询并导回 JSON，或启用本机服务。“结果可视化”统一从左侧导入，右侧显示图谱。SLME 可预填 Eg 和 Eda，估算时还需提供吸收谱，页面底部可查原理与文献。
+
+### 使用科研助手
 
 打开网站即可使用，无需注册。右上角切换到中文。先问“比较 Atlas 中 p-i-n 和 n-i-p 的 PCE 中位数”，再问“只看 2020 年呢”“换成 Voc 呢”“为什么可能有差异”。回答下方可展开检索依据。回车发送，Shift + 回车换行。在右上角导出本次对话报告。
 
@@ -37,7 +49,7 @@
 
 ## 可选的本地多智能体模式
 
-1. 从 Release 下载并解压 **PerovPilot-v0.6.0.zip**。Windows 安装 Python 3.11 或更高版本，运行 `start-local.cmd`。首次启动会下载依赖。GitHub 自动生成的 Source code 压缩包需额外构建前端。
+1. 从 Release 下载并解压 **PerovPilot-v0.7.0.zip**。Windows 安装 Python 3.11 或更高版本，运行 `start-local.cmd`。首次启动会下载依赖。GitHub 自动生成的 Source code 压缩包需额外构建前端。
 2. 在终端输入 1 选择 DeepSeek，2 选择 Kimi，3 同时配置两者。按提示隐藏输入自己的 API 密钥，回车可跳过。也可提前配置 `DEEPSEEK_API_KEY` 或 `MOONSHOT_API_KEY`。请勿把密钥写进网页、代码或对话。
 3. 使用本地文献或上传文件进行模型分析前，在设置中允许本次会话发送摘要。打开 [本机工作台](http://127.0.0.1:8765/)，从“设置”选定一个服务商。示例任务为“对比 300、500 和 700 nm 的效率，检查最高值是否在扫描边界。若在边界，继续补算一个相邻厚度并复核。”
 4. 查看规划、工具调用和复核记录。每次研究最多执行 7 个工具、3 轮复核。模型可能按次收费。只向选定服务发送问题、上下文和工具结果摘要，可能包含题名、DOI、列名和计算结果。模型复核仍需人工检查。

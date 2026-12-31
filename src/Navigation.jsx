@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react'
 import {
   SquarePen,
+  Moon,
+  Sun,
   Globe2,
   Copyright,
   MessageCircle,
@@ -193,6 +195,17 @@ export default function Navigation({
   hasReport,
 }) {
   const { lang, setLang, t, visit } = usePP()
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
+  const switchLabel = dark
+    ? t('Switch to light mode', '切换至浅色模式')
+    : t('Switch to dark mode', '切换至深色模式')
+  function applyTheme(next) {
+    const theme = next ? 'dark' : 'light'
+    document.documentElement.dataset.theme = theme
+    document.querySelector('meta[name="theme-color"]').content = next ? '#10191e' : '#ffffff'
+    writeStore('theme', theme)
+    setDark(next)
+  }
   const [compact, collapse] = useState(() => readStore('compact', false)),
     [open, setOpen] = useState(false)
   const [prefWidth, setPrefWidth] = useState(() => readStore('sidebarWidth', null))
@@ -288,7 +301,9 @@ export default function Navigation({
         <div className="side-head">
           <button className="brand" aria-label="PerovPilot" onClick={() => go('Pilot')}>
             <Logo />
-            <span>PerovPilot</span>
+            <span>
+              Perov<span className="pilot-word">Pilot</span>
+            </span>
           </button>
           <button
             className="toggle-side"
@@ -394,6 +409,14 @@ export default function Navigation({
                 <SquarePen size={18} />
               </button>
             )}
+            <button
+              className="icon theme-switch"
+              aria-label={switchLabel}
+              title={switchLabel}
+              onClick={() => applyTheme(!dark)}
+            >
+              {dark ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
             <div className="lang">
               <button aria-pressed={lang === 'en'} onClick={() => setLang('en')}>
                 EN

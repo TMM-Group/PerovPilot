@@ -1,0 +1,59 @@
+.structure-search,
+.structure-picker {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.structure-search small,
+.structure-origin,
+.structure-aux small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.structure-picker .row,
+.structure-aux,
+.structure-search .row a,
+.structure-origin a {
+  font-size: 13px;
+}
+.structure-picker .row {
+  color: var(--dim);
+}
+.structure-pages {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.structure-pages button.icon {
+  min-height: 24px;
+  padding: 3px;
+  color: var(--green);
+}
+.structure-actions button {
+  font-size: 13px;
+  padding-inline: 10px;
+}
+.structure-origin a {
+  display: inline;
+  overflow-wrap: anywhere;
+}
+.structure-aux summary {
+  color: var(--green);
+  cursor: pointer;
+}
+.structure-aux small {
+  padding-block: 6px;
+}
+.structure-source select,
+.structure-picker select,
+.structure-search input[type='search'] {
+  font-size: 13px;
+  background-color: var(--panel);
+  color: var(--ink);
+}
+.structure-source select,
+.structure-picker select {
+  padding-right: 20px;
+  text-overflow: ellipsis;
+}

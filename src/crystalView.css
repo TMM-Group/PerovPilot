@@ -8,8 +8,8 @@
   height: clamp(340px, calc(100svh - 378px), 625px);
   min-height: 340px;
   border-radius: 11px;
-  border-color: #d8e3e5;
-  background: radial-gradient(ellipse at 48% 43%, white 22%, #f5f9fa);
+  border-color: var(--line);
+  background: radial-gradient(ellipse at 48% 43%, var(--panel) 22%, var(--surface));
 }
 .atom-view:fullscreen {
   overflow: auto;
@@ -27,7 +27,7 @@
   max-height: 62px;
   overflow: auto;
 }
-@container (min-width:600px) {
+@container (min-width:635px) {
   .crystal-legend:not(:has(label:nth-of-type(5))) {
     position: absolute;
     top: 48px;
@@ -56,14 +56,14 @@
 }
 .crystal-toolbar {
   padding: 6px 8px;
-  border-bottom: 1px solid #e1e8e9;
-  background: #f4f8f8;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
 }
 .crystal-selects select {
   padding: 4px 6px;
   font-size: 13px;
   width: auto;
-  border-color: #d4dfe1;
+  border-color: var(--line);
   border-radius: 6px;
   height: 31px;
   font-weight: 500;
@@ -110,14 +110,14 @@
   padding: 3px 9px;
   font-size: 13px;
   gap: 5px;
-  color: #344e5d;
+  color: var(--soft-ink);
   border-radius: 6px;
-  border-color: #d4dfe1;
+  border-color: var(--line);
 }
 .crystal-legend .crystal-ruler[aria-pressed='true'] {
   color: var(--green);
-  border-color: #99cabc;
-  background: #e5f7f1;
+  border-color: var(--accent-line);
+  background: var(--ctrl-focus);
 }
 .atom-view .atom-inspect {
   padding: 4px 10px;
@@ -156,7 +156,7 @@
 .crystal-export::backdrop {
   background: #152e3859;
 }
-@container (max-width:535px) {
+@container (max-width:634px) {
   .atom-view .atom-metrics {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -198,5 +198,22 @@
   }
   .crystal-selects select {
     padding: 3px 1px;
+  }
+}
+
+.crystal-legend .atom-elements i {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent);
+}
+@container (max-width:395px) {
+  .crystal-selects {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .crystal-selects select {
+    width: 100%;
+    padding-inline: 6px;
+  }
+  .crystal-selects select:last-child:nth-child(3) {
+    grid-column: 1/-1;
   }
 }

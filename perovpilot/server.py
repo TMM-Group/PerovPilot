@@ -15,7 +15,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, SecretStr
 from starlette.concurrency import run_in_threadpool
 
 from . import agents, drift, shanhai, simsalabim
@@ -112,6 +112,42 @@ def health():
         "providers": agents.providers(),
         "simsalabim": simsalabim.available(), "shanhai": shanhai.configured(),
     }
+
+
+class StructureQuery(Strict):
+    key: SecretStr = Field(min_length=32, max_length=32)
+    formula: str = Field(max_length=96, pattern=r"^(?:mp-(?:[0-9]{1,12}|[a-z]{8})|(?:[A-Z][a-z]?[0-9]*)+)$")
+
+
+@app.post("/api/materials-project")
+async def mp_structures(request: Request):
+    """Explicit loopback option for MP queries in browsers without direct CORS access."""
+    query = await read_json(request, StructureQuery)
+    key = query.key.get_secret_value()
+    if not all(c.isascii() and (c.isalnum() or c in "-_") for c in key):
+        raise HTTPException(422, "Invalid API key format.")
+    field = "material_ids" if query.formula.startswith("mp-") else "formula"
+    params = {field: query.formula, "_limit": 12, "id_format": "legacy",
+              "_fields": "material_id,formula_pretty,structure,symmetry"}
+    # Never forward cookies, follow redirects, store the key, or relay upstream errors verbatim.
+    try:
+        async with httpx.AsyncClient(timeout=18, follow_redirects=False) as client:
+            async with client.stream("GET", "https://api.materialsproject.org/materials/summary/",
+                                     params=params, headers={"X-API-KEY": key}) as response:
+                if response.status_code in (401, 403, 429):
+                    raise HTTPException(response.status_code, "Check MP credentials or request limits.")
+                response.raise_for_status()
+                payload = bytearray()
+                async for chunk in response.aiter_bytes():
+                    if len(payload) + len(chunk) > 8 * 1024**2:
+                        raise HTTPException(502, "MP results too large. Try an individual material ID.")
+                    payload.extend(chunk)
+        data = json.loads(payload).get("data")
+        if not isinstance(data, list):
+            raise ValueError()
+        return {"data": data[:12]}
+    except (httpx.HTTPError, AttributeError, ValueError, RecursionError):
+        raise HTTPException(502, "Could not retrieve Materials Project structures.") from None
 
 
 @app.post("/api/shanhai")

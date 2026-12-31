@@ -1,0 +1,210 @@
+:root {
+  color-scheme: light;
+  --page: #fff;
+  --side-bg: #f5f7f8;
+  --panel: #fff;
+  --surface: #f6f9fa;
+  --neutral: #edf2f3;
+  --hover: #e8eef0;
+  --line: #dfe6e8;
+  --ink: #19272e;
+  --soft-ink: #43545e;
+  --dim: #5e6d76;
+  --track: #cdd9dc;
+  --control-line: #c8d5d8;
+  --accent-line: #8fc3b9;
+  --teal-surface: #f3faf8;
+  --active-bg: #d8f2eb;
+  --ctrl-focus: #e1f6ef;
+  --green: #037963;
+  --cta: #037963;
+  --cta-hover: #03584c;
+  --on-cta: #fff;
+  --wordmark: #008378;
+  --warn-ink: #8c4d10;
+  --warn-bg: #fff1de;
+  --warn-line: #f2d4b9;
+  --error: #b42318;
+  --blue: #256ca9;
+  --blue-bg: #e6effb;
+  --violet: #7048b0;
+  --violet-bg: #e9e1fa;
+  --aqua: #0e7587;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #10191e;
+  --side-bg: #142026;
+  --panel: #19272e;
+  --surface: #1e2e36;
+  --neutral: #23363e;
+  --hover: #283e46;
+  --line: #33464e;
+  --ink: #e5eff2;
+  --soft-ink: #c2d4dc;
+  --dim: #a0b5bf;
+  --track: #475e69;
+  --control-line: #435962;
+  --accent-line: #437f77;
+  --teal-surface: #182f32;
+  --active-bg: #19453f;
+  --ctrl-focus: #1c413f;
+  --green: #5edfc1;
+  --cta: #45c9ab;
+  --cta-hover: #64ddc0;
+  --on-cta: #072e28;
+  --wordmark: #43cdaf;
+  --warn-ink: #ffc177;
+  --warn-bg: #403122;
+  --warn-line: #865934;
+  --error: #ff9a91;
+  --blue: #8fc5ff;
+  --blue-bg: #203951;
+  --violet: #c9adff;
+  --violet-bg: #362a4c;
+  --aqua: #74cfe0;
+  --series-0: #50d6ba;
+  --series-1: #bb9bf7;
+  --series-2: #ffa963;
+  --series-3: #7cbbfa;
+  --series-4: #ff91ad;
+  --series-5: #bed877;
+  --series-6: #ddba9f;
+}
+.pilot-word {
+  color: var(--wordmark);
+}
+.app-header .theme-switch {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+}
+:root[data-theme='dark']
+  :is(input:not([type='checkbox'], [type='radio'], [type='color'], [type='range']), textarea, select) {
+  background-color: var(--page);
+  color: var(--ink);
+}
+:root[data-theme='dark'] ::placeholder {
+  color: #94a9b3;
+}
+:root[data-theme='dark'] dialog {
+  background: var(--panel);
+  color: var(--ink);
+}
+:root[data-theme='dark'] dialog::backdrop {
+  background: #050c12aa;
+}
+:root[data-theme='dark'] .tabs .selected {
+  background: #34514f;
+}
+:root[data-theme='dark'] button.primary:disabled {
+  opacity: 0.6;
+}
+:root[data-theme='dark'] .atom-scene {
+  background: radial-gradient(ellipse at center, #223a45, #13222b);
+}
+:root[data-theme='dark'] .chart {
+  /* Display only. The serialized vector and print exports retain their own light palette. */
+  :is(g[fill='#27364b'], .atom-dispersion-axes) {
+    fill: var(--soft-ink);
+  }
+  :is([stroke='#d9e0e6'], [stroke='#cbd7df'], [stroke='#e6ebef']) {
+    stroke: #39505b;
+  }
+  :is([stroke='#243248'], [stroke='#364755']) {
+    stroke: #a0b5bf;
+  }
+  [stroke='#067e71'],
+  [stroke='#00876d'] {
+    stroke: var(--series-0);
+  }
+  [stroke='#8954b4'],
+  [stroke='#7753c6'] {
+    stroke: var(--series-1);
+  }
+  [stroke='#dd8036'] {
+    stroke: var(--series-2);
+  }
+  [stroke='#3267ab'],
+  [stroke='#3078bc'] {
+    stroke: var(--series-3);
+  }
+  [stroke='#bd4767'] {
+    stroke: var(--series-4);
+  }
+  [stroke='#71822d'] {
+    stroke: var(--series-5);
+  }
+  [stroke='#564337'] {
+    stroke: var(--series-6);
+  }
+  circle[fill='#00876d'] {
+    fill: var(--series-0);
+  }
+}
+.device-stack-3d {
+  position: relative;
+}
+.device-stack-3d .stack-explode {
+  position: absolute;
+  top: -35px;
+  right: 0;
+  color: var(--green);
+}
+.sch-conditions:has(.device-stack-3d) h5 {
+  padding-right: 30px;
+}
+.sch-stack-body {
+  display: grid;
+  grid-template-columns: minmax(0, 62%) minmax(0, 38%);
+  align-items: stretch;
+  max-width: 395px;
+  margin: 7px auto 9px;
+}
+.sch-stack-body svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sch-stack-names {
+  display: flex;
+  flex-direction: column-reverse;
+  min-width: 0;
+}
+.sch-stack-names button.plain {
+  flex: 1 0 0;
+  font-size: 12px;
+  font-weight: 550;
+  justify-content: flex-start;
+  min-height: 20px;
+  padding: 1px 5px;
+  line-height: 1.2;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.sch-stack-names button.plain:is(:hover, :focus-visible) {
+  color: var(--green);
+  background: var(--teal-surface);
+}
+@media (max-width: 480px) {
+  .sch-modes {
+    gap: 3px 12px;
+  }
+  .sch-modes button {
+    font-size: 12px;
+  }
+  .sch-stack-names button.plain {
+    font-size: 11px;
+  }
+}
+@media (max-width: 360px) {
+  .app-header .theme-switch {
+    width: 26px;
+  }
+  .app-header .toolbar {
+    gap: 2px;
+  }
+  .chatting .app-header:has(.export) h1 {
+    display: none;
+  }
+}

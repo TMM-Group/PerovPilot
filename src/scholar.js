@@ -1,3 +1,4 @@
+import { lifetimePages } from './scholarLifetime.js'
 import { processEvidence } from './scholarEvidence.js'
 import { deviceTableEvidence, paperEvidence } from './scholarMetrics.js'
 import { sweepTables } from './scholarCurve.js'
@@ -65,6 +66,7 @@ export function extractPaper(pages, filename = '', { allowScans = false, layouts
     pages: pages.length,
     textPages: 0,
     figurePages: [],
+    lifetimePages: lifetimePages(pages),
     tables: [],
   }
   let pointBudget = 5000
