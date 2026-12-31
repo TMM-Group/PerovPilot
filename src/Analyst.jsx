@@ -17,7 +17,7 @@ function runModel(file, s) {
   return compareCSV(file.text, s.target, s.features, s)
 }
 function exportPredictions(fit, ids) {
-  // Numeric fields only, so a label imported from a spreadsheet cannot become a formula.
+  // Export numeric columns and sanitized dataset IDs only.
   const lines = fit.actual.map((v, i) =>
     [
       i + 1,
@@ -97,8 +97,9 @@ function FitResult({ fit, ids }) {
           {fit.folds}
           {t('-fold validation', ' 折交叉验证')}
           {fit.group && t(' grouped by ', '，分组列为 ') + fit.group}
-          {fit.method === 'ridge' &&
-            t('. Scaling is fitted on each training fold.', '。仅用各折训练集拟合标准化参数。')}
+          {fit.method === 'ridge'
+            ? t('. Scaling is fitted on each training fold.', '。仅用各折训练集拟合标准化参数。')
+            : t('.', '。')}
           {fit.n > 2500 && t(' Only a subset is plotted.', ' 图中仅展示部分样本。')}
         </small>
         <Residuals fit={fit} />

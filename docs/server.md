@@ -15,20 +15,25 @@ python -m perovpilot.server
 
 Visit [127.0.0.1:8765](http://127.0.0.1:8765/). Stop with Ctrl+C. The CLI binds to loopback only and supports one local researcher. Keep it off shared networks. Only localhost, 127.0.0.1 and [::1] hosts and HTTP origins on ports 8765 and 5173 are allowed. The Vite port is reserved for development. A file URL has an opaque origin and cannot call this server directly.
 
+Use `python -m perovpilot.start` for optional session-only key entry. The [agent guide](agents.md) covers the DeepSeek and Kimi presets. The service can also call the [ShanHai index](data.md) and [SIMsalabim 5.37](drift.md) when their paths are configured. The public HTML never receives these credentials or invokes local processes.
+
 ## API
 
 | Route | Request | Result |
 | --- | --- | --- |
-| GET /api/health | No body | `ok`, `planner` and `model`. Planner availability reflects configuration, without making a network request. |
+| GET /api/health | No body | `ok`, `version`, `providers`, `simsalabim`, `shanhai`, and the legacy `planner` and `model` flags. This reports configuration only. |
+| POST /api/agent | Role, provider ID, goal, device inputs, available file types and previous tool summaries, up to 96 KiB | One validated function call for the specified role. See [agents](agents.md). |
+| POST /api/shanhai | Query and optional result offset | Up to 25 read-only metadata matches with main-text and SI page numbers. |
+| POST /api/simsalabim | Typed device and scan parameters including engine, up to 8 KiB | SimSS or ZimT J–V points with explicit units and time for transients. |
 | POST /api/solve | `application/json`, e.g. `{"thickness_nm":500,"lifetime_ns":100}` | See [drift model](drift.md) for input ranges, defaults, units and physical limitations. |
 | POST /api/pdf | Raw `application/pdf` bytes | `{"pages":["first page","second page"]}`, in document order with blank pages preserved. |
 | POST /api/plan | `application/json`, e.g. `{"prompt":"Compare 300, 500 and 700 nm","lang":"en"}` | Constrained routing action, plain text summary, steps, and thickness list. Languages are `zh` and `en`. |
 
-JSON bodies are limited to 32 KiB and prompts to 4,000 characters. Invalid input returns HTTP 422 with a string `detail` field. A rejected model reply returns HTTP 502. An unconfigured planner returns HTTP 503. Host/origin violations return HTTP 403.
+Unless specified above, JSON bodies are limited to 32 KiB and prompts to 4,000 characters. Invalid input returns HTTP 422 with a string `detail` field. A rejected model reply returns HTTP 502. An unconfigured planner returns HTTP 503. Host/origin violations return HTTP 403.
 
 The local PDF worker uses pypdf text extraction on selectable text. OCR and encrypted files are unsupported. Each PDF is limited to 10 MiB, 100 pages, 500,000 extracted characters and 15 seconds. Decompression limits apply. On Linux, the child also has a 512 MiB address-space limit and 12 CPU seconds. Use trusted documents. Inspect equations, units and multi-column ordering against the original before using extracted values. The server does not store uploaded PDFs or forward them to a model.
 
-## Optional model routing
+## Legacy /api/plan routing
 
 By default the service has no provider configured. To enable the planner, set environment variables **only in the terminal running the Python server**. The URL must include any path prefix (often `/v1`). Use an OpenAI-compatible endpoint you trust.
 
@@ -48,7 +53,7 @@ python -m perovpilot.server
 
 For PowerShell, set variables using `$env:PEROVPILOT_MODEL = "your-local-model-id"` and the corresponding base URL. Restart the local service after configuration changes. If credentials are needed, set the API key through your environment's secret management. Do not use a `VITE_` prefix.
 
-Only an explicit request to the plan route sends the supplied prompt, selected model name and fixed routing instructions to the configured endpoint. A configured key is sent in the Authorization header. Avoid sensitive details in the prompt. Network requests time out after at most 30 seconds and redirects are disabled. The provider must return a single JSON object as assistant text. Allowed actions are `sweep`, `device`, `scholar`, `atom`, `analyst` and `plan`. A sweep takes two to seven distinct thicknesses between 100 and 1,200 nm. Other actions return an empty thickness list. Unexpected keys are rejected. The backend executes no model-generated commands.
+An explicit request to this legacy route sends the supplied prompt, selected model name and fixed routing instructions to the configured endpoint. A configured key is sent in the Authorization header. Avoid sensitive details in the prompt. Network requests time out after at most 30 seconds and redirects are disabled. The provider must return a single JSON object as assistant text. Allowed actions are `sweep`, `device`, `scholar`, `atom`, `analyst` and `plan`. A sweep takes two to seven distinct thicknesses between 100 and 1,200 nm. Other actions return an empty thickness list. Unexpected keys are rejected. The backend executes no model-generated commands.
 
 ## Verification
 

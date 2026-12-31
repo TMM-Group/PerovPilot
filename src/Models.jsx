@@ -156,6 +156,7 @@ export function Residuals({ fit }) {
       {open && (
         <Plot
           scatter
+          residual
           series={[{ curve: fit.predicted.map((v, i) => ({ v, j: fit.actual[i] - v })) }]}
           xLabel={t('Predicted', '预测值')}
           yLabel={t('Observed − predicted', '观测值 − 预测值')}

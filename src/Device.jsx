@@ -143,6 +143,15 @@ export function DeviceDetails({ s }) {
 export default function Device() {
   const { t, record, notify, dd, setDD, deviceRun, setDeviceRun, python, gapHint, setGapHint } = usePP()
   const { measured, api } = usePP()
+  const output = React.useRef(null)
+  function showResult(item) {
+    setDeviceRun(item)
+    requestAnimationFrame(() => {
+      const box = output.current?.getBoundingClientRect()
+      if (box && (box.top < 60 || box.top > window.innerHeight / 2))
+        output.current.scrollIntoView({ block: 'start' })
+    })
+  }
   const [mode, setMode] = useState(measured ? 'jvfit' : 'stack'),
     [extra, setExtra] = useState({ ...stackDefaults, vmax: 1.3 }),
     [source, setSource] = useState(measured),
@@ -185,7 +194,7 @@ export default function Device() {
           title: names[mode] + ' · ' + (fitting ? source.title : p.thickness_nm + ' nm'),
           description: fitting ? out.model : gapHint || out.model,
         })
-        setDeviceRun(item)
+        showResult(item)
         return
       }
       const result = multi
@@ -206,7 +215,7 @@ export default function Device() {
           ? t('Single diode', '单二极管')
           : t('Absorber', '吸收层') + ' · ' + p.thickness_nm + ' nm'
       const item = record({ ...result, title, description: !fast && gapHint ? gapHint : '' })
-      setDeviceRun(item)
+      showResult(item)
     } catch (err) {
       notify(err.message)
     } finally {
@@ -342,7 +351,7 @@ export default function Device() {
           {t('Reset parameters', '恢复默认参数')}
         </button>
       </form>
-      <div className="flow">
+      <div className="flow" ref={output} style={{ scrollMarginTop: 76 }}>
         <div className="row">
           <span className="muted">
             {t('Last result', '上次结果')} · {deviceRun.title}

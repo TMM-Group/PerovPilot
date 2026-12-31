@@ -90,6 +90,20 @@ class Simsalabim(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("PEROVPILOT_SIMSALABIM"), "Set the SIMsalabim root for binary tests")
 class NativeSimsalabim(unittest.TestCase):
+    def setUp(self):
+        # The HTTP service discards binary output. Show it only when a native
+        # test fails, so version mismatches and convergence issues can be diagnosed.
+        native = subprocess.run
+
+        def run_with_diagnostics(*args, **kwargs):
+            kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            try:
+                return native(*args, **kwargs)
+            except subprocess.CalledProcessError as err:
+                self.fail(err.stdout[-1800:].decode(errors="replace"))
+
+        self.enterContext(patch.object(subprocess, "run", side_effect=run_with_diagnostics))
+
     def test_simss(self):
         s = sim.run(sim.Run(engine="simss"))
         self.assertGreater(s["curve"][0]["j"], 0)

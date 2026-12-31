@@ -4,6 +4,9 @@
   align-items: center;
   gap: 16px;
 }
+.atlas-table td {
+  white-space: nowrap;
+}
 .atlas-table td:nth-child(2) {
   white-space: normal;
   overflow-wrap: anywhere;

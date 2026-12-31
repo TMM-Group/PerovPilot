@@ -143,7 +143,14 @@ function ticks(min, max, n = 5) {
   )
 }
 const num = (x) => (Number.isFinite(x) ? +x.toPrecision(4) : '—')
-export function Plot({ series, xLabel = 'V (V)', yLabel = 'J (mA cm⁻²)', mpp, scatter = false }) {
+export function Plot({
+  series,
+  xLabel = 'V (V)',
+  yLabel = 'J (mA cm⁻²)',
+  mpp,
+  scatter = false,
+  residual = false,
+}) {
   const [hover, show] = useState(null)
   const all = series.flatMap((s) => s.curve)
   if (!all.length) return null
@@ -157,7 +164,10 @@ export function Plot({ series, xLabel = 'V (V)', yLabel = 'J (mA cm⁻²)', mpp,
     l = Math.min(l, p.j)
     h = Math.max(h, p.j)
   }
-  if (scatter) {
+  if (residual) {
+    l = Math.min(l, 0)
+    h = Math.max(h, 0)
+  } else if (scatter) {
     u = l = Math.min(u, l)
     v = h = Math.max(v, h)
   }
@@ -213,7 +223,13 @@ export function Plot({ series, xLabel = 'V (V)', yLabel = 'J (mA cm⁻²)', mpp,
             {yLabel}
           </text>
         </g>
-        {scatter && <path d="M60 221L564 20" stroke="#8494a5" strokeDasharray="5 4" />}
+        {scatter && (
+          <path
+            d={residual ? 'M60 ' + y(0) + 'h504' : 'M60 221L564 20'}
+            stroke="#8494a5"
+            strokeDasharray="5 4"
+          />
+        )}
         {series.map(({ curve }, i) =>
           scatter ? (
             curve

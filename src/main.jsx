@@ -37,6 +37,7 @@ import { Explain, methods, Residuals } from './Models.jsx'
 import { runAgents } from './agents.js'
 import { clearAtlas } from './atlas.js'
 import notices from '../THIRD_PARTY.md?raw'
+import license from '../LICENSE?raw'
 import './styles.css'
 
 const agents = [
@@ -99,8 +100,8 @@ function Help() {
         </a>
       </div>
       <details>
-        <summary>{t('Third-party software notices', '第三方软件声明')}</summary>
-        <pre>{notices}</pre>
+        <summary>{t('License and software notices', '许可与第三方软件声明')}</summary>
+        <pre>{license + '\n' + notices}</pre>
       </details>
     </section>
   )

@@ -84,8 +84,8 @@ export function Papers({ items }) {
   )
 }
 export default function Scholar() {
-  const { t, papers, setPapers, api, notify, record, query, setQuery, enableShanhai, setEnableShanhai } =
-    usePP()
+  const { t, papers, setPapers, api, notify, record, query, setQuery } = usePP()
+  const [enableShanhai, setEnableShanhai] = useState(true)
   const [busy, setBusy] = useState(false),
     [online, setOnline] = useState(null)
   const [catalog, setCatalog] = useState(null),
@@ -238,8 +238,8 @@ export default function Scholar() {
               }}
             />
             {t(
-              'Also search the local ShanHai index and SI as I type. Allow Pilot to search this index.',
-              '输入时同时检索本机山海索引与补充材料，允许 Pilot 检索此索引。',
+              'Search the local ShanHai index and SI as I type. Pilot access is separate in Settings.',
+              '输入时自动检索本机山海索引与补充材料。可在设置中单独授权 Pilot 检索。',
             )}
           </label>
         ) : (

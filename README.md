@@ -1,63 +1,70 @@
 # PerovPilot
 
-A local-first, bilingual workspace for perovskite photovoltaic research. This is the first development build for TMM-Group/PerovPilot. It includes working scientific tools and an optional model-assisted planner.
+[Open the web app](https://tmm-group.github.io/PerovPilot-Web/) · [Download v0.2.0](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.2.0) · [中文快速入门](docs/quickstart.zh-CN.md) · [MIT license](LICENSE)
 
-[中文快速入门](docs/quickstart.zh-CN.md) · [Device equations](docs/drift.md) · [Atom formats](docs/atom.md) · [Local service and API](docs/server.md)
+PerovPilot is a bilingual research workspace for perovskite solar cells. Compare device stacks, fit measured J–V curves, train models on experimental records and look up the papers behind them. The browser app works on its own. The local Python service adds DeepSeek and Kimi agents, the SIMsalabim executables, ShanHai full-text search and PDF extraction.
 
-## Try a study
+## Try a research question
 
-Open the packaged `dist/index.html` in a modern browser, or build from source below. Select **中文** for the Chinese interface.
+**How much does ion motion change the apparent efficiency?** Open **Device → Ion migration & hysteresis**, set cation density to 5e16 cm⁻³ and scan rate to 0.01 V/s, and run. Inspect both J–V branches and the ion profile at the turning point. Repeat with zero cation density. The example gives a simulated hysteresis index near 4.71% in the first case and near zero in the control. Check scan conditions before comparing to experiment.
 
-1. In **Pilot**, enter `Compare 300, 500 and 700 nm. Target PCE 24%.` and select **Run study**. The local planner extracts the thicknesses, runs the 1D solver, compares results against the target and proposes a control experiment. **Export report** saves the selected study as Markdown.
-2. In **Device**, change the midgap SRH lifetime or mobility and rerun. Check the short-circuit bands, potential, carrier profiles and current variation. The single-diode demo on the home page uses a separate equivalent circuit.
-3. In **Analyst**, load `examples/synthetic-JV.csv` or a single sweep from [Perovskite Atlas](https://tmm-group.github.io/Perovskite-Atlas/#curves/jv). Confirm the illumination. Select **Machine learning** for grouped ridge regression and held-out predictions.
-4. In **Atom**, review the ideal unrelaxed cubic CsPbI₃ example. Rotate the cell and generate draft PBE inputs. A supported insulating EIGENVAL can transfer a sampled gap to Device. No external compute jobs are submitted.
-5. In **Scholar**, import `examples/example.ris` or an RIS export from [ShanHai Library](https://github.com/TMM-Group/ShanHai-Library). Inspect each candidate value and context before use. A Crossref search sends only your explicit search query to Crossref.
+**Can composition and stack labels predict PCE across publications?** In **Analyst → Perovskite Atlas**, sync devices, filter by material or stack and select **Use for PCE training → Train 3 models**. Compare out-of-fold scores grouped by DOI. Select a model to inspect residuals and SHAP contributions. Open a device's DOI in Scholar to look for the source paper.
 
-The example J–V data, training table, illustrative structure and RIS record are synthetic. Four real bibliographic references with DOI links provide starting points for the local library. No third-party experimental datasets, full texts, user credentials or licensed potentials are included.
+**How well does a diode model describe a measured curve?** In the Atlas tab choose **Get curves**, select a Cambridge scan and open **Fit this scan in Device**. Check the power density and temperature. Inspect the measured curve, fit, held-out error and residuals. Holding out points of the same scan tests interpolation. Use separate devices and illumination conditions to test generalization.
 
-## Build and test
+## Tools
 
-Use Node.js 22.12+ or 24 with npm. The browser build contains all required scripts and styles. It has no CDN dependency.
+| Workspace | In the browser | With the local service |
+| --- | --- | --- |
+| [Pilot](docs/agents.md) | Rule-based routing, thickness comparisons and Markdown reports | DeepSeek, Kimi or a compatible endpoint. Planner, specialist calls, tool evidence and iterative review |
+| [Device](docs/drift.md) | HTL / absorber / ETL drift–diffusion, interface traps, mobile ions, hysteresis, five-parameter diode fit, single absorber and thickness sweeps | SimSS, ZimT and a Python reference solver for the single absorber |
+| [Analyst](docs/data.md) | Atlas sync, J–V analysis, ridge, random forest, gradient boosting, grouped validation and interventional SHAP | The same browser computations are available to Pilot |
+| [Scholar](docs/data.md) | RIS, ShanHai catalog, metadata merging, DOI matching, local search and opt-in Crossref lookup | Read-only ShanHai MCP search with article and SI page hits, text-layer PDFs |
+| [Atom](docs/atom.md) | Inspect structures, prepare VASP input drafts and transfer a sampled gap from a compatible EIGENVAL | Pilot can inspect loaded POSCAR geometry |
+
+## Run locally
+
+Download **PerovPilot-v0.2.0.zip** from [Releases](https://github.com/TMM-Group/PerovPilot/releases). Extract it before opening files. The portable package includes the built app. GitHub's automatic source archive requires the Node build below.
+
+- **Browser only** — open `dist/index.html` or the standalone HTML release. Fetching Atlas snapshots or Crossref records requires internet access.
+- **Windows** — install Python 3.11 or later and run `start-local.cmd`. It creates a virtual environment and installs dependencies. At the terminal prompt choose 1 for DeepSeek, 2 for Kimi, 3 for both, or Enter to skip.
+- **macOS or Linux** — in the extracted package run the following commands.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m perovpilot.start
+```
+
+Open [127.0.0.1:8765](http://127.0.0.1:8765/) and choose a provider in **Settings**. Local rules remain the default. The terminal accepts hidden keys for this session. Environment variables `DEEPSEEK_API_KEY` and `MOONSHOT_API_KEY` also work. Read the [model setup and disclosure](docs/agents.md) before using confidential data. Install [SIMsalabim 5.37](docs/drift.md#local-simsalabim-537) and [ShanHai](docs/data.md#local-shanhai-search) separately if needed.
+
+## Build and verify
+
+Use Node.js 22.12+ or 24 with npm. For the backend and browser checks, activate a Python 3.11+ virtual environment and install the requirements.
 
 ```sh
 npm ci
 npm test
 npm run build
-```
-
-Open `dist/index.html` directly. For development, use `npm run dev`. The optional backend runs under Python 3.11+.
-
-```sh
-python -m venv .venv
-# On Windows use .venv\Scripts\activate.bat in cmd.exe
-source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
-python -m perovpilot.server
+python -m pip install playwright
+python -m playwright install chromium
+python scripts/check_browser.py
 ```
 
-Visit [127.0.0.1:8765](http://127.0.0.1:8765/) to use text-layer PDFs, the Python reference solver and the optional planner. Windows users with a built package and Python 3.11+ can run `start-local.cmd` to set up the environment. For details see [Local service](docs/server.md).
+The browser check runs the production bundle and local API with simulated provider replies, including a second round of tool calls. Native SimSS and ZimT tests run when `PEROVPILOT_SIMSALABIM` points to a build. CI compiles a pinned upstream revision for these checks. Run `python scripts/package_release.py` from a clean, built Git checkout to package the app. [Local API details](docs/server.md) cover ports, payloads and limits.
 
-## Scope and reproducibility
+## Research scope and data
 
-- **Pilot** uses deterministic rules until a compatible model is configured and selected. Local natural-language parsing handles thicknesses in nm and a PCE screening threshold. Enter other device parameters in the Device form. General questions yield a planning checklist. Model outputs can only select predefined actions. No arbitrary generated code runs.
-- **Scholar** handles local records, text and metadata extraction, DOI deduplication and opt-in Crossref lookup. Candidate matches can refer to different devices in a paper. Page 0 means abstract-only metadata. There is no automatic full-text synchronization, figure digitization or OCR.
-- **Analyst** accepts a single monotonic J–V scan crossing V = 0 and J = 0. Use voltage in V and current density in mA/cm² for unlabelled files. Linear interpolation gives the crossings. Maximizing piecewise quadratic VJ can yield a slightly different MPP from a sampled maximum. Training uses 2–10 validation folds, training-fold standardization, optional grouping, ridge regression and a final fit on all rows. Predicted points in the validation plot are out of fold. Do not use measured outputs as predictors of derived quantities. SHAP and ageing forecasts are future work.
-- **Atom** prepares inputs. Review performance, convergence, magnetic order and relativistic effects before starting a real simulation. Do not equate a bulk Kohn–Sham gap with a calibrated device gap.
-- **Device** uses a built-in, steady-state, single-absorber Poisson and drift–diffusion solver with ideal selective contacts. The stack diagram is illustrative. The two implementations check numerical agreement, not experimental validity. No explicit transport layers, interfacial traps, mobile ions, hysteresis or degradation are modeled. SIMsalabim integration and held-out experimental calibration are future work.
-- Results and literature entries are kept in the current browser when storage permits. Up to twelve recent studies are retained. Export important data before clearing site storage. Local files opened at different paths can have separate storage. Settings can clear this app’s local history. Never place credentials, private datasets or POTCAR in the repository.
+- A built-in three-layer simulation uses generic material parameters, quasistatic electronic transport and one mobile ionic species. Its hysteresis index depends on the chosen protocol. Fit parameters can be non-unique. A simulated PCE is conditional on the model and inputs.
+- Atlas updates compare the manifest with a verified local snapshot. A changed snapshot requires downloading the complete Parquet file. Only changed, added or deleted rows are applied to the browser database. A DOI identifies a publication and can refer to multiple samples.
+- Validation holds out groups where specified. SHAP explains a refitted model relative to an empirical background. It does not establish the physical mechanism. The synthetic examples in `examples/` are provided for testing.
+- The browser keeps up to twelve recent studies, imported references and an Atlas cache when space allows. Export important data before clearing storage. Use a trusted local installation for confidential research. Never commit credentials, unpublished files or POTCARs.
 
-## Project structure
+## Acknowledgements and license
 
-| Location | Purpose |
-| --- | --- |
-| src/main.jsx and src/pilot.js | App shell, local routing and study reports |
-| src/Scholar.jsx and src/scholar.js | Paper library and extraction |
-| src/Analysis.jsx, src/Analyst.jsx and src/analyst.js | J–V analysis, equivalent circuit and regression |
-| src/Atom.jsx and src/atom.js | Structural inspection and VASP drafts |
-| src/Device.jsx and src/drift.js | Simulation, parameter sweeps and profiles |
-| perovpilot/ | Python solver, local API and PDF worker |
-| tests/ and examples/ | Numerical checks, parsing fixtures and examples |
+Thanks to the teams behind [Perovskite Atlas](https://github.com/TMM-Group/Perovskite-Atlas), the [Perovskite Database Project](https://doi.org/10.1038/s41560-021-00941-3), NOMAD, PERLA, the [Cambridge experimental curves](https://doi.org/10.17863/CAM.120938), [ShanHai Library](https://github.com/TMM-Group/ShanHai-Library) and [SIMsalabim](https://github.com/kostergroup/SIMsalabim). See [data provenance](docs/data.md#acknowledgements) for source-specific terms.
 
-This development package is intended for internal evaluation. No distribution licence has been selected for the project. Dependencies retain their own licences.
+PerovPilot code is distributed under the [MIT license](LICENSE). The license covers this project's code. External datasets, papers, executables and dependencies retain their own terms. Cambridge curves are retrieved on demand under CC BY-NC 4.0. No experimental datasets, PDF files, external simulator binaries or model credentials are bundled. [Front-end dependency notices](THIRD_PARTY.md).

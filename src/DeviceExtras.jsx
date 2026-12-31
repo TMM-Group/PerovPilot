@@ -41,7 +41,7 @@ export function Fields({ fields, data, update }) {
             required
             min={min}
             max={max}
-            value={data[k]}
+            value={typeof data[k] === 'number' && data[k] >= 1e8 ? data[k].toExponential() : data[k]}
             onChange={(e) => update({ ...data, [k]: e.target.value })}
           />
         </label>
@@ -70,6 +70,15 @@ export function StackFields({ mode, data, update }) {
         <>
           <h3>{t('Mobile ions', '离子迁移')}</h3>
           <Fields fields={scanFields} data={data} update={update} />
+          {mode === 'hysteresis' && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => update({ ...data, ion_cm3: 5e16, ion_diffusion: 1e-12, scan_rate: 0.01 })}
+            >
+              {t('Try a slower scan · 5 × 10¹⁶ cm⁻³, 0.01 V/s', '试用慢扫描 · 5 × 10¹⁶ cm⁻³，0.01 V/s')}
+            </button>
+          )}
           <small>
             {t(
               'Positive ions with a fixed compensating background. Zero density gives an ion-free control.',
