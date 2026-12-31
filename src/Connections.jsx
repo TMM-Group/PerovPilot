@@ -165,8 +165,8 @@ export function RuntimeSettings() {
       </label>
       <small>
         {t(
-          'For complex questions, the selected model can receive your question, up to 5 recent exchanges and 6 relevant sources. Original files stay local.',
-          '复杂问题会向所选模型发送问题、最近最多 5 轮对话和 6 条检索依据。原始文件留在本机。',
+          'For complex questions the model may receive up to five recent exchanges and six sources. DeepSeek Flash can search the web. Literature search uses public keywords on Europe PMC. File excerpts are excluded from web searches.',
+          '复杂问题会向模型发送问题、最近最多 5 轮对话和 6 条依据。DeepSeek Flash 可联网搜索，Europe PMC 可按公开关键词检索文献。联网检索不带上传文件摘录。',
         )}
       </small>
       <h3 className="inline">
@@ -233,8 +233,8 @@ export function RuntimeSettings() {
             )}
           </p>
           <div className="inline">
-            <a href={repo + '/releases/tag/v0.4.0'} target="_blank" rel="noreferrer">
-              {t('Download v0.4.0', '下载 v0.4.0')}
+            <a href={repo + '/releases/tag/v0.4.1'} target="_blank" rel="noreferrer">
+              {t('Download v0.4.1', '下载 v0.4.1')}
               <ArrowUpRight size={15} />
             </a>
             <a href={repo + '/blob/main/docs/quickstart.zh-CN.md'} target="_blank" rel="noreferrer">

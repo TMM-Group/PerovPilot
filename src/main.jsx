@@ -19,6 +19,7 @@ import { RuntimeSettings, Activity } from './Connections.jsx'
 import { Explain, methods, Residuals } from './Models.jsx'
 import { runAgents } from './agents.js'
 import { Messages, Composer, transcript } from './Messages.jsx'
+import { limitedToLocal, wantsOnline } from './research.js'
 import { hosted, respond, route, simulationOptions } from './conversation.js'
 import { studyDoc } from './knowledge.js'
 import { scanStack, solveStack } from './stack.js'
@@ -356,6 +357,8 @@ function Pilot() {
       if (
         localAgent &&
         prompt &&
+        !limitedToLocal(prompt) &&
+        !wantsOnline(prompt, turns.at(-1)) &&
         (!file || share) &&
         (file ||
           action === 'run' ||

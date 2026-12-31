@@ -20,7 +20,7 @@ const materials =
 const statQuestion =
   /平均|最高|最低|最大|最小|中位|多少|数量|分布|统计|几条|几篇|对比|比较|筛选|超过|低于|记录|排名|排第|数据集|\b(?:avg|mean|median|highest|lowest|maximum|max|min|best|worst|count|papers|many|compare|records|rank|top|vs)\b/i
 export const complexQuestion = (q) =>
-  /为什么|为何|机理|机制|设计|建议|原因|解释|改进|怎么提高|如何提高|提升|怎么样|分析一下|如何优化|有何影响|why|mechanism|explain|improve|suggest|recommend|hypothesis|design|optimi[sz]e/i.test(
+  /为什么|为何|机理|机制|导致|影响|作用原理|原理是什么|如何.{0,20}(?:变化|降低|改变|实现|改善|调控)|(?:会|能).{0,12}吗|设计|建议|原因|解释|改进|怎么提高|如何提高|提升|怎么样|分析一下|如何优化|有何影响|why|how (?:does|can|would|will)|affect|impact|mechanism|explain|improve|suggest|recommend|hypothesis|design|optimi[sz]e/i.test(
     q,
   )
 
@@ -274,6 +274,8 @@ export function atlasStats(rows, f, lang = 'zh') {
       ),
     links,
     conditions,
+    matched: summary.reduce((sum, row) => sum + row.count, 0),
+    valid: summary.reduce((sum, row) => sum + row.valid, 0),
     table: f.id || f.doi ? undefined : { metric, conditions, summary, lowest: f.stat === 'min' },
   }
 }

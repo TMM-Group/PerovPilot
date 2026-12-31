@@ -180,3 +180,52 @@ test('invalid replies, upstream errors and echoed credentials are sanitized', as
   })
   await checkError(await gateway.fetch(request(), env), 502, 'connection')
 })
+
+test('native search returns bounded real sources, suppresses private fields and accepts no tool selection', async (t) => {
+  const { env, upstream, batches } = fixture(t)
+  const url = 'https://example.org/paper'
+  const message = {
+    content: 'Published in 2026',
+    reasoning_content: 'hidden',
+    annotations: [
+      { type: 'url_citation', url_citation: { title: 'New publication', url } },
+      { type: 'url_citation', url_citation: { title: token, url: 'https://other.example/test' } },
+      { type: 'url_citation', url_citation: { url: 'javascript:alert(1)' } },
+    ],
+    server_tool_calls: [
+      {
+        calls: [
+          {
+            type: 'deepseek_web_search',
+            status: 'completed',
+            signature: 'private',
+            sources: [
+              { url: 'https://other.example/uncited' },
+              { url, title: 'Research', published_at: '2026-07-22T09:30:00Z', snippet: 'snippet' },
+            ],
+          },
+        ],
+      },
+    ],
+  }
+  upstream.mock.mockImplementation(async () => Response.json({ choices: [{ message }] }))
+  await checkError(await gateway.fetch(request({ ...input, search: 'yes' }), env), 400, 'input')
+  const result = await gateway.fetch(request({ ...input, search: true, tools: [{ type: 'custom' }] }), env)
+  const body = JSON.parse(upstream.mock.calls[0].arguments[1].body)
+  assert.deepEqual(body.tools, [{ type: 'deepseek_web_search' }])
+  assert.equal(body.max_tokens, 900)
+  assert.equal(body.thinking.type, 'disabled')
+  assert.equal(body.tool_choice, undefined)
+  assert.equal(batches.length, 1)
+  assert.deepEqual(await result.json(), {
+    answer: message.content,
+    model: 'deepseek-flash',
+    truncated: false,
+    searched: true,
+    webSources: [{ title: 'New publication', url, date: '2026-07-22' }],
+  })
+  upstream.mock.mockImplementation(async () => reply('No citation'))
+  const skipped = await (await gateway.fetch(request({ ...input, search: true }), env)).json()
+  assert.equal(skipped.searched, false)
+  assert.deepEqual(skipped.webSources, [])
+})

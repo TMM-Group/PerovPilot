@@ -143,7 +143,7 @@ export function docMatches(q, papers, studies, lang) {
   const studiesDocs = studies.map(studyDoc).filter(Boolean)
   const latest = studiesDocs[0]
   const local =
-    /我的|本次|刚才|当前|上传|上次|这篇|该文|这条|这个结果|这组|论文中|我的文献|current|my |this result|uploaded|my paper|previous study/i.test(
+    /我的|本次|刚才|当前的?(?:研究结果|仿真结果|模拟结果|这次测量)|上传|上次|这篇|该文|这条|这个结果|这组|论文中|我的文献|my |this result|uploaded|my paper|previous study|current (?:study|simulation|measurement|result)/i.test(
       q,
     )
   const doc = guide(q, lang)

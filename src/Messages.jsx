@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Square,
   Paperclip,
+  Globe2,
   ChevronRight,
   Check,
   Copy,
@@ -139,13 +140,16 @@ function Stats({ data }) {
 function Source({ msg }) {
   const { t } = usePP()
   const id = String(msg.provider || msg.source || '').toLowerCase()
-  const engine = /deepseek|^auto$/.test(id)
-    ? 'DeepSeek'
-    : /kimi|moonshot/.test(id)
-      ? 'Kimi'
-      : msg.provider
-        ? msg.source
-        : t('Local knowledge', '本地知识')
+  const engine =
+    msg.source === 'Europe PMC'
+      ? 'Europe PMC'
+      : /deepseek|^auto$/.test(id)
+        ? 'DeepSeek'
+        : /kimi|moonshot/.test(id)
+          ? 'Kimi'
+          : msg.provider
+            ? msg.source
+            : t('Local knowledge', '本地知识')
   return (
     <div className="answer-label">
       <Logo />
@@ -153,7 +157,69 @@ function Source({ msg }) {
       <span className="provider-name" title={msg.source}>
         {engine}
       </span>
+      {!!msg.webSources?.length && (
+        <span className="web-checked">
+          <Globe2 size={14} />
+          {msg.webProvider === 'Europe PMC'
+            ? t('Literature search', '在线文献')
+            : t('Web search', '联网搜索')}
+        </span>
+      )}
     </div>
+  )
+}
+function WebReferences({ msg }) {
+  const { t } = usePP()
+  const sources = msg.webSources?.filter((s) => /^https?:\/\//i.test(s.url))
+  if (!sources?.length) return null
+  const entry = (row, i) => {
+    let host
+    try {
+      host = new URL(row.url).hostname.replace(/^www\./, '')
+    } catch {
+      return null
+    }
+    return (
+      <a
+        className="web-ref"
+        key={row.url}
+        href={row.url}
+        target="_blank"
+        rel="noreferrer noopener"
+        title={row.title}
+      >
+        <span>{i + 1}</span>
+        <div>
+          <b>{row.title}</b>
+          <small>
+            {host}
+            {row.date ? ' · ' + row.date : ''}
+          </small>
+        </div>
+        <ArrowUpRight size={14} />
+      </a>
+    )
+  }
+  return (
+    <section className="web-refs" aria-label={t('Online sources', '在线来源')}>
+      <header>
+        {msg.webProvider === 'Europe PMC' ? 'Europe PMC · ' : ''}
+        {t('Online sources', '在线来源')} · {sources.length}
+        <small>
+          {t('Checked ', '检索于 ')}
+          {msg.checkedAt}
+        </small>
+      </header>
+      {sources.slice(0, 2).map(entry)}
+      {sources.length > 2 && (
+        <details>
+          <summary>
+            {t('More sources', '更多来源')} · {sources.length - 2}
+          </summary>
+          {sources.slice(2).map((r, i) => entry(r, i + 2))}
+        </details>
+      )}
+    </section>
   )
 }
 function Evidence({ msg }) {
@@ -306,6 +372,7 @@ export function Messages({ busy, pending, status, retry, children, run, Result }
                   <Source msg={m} />
                   <div className="answer">
                     {m.table ? <Stats data={m.table} /> : <RichText text={m.answer} />}
+                    <WebReferences msg={m} />
                     {m.warning && (
                       <small className="warning">
                         {m.warning}{' '}
@@ -315,7 +382,7 @@ export function Messages({ busy, pending, status, retry, children, run, Result }
                       </small>
                     )}
                     {study && study.kind !== 'scholar' && <Result s={study} />}
-                    {m.agent === 'Scholar' && (
+                    {m.agent === 'Scholar' && !m.research && (
                       <button
                         className="link"
                         onClick={() => {
@@ -461,6 +528,14 @@ export function transcript(turns) {
         quote(m.warning || ''),
         ...(m.evidence || []).map((d) => quote(d.title + ' ' + (d.url || '') + '\n' + d.text)),
         ...(m.links || []).map((l) => quote(l.url)),
+        ...(m.webSources || []).map((l, i) =>
+          quote(
+            '[' +
+              (i + 1) +
+              '] ' +
+              [l.title, l.date, l.url, m.webProvider, m.checkedAt].filter(Boolean).join(' · '),
+          ),
+        ),
       ].join('\n\n'),
     )
     .join('\n\n')

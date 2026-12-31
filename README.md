@@ -1,6 +1,6 @@
 # PerovPilot
 
-[Open the web app](https://tmm-group.github.io/PerovPilot-Web/) · [Download v0.4.0](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.4.0) · [中文快速入门](docs/quickstart.zh-CN.md) · [MIT license](LICENSE)
+[Open the web app](https://tmm-group.github.io/PerovPilot-Web/) · [Download v0.4.1](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.4.1) · [中文快速入门](docs/quickstart.zh-CN.md) · [MIT license](LICENSE)
 
 PerovPilot is a bilingual research workspace for perovskite solar cells. Compare device stacks, fit measured J–V curves, train models on experimental records and look up the papers behind them. Open the site without an account. Most data processing and plotting run on your device. The hosted Pilot uses a separate, rate-limited DeepSeek service for harder questions. The optional local Python service adds multi-agent review with DeepSeek or Kimi, SIMsalabim integration and ShanHai full-text search.
 
@@ -11,6 +11,8 @@ Try **“Compare the median PCE of p-i-n and n-i-p in Atlas”**, then **“Only
 **New chat** starts a separate conversation. Pilot derives its title locally and labels each recent item with its agent. Search by title or agent, select a chat to continue it, or use the menu to rename or delete it. Answers show **Local knowledge**, **DeepSeek** or **Kimi**. Collapse the sidebar to keep the agent icons and make room for the results.
 
 In **Settings → Personal API keys**, enter your own DeepSeek or Kimi key and model ID to use your provider account for complex questions. These keys stay in tab memory until removal or reload. Requests go from the browser to the selected provider and use your own balance. Do not paste a key in chat.
+
+Ask **“What are the latest reports in 2026?”** after comparing p-i-n and n-i-p PCE in Atlas. Pilot carries the architecture and metric into an online query. DeepSeek Flash can search the web for new or unfamiliar topics. Open **Online sources** to check the publications and dates. For perovskite solar cell questions, Europe PMC can provide literature results when native citations are unavailable. Use **Local only** to disable automatic online Q&A. Explicit Atlas statistics stay scoped to the database.
 
 The shared service allows 10 model requests per browser per day, within a site budget of 100. Local questions and simulations remain available when the budget runs out. Review [the data flow and limits](docs/agents.md) before using research material.
 
@@ -38,7 +40,7 @@ The shared service allows 10 model requests per browser per day, within a site b
 
 ## Run locally
 
-Download **PerovPilot-v0.4.0.zip** from [Releases](https://github.com/TMM-Group/PerovPilot/releases). Extract it before opening files. The portable package includes the built app. GitHub's automatic source archive requires the Node build below.
+Download **PerovPilot-v0.4.1.zip** from [Releases](https://github.com/TMM-Group/PerovPilot/releases). Extract it before opening files. The portable package includes the built app. GitHub's automatic source archive requires the Node build below.
 
 - **Browser only** — open `dist/index.html` or the standalone HTML release. Fetching Atlas snapshots or Crossref records requires internet access.
 - **Windows** — install Python 3.11 or later and run `start-local.cmd`. It creates a virtual environment and installs dependencies. At the terminal prompt choose 1 for DeepSeek, 2 for Kimi, 3 for both, or Enter to skip.
