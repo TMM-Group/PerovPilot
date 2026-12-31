@@ -59,8 +59,21 @@
     align-items: center;
   }
 }
+.analysis-page {
+  container-type: inline-size;
+}
 .analysis-page .data-split {
-  align-items: stretch;
+  align-items: start;
+  grid-template-columns: minmax(310px, 37fr) minmax(0, 63fr);
+  gap: 16px;
+}
+@container (max-width: 790px) {
+  .analysis-page .data-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .atlas-filter {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .data-split > .card {
   min-width: 0;
@@ -103,7 +116,6 @@
   margin: 0;
 }
 .data-input .data-links {
-  margin-top: auto;
   gap: 8px;
   border-top: 1px solid var(--line);
   padding-top: 10px;
@@ -122,9 +134,8 @@
   overflow-wrap: anywhere;
 }
 .data-split .data-preview :is(.jv, .analysis-plot) {
-  flex: 1;
   gap: 12px;
-  justify-content: space-between;
+  justify-content: flex-start;
 }
 .data-subnav {
   display: flex;
@@ -171,10 +182,6 @@
 }
 .data-split .ml-fields {
   gap: 14px;
-  flex: 1;
-}
-.data-split .ml-fields > .primary {
-  margin-top: auto;
 }
 .data-split .ml-fields [role='group'] {
   gap: 8px;
@@ -204,21 +211,6 @@
 }
 .ml-preview .shap-row {
   grid-template-columns: minmax(100px, 1.35fr) 1.8fr 85px;
-}
-@media (min-width: 961px) {
-  .data-input .file-box {
-    flex: 1;
-    max-height: 220px;
-  }
-  .ml-preview .data-ml-results {
-    flex: 1;
-  }
-  .ml-preview .data-ml-results > .card {
-    flex: 1;
-  }
-  .ml-preview .chart {
-    margin-block: auto;
-  }
 }
 @media (max-width: 640px) {
   .data-tabs button {

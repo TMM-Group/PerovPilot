@@ -121,6 +121,64 @@ function RecentItem({ item, match, active, select, rename, remove }) {
     </div>
   )
 }
+const minSide = 224
+const sideLimit = () => Math.max(minSide, Math.min(460, window.innerWidth - 710))
+const bounded = (v, max) => Math.min(max, Math.max(minSide, Math.round(v)))
+
+function SidebarDivider({ width, max, onWidth }) {
+  const { t } = usePP()
+  const start = useRef(null)
+  const label = t('Resize sidebar', '调整侧栏宽度')
+  const reset = () => onWidth(null, true)
+  function end(e) {
+    if (e.pointerId !== start.current?.id) return
+    const origin = start.current
+    start.current = null
+    if (e.type === 'pointercancel') onWidth(origin.saved, true)
+    else if (origin.moved) onWidth(bounded(origin.width + e.clientX - origin.x, max), true)
+  }
+  return (
+    <div
+      className="sidebar-divider"
+      role="separator"
+      tabIndex={0}
+      aria-label={label}
+      aria-orientation="vertical"
+      aria-controls="pilot-navigation"
+      aria-valuemin={minSide}
+      aria-valuemax={max}
+      aria-valuenow={width}
+      aria-valuetext={width + ' px'}
+      title={t('Drag or use ← → to resize · Double-click to reset', '拖动或按 ← → 调整宽度，双击恢复默认')}
+      onDoubleClick={reset}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 32 : 8
+        const values = { ArrowLeft: width - step, ArrowRight: width + step, Home: minSide, End: max }
+        if (e.key === 'Enter') reset()
+        else if (Object.hasOwn(values, e.key)) onWidth(bounded(values[e.key], max), true)
+        else return
+        e.preventDefault()
+      }}
+      onPointerDown={(e) => {
+        if (!e.isPrimary || e.button !== 0) return
+        start.current = { width, id: e.pointerId, x: e.clientX, saved: readStore('sidebarWidth', null) }
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        const origin = start.current
+        if (e.pointerId !== origin?.id) return
+        if (Math.abs(e.clientX - origin.x) >= 2) origin.moved = true
+        if (origin.moved) onWidth(bounded(origin.width + e.clientX - origin.x, max))
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={() => {
+        start.current = null
+      }}
+    />
+  )
+}
+
 export default function Navigation({
   page,
   titles,
@@ -137,6 +195,22 @@ export default function Navigation({
   const { lang, setLang, t, visit } = usePP()
   const [compact, collapse] = useState(() => readStore('compact', false)),
     [open, setOpen] = useState(false)
+  const [prefWidth, setPrefWidth] = useState(() => readStore('sidebarWidth', null))
+  const [viewport, setViewport] = useState(window.innerWidth)
+  useEffect(() => {
+    const resized = () => setViewport(window.innerWidth)
+    window.addEventListener('resize', resized)
+    return () => window.removeEventListener('resize', resized)
+  }, [])
+  const limit = sideLimit()
+  const width = bounded(
+    Number.isFinite(prefWidth) ? prefWidth : Math.max(249, Math.min(284, viewport * 0.185)),
+    limit,
+  )
+  function resize(width, persist) {
+    setPrefWidth(width)
+    if (persist) writeStore('sidebarWidth', width)
+  }
   const [searching, search] = useState(false),
     [query, set] = useState('')
   const current = recents.find((x) => x.id === active)
@@ -205,9 +279,12 @@ export default function Navigation({
     if (historyBox.current) historyBox.current.scrollTop = 0
   }, [recents[0]?.updated, query])
   return (
-    <div className={'shell' + (compact ? ' compact' : '') + (pin ? ' chatting' : '')}>
+    <div
+      style={{ '--nav': width + 'px' }}
+      className={'shell' + (compact ? ' compact' : '') + (pin ? ' chatting' : '')}
+    >
       {open && <div className="overlay" onClick={() => setOpen(false)} />}
-      <aside className={open ? 'visible' : ''} aria-label={t('Navigation', '导航')}>
+      <aside id="pilot-navigation" className={open ? 'visible' : ''} aria-label={t('Navigation', '导航')}>
         <div className="side-head">
           <button className="brand" aria-label="PerovPilot" onClick={() => go('Pilot')}>
             <Logo />
@@ -282,6 +359,7 @@ export default function Navigation({
           {row('Credits')}
         </footer>
       </aside>
+      {!compact && viewport > 960 && <SidebarDivider width={width} max={limit} onWidth={resize} />}
       <main>
         <header className="app-header">
           <button className="icon mobile" aria-label={t('Menu', '菜单')} onClick={() => setOpen(true)}>

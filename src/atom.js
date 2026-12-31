@@ -1,3 +1,4 @@
+import { vaspModes, presetLines, lineKpoints } from './vaspModes.js'
 // Local geometry inspection + VASP draft generator. No solver or potentials bundled.
 export const examplePOSCAR = `CsPbI3 ideal cubic demo, unrelaxed
 1.0
@@ -163,16 +164,16 @@ export function directPOSCAR(x) {
   ].join('\n')
 }
 
-/** Draft PBE nonmagnetic bulk settings. Confirm convergence and supply licensed POTCAR separately. */
+/** Draft bulk settings. Confirm convergence and supply licensed POTCAR separately. */
 export function vaspInputs(text, settings = {}) {
   const x = analyzePOSCAR(text)
   const encut = atomNumber(settings.encut ?? 520)
-  const spacing = atomNumber(settings.kspacing ?? 0.2)
+  const spacing = settings.mode === 'bands' ? 0.2 : atomNumber(settings.kspacing ?? 0.2)
   const mode = settings.mode ?? 'static'
   atomVerify(encut > 0 && spacing > 0, 'ENCUT and reciprocal spacing must both be positive.')
-  const sampling = settings.sampling ?? 'mesh'
-  atomVerify(['static', 'relax', 'dos', 'optics'].includes(mode), 'Select static, relax, dos or optics.')
-  atomVerify(['mesh', 'spacing'].includes(sampling), 'Use an explicit mesh or KSPACING.')
+  const sampling = mode === 'bands' ? 'line' : (settings.sampling ?? 'mesh')
+  atomVerify(Object.hasOwn(vaspModes, mode), 'Select a calculation type.')
+  atomVerify(mode === 'bands' || ['mesh', 'spacing'].includes(sampling), 'Use an explicit mesh or KSPACING.')
   const nbands = mode === 'optics' ? atomNumber(settings.nbands) : null
   atomVerify(
     nbands === null || (Number.isSafeInteger(nbands) && nbands > 0),
@@ -182,32 +183,29 @@ export function vaspInputs(text, settings = {}) {
     Math.max(1, Math.ceil((2 * Math.PI * atomNorm(v)) / spacing)),
   )
   atomVerify(
-    grid.every((n) => Number.isSafeInteger(n) && n <= 1000),
+    mode === 'bands' || grid.every((n) => Number.isSafeInteger(n) && n <= 1000),
     'Unreasonable k mesh. Check spacing and cell units.',
   )
   const POSCAR = directPOSCAR(x)
   const INCAR = [
-    `SYSTEM = ${x.formula} PBE ${mode}`,
+    `SYSTEM = ${x.formula} ${mode === 'hse' ? 'HSE06' : 'PBE'} ${mode}`,
     '# Draft bulk settings. Check POTCAR order, ENMAX, k mesh, spin and SOC.',
     'GGA = PE',
-    'ISPIN = 1',
+    ...(mode === 'soc' ? [] : ['ISPIN = 1']),
     'PREC = Accurate',
     `ENCUT = ${encut}`,
-    'EDIFF = 1E-7',
+    ['forces', 'phonon', 'piezo', 'elastic'].includes(mode) ? 'EDIFF = 1E-8' : 'EDIFF = 1E-7',
     'ISMEAR = 0',
     'SIGMA = 0.05',
     'LASPH = .TRUE.',
     'LREAL = .FALSE.',
     ...(sampling === 'spacing' ? [`KSPACING = ${spacing}`, 'KGAMMA = .TRUE.'] : []),
-    ...(['dos', 'optics'].includes(mode) ? ['NEDOS = 2001'] : []),
-    ...(mode === 'optics' ? ['LOPTICS = .TRUE.', `NBANDS = ${nbands}`, 'CSHIFT = 0.1'] : []),
-    ...(mode !== 'relax'
-      ? ['IBRION = -1', 'NSW = 0']
-      : ['IBRION = 2', 'NSW = 100', 'ISIF = 2', 'EDIFFG = -0.02']),
+    ...presetLines(mode, nbands, x.sites.length),
     'LWAVE = .FALSE.',
-    'LCHARG = .FALSE.',
+    mode === 'static' ? 'LCHARG = .TRUE.' : 'LCHARG = .FALSE.',
     '',
   ].join('\n')
+  if (mode === 'bands') return { POSCAR, INCAR, KPOINTS: lineKpoints(settings.path, settings.points) }
   const KPOINTS = ['PerovPilot bulk mesh', '0', 'Gamma', grid.join(' '), '0 0 0', ''].join('\n')
   return sampling === 'spacing' ? { POSCAR, INCAR } : { POSCAR, INCAR, KPOINTS }
 }

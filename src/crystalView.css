@@ -1,0 +1,202 @@
+.atom-view {
+  container-type: inline-size;
+}
+.atom-view .atom-scene {
+  /* Explicit sizing prevents a previous canvas bitmap ratio from forcing a
+     taller plot after resizing the sidebar, viewport or fullscreen view. */
+  flex: none;
+  height: clamp(340px, calc(100svh - 378px), 625px);
+  min-height: 340px;
+  border-radius: 11px;
+  border-color: #d8e3e5;
+  background: radial-gradient(ellipse at 48% 43%, white 22%, #f5f9fa);
+}
+.atom-view:fullscreen {
+  overflow: auto;
+}
+.atom-view:fullscreen .atom-scene {
+  flex: 1 0 315px;
+  height: auto;
+  min-height: 315px;
+}
+.atom-view .atom-scene canvas {
+  min-height: 0;
+  flex: 1 1 0;
+}
+.crystal-legend .atom-elements {
+  max-height: 62px;
+  overflow: auto;
+}
+@container (min-width:600px) {
+  .crystal-legend:not(:has(label:nth-of-type(5))) {
+    position: absolute;
+    top: 48px;
+    left: 0;
+    right: 0;
+    pointer-events: none;
+  }
+  .crystal-legend .crystal-ruler {
+    pointer-events: auto;
+  }
+}
+.crystal-toolbar,
+.crystal-legend,
+.crystal-settings,
+.crystal-selects,
+.crystal-checks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.crystal-toolbar,
+.crystal-legend,
+.crystal-settings {
+  justify-content: space-between;
+}
+.crystal-toolbar {
+  padding: 6px 8px;
+  border-bottom: 1px solid #e1e8e9;
+  background: #f4f8f8;
+}
+.crystal-selects select {
+  padding: 4px 6px;
+  font-size: 13px;
+  width: auto;
+  border-color: #d4dfe1;
+  border-radius: 6px;
+  height: 31px;
+  font-weight: 500;
+}
+.crystal-legend {
+  padding: 6px 12px 0;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+}
+.crystal-legend .atom-elements {
+  pointer-events: auto;
+  padding: 0;
+  align-items: center;
+}
+.crystal-legend .atom-elements label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 29px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.crystal-legend .atom-elements input[type='color'] {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  padding: 0;
+}
+.crystal-legend label:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+}
+.crystal-legend .link {
+  font-size: 12px;
+}
+.crystal-legend .crystal-ruler {
+  flex-shrink: 0;
+  min-height: 29px;
+  padding: 3px 9px;
+  font-size: 13px;
+  gap: 5px;
+  color: #344e5d;
+  border-radius: 6px;
+  border-color: #d4dfe1;
+}
+.crystal-legend .crystal-ruler[aria-pressed='true'] {
+  color: var(--green);
+  border-color: #99cabc;
+  background: #e5f7f1;
+}
+.atom-view .atom-inspect {
+  padding: 4px 10px;
+  min-height: 38px;
+}
+.atom-view .atom-inspect b {
+  color: var(--green);
+}
+.atom-view .atom-inspect .icon {
+  min-height: 24px;
+}
+.crystal-settings .outline {
+  min-height: 33px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.crystal-checks {
+  gap: 8px 14px;
+}
+.crystal-checks label.inline {
+  gap: 5px;
+  font-size: 13px;
+}
+.crystal-checks input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+}
+.crystal-export {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 18px 56px #22375024;
+  width: min(350px, 94vw);
+  padding: 20px;
+  color: inherit;
+}
+.crystal-export::backdrop {
+  background: #152e3859;
+}
+@container (max-width:535px) {
+  .atom-view .atom-metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .atom-view .atom-metrics dd {
+    font-size: 13px;
+  }
+  .crystal-toolbar {
+    justify-content: center;
+    gap: 4px;
+  }
+  .crystal-selects select {
+    font-size: 12px;
+    padding: 3px 4px;
+  }
+  .crystal-selects {
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+  }
+  .crystal-checks {
+    gap: 8px;
+  }
+  .crystal-checks label.inline {
+    font-size: 12px;
+  }
+  .atom-view .atom-scene {
+    min-height: 365px;
+    height: 365px;
+  }
+}
+@container (max-width:390px) {
+  .crystal-settings .outline {
+    width: 100%;
+  }
+  .crystal-settings {
+    justify-content: center;
+    gap: 10px;
+  }
+  .crystal-selects select {
+    padding: 3px 1px;
+  }
+}

@@ -26,7 +26,6 @@
   --green: #037963;
   --line: #dfe6e8;
   --dim: #64717b;
-  --nav: clamp(249px, 18.5vw, 284px);
   --pad: clamp(22px, 2.35vw, 40px);
   --header: 60px;
   font-synthesis: none;
@@ -154,6 +153,47 @@ svg text {
 }
 .shell.compact {
   --side: 67px;
+}
+.sidebar-divider {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: var(--side);
+  transform: translateX(-50%);
+  width: 12px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+  outline: 0;
+}
+.sidebar-divider::before,
+.sidebar-divider::after {
+  content: '';
+  grid-area: 1 / 1;
+  background: #dfe6e8;
+  width: 1px;
+  height: 100%;
+  transition: background-color 120ms;
+}
+.sidebar-divider::after {
+  background: #b7c9c7;
+  border-radius: 4px;
+  width: 4px;
+  height: 42px;
+}
+.sidebar-divider:is(:hover, :active, :focus-visible)::before {
+  background: #7bc6b8;
+  width: 2px;
+}
+.sidebar-divider:is(:hover, :active, :focus-visible)::after {
+  background: var(--green);
+}
+.shell:has(.sidebar-divider:active) {
+  user-select: none;
+  cursor: col-resize;
 }
 .shell > aside {
   position: fixed;
@@ -469,6 +509,7 @@ aside footer {
 .page-Settings .engine-grid,
 .key-grid {
   display: grid;
+  align-items: start;
   gap: 14px;
   grid-template-columns: repeat(auto-fit, minmax(min(285px, 100%), 1fr));
 }
@@ -682,6 +723,7 @@ aside .recent-open {
 }
 .credit-grid {
   display: grid;
+  align-items: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
@@ -727,7 +769,6 @@ aside .recent-open {
   font-weight: 460;
 }
 .key-actions {
-  margin-top: auto;
   flex-wrap: wrap;
 }
 .key-actions small {

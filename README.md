@@ -1,6 +1,6 @@
 # PerovPilot
 
-[Open the web app](https://tmm-group.github.io/PerovPilot-Web/) · [Download v0.5.0](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.5.0) · [中文快速入门](docs/quickstart.zh-CN.md) · [MIT license](LICENSE)
+[Open the web app](https://tmm-group.github.io/PerovPilot-Web/) · [Download v0.6.0](https://github.com/TMM-Group/PerovPilot/releases/tag/v0.6.0) · [中文快速入门](docs/quickstart.zh-CN.md) · [MIT license](LICENSE)
 
 PerovPilot is a bilingual research workspace for perovskite solar cells. Compare device stacks, fit measured J–V curves, train models on experimental records and look up the papers behind them. Open the site without an account. Most data processing and plotting run on your device. The hosted Pilot uses a separate, rate-limited DeepSeek service for harder questions. The optional local Python service adds multi-agent review with DeepSeek or Kimi, SIMsalabim integration and ShanHai full-text search.
 
@@ -8,7 +8,7 @@ PerovPilot is a bilingual research workspace for perovskite solar cells. Compare
 
 Try **“Compare the median PCE of p-i-n and n-i-p in Atlas”**, then **“Only 2020”** and **“Why might they differ?”**. Inspect the sample counts, measurement conditions and DOI links before interpreting the comparison. Pilot reuses the filters, calculates statistics locally and asks DeepSeek for an interpretation when needed. The **Sources** panel shows retrieved evidence. Use **Settings → Local only** to turn model requests off.
 
-**New chat** starts a separate conversation. Pilot groups chats by where they started and shows the latest online question underneath. Each answer still names the contributing agent and source. Search by question, answer, title, provider or agent, select a chat to continue it, or use the menu to rename or delete it. Answers show **Local knowledge**, **DeepSeek** or **Kimi**. Collapse the sidebar to keep the agent icons and make room for the results.
+**New chat** starts a separate conversation. Pilot groups chats by where they started and shows the latest online question underneath. Each answer still names the contributing agent and source. Search by question, answer, title, provider or agent, select a chat to continue it, or use the menu to rename or delete it. Answers show **Local knowledge**, **DeepSeek** or **Kimi**. Drag the desktop sidebar divider to resize it, or double-click to reset. Collapse it to keep just the icons.
 
 In **Settings → Personal API keys**, enter your own DeepSeek or Kimi key and model ID to use your provider account for complex questions. These keys stay in tab memory until removal or reload. Requests go from the browser to the selected provider and use your own balance. Do not paste a key in chat.
 
@@ -28,7 +28,7 @@ The shared service allows 10 model requests per browser per day, within a site b
 
 **What can be recovered from a paper?** Drop a text PDF into **Scholar**, verify extracted process conditions, stack and metrics by page, then transfer a table, calibrated figure trace or explicitly approximate reconstruction to **Analyst**. Review sample identity and incident power.
 
-**How does the absorption spectrum affect the efficiency limit?** In **Atom**, select a structure from Alexandria, edit the supercell and download the VASP input ZIP. Prepare licensed POTCARs and run locally. Import optical results, check the two gaps and inspect SLME versus thickness.
+**How does the absorption spectrum affect the efficiency limit?** In **Atom**, open a structure from Alexandria or a local file and download the VASP input ZIP. Prepare licensed POTCARs and run locally. Open the optical data in **Visualization**, then select **SLME prediction** to check the two gaps and compare thicknesses. You can also supply a two-column absorption spectrum directly.
 
 ## Tools
 
@@ -38,11 +38,11 @@ The shared service allows 10 model requests per browser per day, within a site b
 | [Device](docs/drift.md) | p-i-n and n-i-p stacks, additional layers, 2T and 4T tandems, drift–diffusion, interface traps, mobile ions, hysteresis, five-parameter diode fit, single absorber and thickness sweeps | SimSS, ZimT and a Python reference solver for the single absorber |
 | [Analyst](docs/data.md) | J–V, EQE and stability file imports, Atlas sync, MPPT series, ridge, random forest, gradient boosting, grouped validation and interventional SHAP | The same browser computations are available to Pilot |
 | [Scholar](docs/scholar.md) | PDF evidence, curve digitization, transfer to Analyst, RIS, ShanHai catalog, metadata merging, DOI matching, local search and opt-in Crossref lookup | Read-only ShanHai MCP search with article and SI page hits, text-layer PDFs |
-| [Atom](docs/atom.md) | Alexandria search, local space group analysis with moyo, structure editor, VASP input ZIP, local result plots and SLME | Pilot can inspect loaded POSCAR geometry |
+| [Atom](docs/atom.md) | Alexandria and local structures, symmetry with moyo, distance and angle measurements, vector and high-resolution images, 15 VASP input presets, VASP, Quantum ESPRESSO and Phonopy plots, SLME prediction | Pilot can inspect loaded POSCAR geometry |
 
 ## Run locally
 
-Download **PerovPilot-v0.5.0.zip** from [Releases](https://github.com/TMM-Group/PerovPilot/releases). Extract it before opening files. The portable package includes the built app. GitHub's automatic source archive requires the Node build below.
+Download **PerovPilot-v0.6.0.zip** from [Releases](https://github.com/TMM-Group/PerovPilot/releases). Extract it before opening files. The portable package includes the built app. GitHub's automatic source archive requires the Node build below.
 
 - **Browser only** — open `dist/index.html` or the standalone HTML release. Fetching Atlas snapshots or Crossref records requires internet access.
 - **Windows** — install Python 3.11 or later and run `start-local.cmd`. It creates a virtual environment and installs dependencies. At the terminal prompt choose 1 for DeepSeek, 2 for Kimi, 3 for both, or Enter to skip.
@@ -86,7 +86,7 @@ The browser check runs the production bundle and local API with simulated provid
 
 If PerovPilot contributed to your research, the following wording can be adapted to your publication.
 
-> We acknowledge the use of PerovPilot (v0.5.0), an open-source research platform for perovskite photovoltaics developed by TMM Group (https://tmm-group.github.io/PerovPilot-Web/).
+> We acknowledge the use of PerovPilot (v0.6.0), an open-source research platform for perovskite photovoltaics developed by TMM Group (https://tmm-group.github.io/PerovPilot-Web/).
 
 [Contact the team](mailto:gtang@bit.edu.cn) · [TMM Group homepage](https://tmm-group.github.io/)
 

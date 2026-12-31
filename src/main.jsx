@@ -56,8 +56,8 @@ function Help() {
       <h3>{agentName('Scholar', t)}</h3>
       <p>
         {t(
-          'Import a ShanHai RIS export, text, or a text-layer PDF directly in the browser. Candidate values are unverified matches with source context. Search a connected ShanHai index or query Crossref online.',
-          '导入山海 RIS、文本，或在浏览器读取文字版 PDF。自动匹配的数值是带原文上下文的候选信息，需人工核对。可以搜索已连接的山海索引，或按需联网检索 Crossref。',
+          'Import RIS, text, or a text-layer PDF directly in the browser. Candidate values are unverified matches with source context. Search a connected ShanHai index or query Crossref online.',
+          '导入 RIS、文本，或在浏览器读取文字版 PDF。自动匹配的数值是带原文上下文的候选信息，需人工核对。可以搜索已连接的山海索引，或按需联网检索 Crossref。',
         )}
       </p>
       <h3>{agentName('Analyst', t)}</h3>
@@ -70,8 +70,8 @@ function Help() {
       <h3>{agentName('Atom', t)}</h3>
       <p>
         {t(
-          'Prepare VASP inputs and inspect sampled gaps. Check POTCAR, convergence, exchange-correlation and spin–orbit effects independently. No jobs are submitted.',
-          '生成 VASP 输入草稿并检查采样带隙。请另行核对 POTCAR、收敛性、交换关联泛函与 SOC。平台不会提交计算任务。',
+          'Import structures and export images. Prepare VASP inputs, plot electronic or phonon spectra and estimate SLME. Check POTCAR, convergence, exchange-correlation and spin–orbit effects independently. No jobs are submitted.',
+          '导入结构后可导出图像或生成 VASP 输入草稿。在“结果可视化”绘制能带、态密度、声子谱和光学吸收，在“SLME 预测”中估算效率上限。请另行核对 POTCAR、收敛性、交换关联泛函与 SOC。平台不会提交计算任务。',
         )}
       </p>
       <h3>{agentName('Device', t)}</h3>
@@ -136,6 +136,11 @@ function Credits() {
           'https://alexandria.icams.rub.de/',
           t('Reference crystal structures · CC BY 4.0', '参考晶体结构 · CC BY 4.0'),
         ],
+        [
+          'MatterViz',
+          'https://matterviz.org/',
+          t('Structure viewer design reference', '晶体结构交互设计参考'),
+        ],
         ['moyo', 'https://github.com/spglib/moyo', t('Crystal symmetry analysis', '晶体对称性与空间群分析')],
         [
           'SIMsalabim',
@@ -160,10 +165,10 @@ function Credits() {
   const email = 'gtang@bit.edu.cn'
   const platform = 'https://tmm-group.github.io/PerovPilot-Web/'
   const acknowledgement = t(
-    'We acknowledge the use of PerovPilot (v0.5.0), an open-source research platform for perovskite photovoltaics developed by TMM Group (' +
+    'We acknowledge the use of PerovPilot (v0.6.0), an open-source research platform for perovskite photovoltaics developed by TMM Group (' +
       platform +
       ').',
-    '本研究使用了 TMM Group 开发的开源钙钛矿光伏研究平台 PerovPilot（v0.5.0，' + platform + '）。特此致谢。',
+    '本研究使用了 TMM Group 开发的开源钙钛矿光伏研究平台 PerovPilot（v0.6.0，' + platform + '）。特此致谢。',
   )
   function copyButton(key, value, label) {
     return (
@@ -562,7 +567,7 @@ function Pilot() {
             !/什么|为何|怎么|如何|what|how|why/i.test(prompt)))
       ) {
         const context = share
-          ? { papers, measured, atomFile, mlFile }
+          ? { papers, measured, atomFile: atomFile?.nonPeriodic ? null : atomFile, mlFile }
           : { papers: refs, measured: null, atomFile: null, mlFile: null }
         if (file) {
           if (file.size > 10 * 1024 * 1024) throw Error('10 MiB maximum')

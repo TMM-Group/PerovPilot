@@ -1,23 +1,27 @@
 import { atomMessage } from './atomMessages.js'
 import React, { useState } from 'react'
-import { ArrowRight, Download, Copy, Upload, Search, Undo2 } from 'lucide-react'
-import { usePP, save } from './util.js'
-import { analyzePOSCAR, examplePOSCAR, directPOSCAR, vaspInputs, geometryOnly } from './atom.js'
-import { references } from './atomReferences.js'
 import {
-  database,
-  referenceLicense,
-  displayFormula,
-  findStructures,
-  cubicABX3,
-  transformStructure,
-} from './atomStructures.js'
+  ArrowRight,
+  Download,
+  Copy,
+  Upload,
+  Search,
+  Undo2,
+  Database as DatabaseIcon,
+  FileUp,
+  ShieldCheck,
+} from 'lucide-react'
+import { usePP, save } from './util.js'
+import { analyzePOSCAR, examplePOSCAR, directPOSCAR, vaspInputs } from './atom.js'
+import { references } from './atomReferences.js'
+import { database, referenceLicense, displayFormula, findStructures } from './atomStructures.js'
 import { inputZip } from './atomZip.js'
 import AtomResults from './AtomResults.jsx'
 import AtomCrystal from './AtomCrystal.jsx'
 import './atom.css'
 
-const point = (vector) => vector.map((n) => +n.toFixed(4)).join('  ·  ')
+import { importCrystal } from './crystalImport.js'
+import { vaspGroups, vaspModes, cubicPath } from './vaspModes.js'
 
 function Database({ load }) {
   const { t } = usePP()
@@ -49,7 +53,7 @@ function Database({ load }) {
   }
   return (
     <>
-      <form className="flow" onSubmit={search}>
+      <form className="atom-query" onSubmit={search}>
         <label>
           {t('Formula · Alexandria PBE', '化学式 · Alexandria PBE')}
           <input
@@ -66,13 +70,13 @@ function Database({ load }) {
         </label>
         <button className="outline" disabled={busy || !query.trim()}>
           <Search size={16} />
-          {busy ? t('Searching…', '正在检索…') : t('Search online', '在线查询')}
+          {busy ? t('Searching…', '正在检索…') : t('Search', '查询')}
         </button>
       </form>
       <small className="muted">
         {t(
-          'Only the reduced formula is sent. Use CH₆NPbI₃ for MAPbI₃. Up to 12 ordered bulk structures.',
-          '仅发送最简化学式。MAPbI₃ 请填 CH₆NPbI₃。取前 12 条中的有序体相。',
+          'Only the reduced formula is sent. Search CH₆NPbI₃ for MAPbI₃.',
+          '在线查询仅发送最简化学式。检索 MAPbI₃ 请填 CH₆NPbI₃。',
         )}
       </small>
       {error && <small role="alert">{error}</small>}
@@ -81,9 +85,9 @@ function Database({ load }) {
         {options.length}
         <select value={selected} disabled={busy} onChange={(e) => select(+e.target.value)}>
           {options.map((row, i) => (
-            <option key={row.id} value={i}>
+            <option title={row.id} key={row.id} value={i}>
               {displayFormula(row.formula)} · {t('SG', '空间群')} {row.group || '—'} · {row.nsites}{' '}
-              {t('sites', '原子')} · {row.id}
+              {t('sites', '原子')}
             </option>
           ))}
         </select>
@@ -121,118 +125,6 @@ function Database({ load }) {
         </a>{' '}
         · {t('Converted to POSCAR. Verify phase and symmetry.', '已转为 POSCAR。请核对物相与对称性。')}
       </small>
-    </>
-  )
-}
-
-function Modeling({ text, cell, load, source, site, setSite }) {
-  const { t } = usePP()
-  const [model, setModel] = useState(['Cs', 'Pb', 'I', '6.30'])
-  const [repeat, setRepeat] = useState(['1', '1', '1'])
-  const [strain, setStrain] = useState('0')
-  const [replacement, setReplacement] = useState('Br')
-  const [remove, setRemove] = useState(false)
-  const [error, setError] = useState('')
-  function build(cubic) {
-    try {
-      const result = cubic
-        ? cubicABX3(...model)
-        : transformStructure(text, {
-            repeat,
-            strain,
-            site: site === '' ? null : Number(site) - 1,
-            replace: remove ? 'vacancy' : replacement,
-          })
-      load({
-        text: result,
-        name: cubic ? t('Ideal cubic ABX₃', '理想立方 ABX₃') : t('Edited cell', '编辑后的晶胞'),
-        source: cubic ? null : source,
-      })
-      setSite('')
-      setRepeat(['1', '1', '1'])
-      setStrain('0')
-      setRemove(false)
-      setError('')
-    } catch (e) {
-      setError(atomMessage(e.message, t))
-    }
-  }
-  return (
-    <>
-      <h3>{t('Supercell & defects', '超胞与缺陷')}</h3>
-      <div className="formgrid">
-        {['a', 'b', 'c'].map((axis, i) => (
-          <label key={axis}>
-            {t('Repeat', '重复')} · {axis}
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={repeat[i]}
-              onChange={(e) => setRepeat(repeat.map((value, j) => (i === j ? e.target.value : value)))}
-            />
-          </label>
-        ))}
-        <label>
-          {t('Isotropic strain', '各向同性应变')} (%)
-          <input type="number" step="any" value={strain} onChange={(e) => setStrain(e.target.value)} />
-        </label>
-        <label>
-          {t('Edit site (optional)', '序号（可选）')}
-          <input
-            type="number"
-            min="1"
-            max={cell?.sites.length}
-            placeholder={cell ? '1–' + cell.sites.length : ''}
-            value={site}
-            onChange={(e) => setSite(e.target.value)}
-          />
-        </label>
-        <label>
-          {t('Replace with', '替换为')}
-          <input
-            disabled={!site || remove}
-            value={replacement}
-            onChange={(e) => setReplacement(e.target.value)}
-          />
-        </label>
-      </div>
-      {site && (
-        <div className="row">
-          <small>
-            {cell?.sites[+site - 1]?.element} {cell?.sites[+site - 1] && point(cell.sites[+site - 1].frac)}
-          </small>
-          <label className="inline">
-            <input type="checkbox" checked={remove} onChange={(e) => setRemove(e.target.checked)} />
-            {t('Vacancy', '空位')}
-          </label>
-        </div>
-      )}
-      <small className="muted">
-        {t(
-          'Edits use the POSCAR order, then repeat. Build a supercell first for one isolated edit. Recheck charge and relax the structure.',
-          '先按 POSCAR 序号编辑，再扩胞。如需单个缺陷，请先扩胞。需核对电荷并重新弛豫。',
-        )}
-      </small>
-      <button className="primary" disabled={!cell} onClick={() => build(false)}>
-        {t('Apply to current cell', '应用于当前晶胞')}
-      </button>
-      {error && <small role="alert">{error}</small>}
-      <h3>{t('New cubic ABX₃', '新建立方 ABX₃')}</h3>
-      <div className="formgrid">
-        {['A', 'B', 'X', 'a (Å)'].map((label, i) => (
-          <label key={label}>
-            {label}
-            <input
-              value={model[i]}
-              onChange={(e) => setModel(model.map((value, j) => (i === j ? e.target.value : value)))}
-            />
-          </label>
-        ))}
-      </div>
-      <button className="outline" onClick={() => build(true)}>
-        {t('Build unrelaxed cell', '创建未弛豫晶胞')}
-      </button>
     </>
   )
 }
@@ -317,13 +209,18 @@ function InputFiles({ files }) {
 
 function Inputs({ cell, text, source, next, active, optics }) {
   const { t, record } = usePP()
+  const demo = text === examplePOSCAR
   const [settings, change] = useState({
     mode: 'static',
     encut: '520',
     kspacing: '0.18',
     sampling: 'mesh',
     nbands: '',
+    path: demo ? cubicPath : '',
+    points: '40',
   })
+  const band = settings.mode === 'bands'
+  const [en, zh, enTip, zhTip] = vaspModes[settings.mode]
   const [draft, setDraft] = useState(null)
   const [error, setError] = useState('')
   React.useEffect(() => {
@@ -344,19 +241,16 @@ function Inputs({ cell, text, source, next, active, optics }) {
     try {
       const files = vaspInputs(text, settings)
       setDraft({ text, files })
-      const grid = files.KPOINTS?.split('\n')[3]
+      const grid = band ? 'Line-mode' : files.KPOINTS?.split('\n')[3]
       record({
         kind: 'atom',
-        title:
-          displayFormula(cell.formula) +
-          ' · ' +
-          t(
-            settings.mode,
-            { static: '静态能量', relax: '结构弛豫', dos: '态密度', optics: '光学响应' }[settings.mode],
-          ),
+        title: displayFormula(cell.formula) + ' · ' + t(en, zh),
         model: 'VASP input draft',
         parameters: {
-          ...settings,
+          encut: settings.encut,
+          mode: settings.mode,
+          sampling: band ? 'line' : settings.sampling,
+          ...(band ? { path: settings.path, points: settings.points } : { kspacing: settings.kspacing }),
           nbands: settings.mode === 'optics' ? settings.nbands : undefined,
           formula: cell.formula,
           source,
@@ -366,8 +260,8 @@ function Inputs({ cell, text, source, next, active, optics }) {
           grid,
         },
         description: t(
-          'PBE input draft. Supply matching POTCAR and test convergence.',
-          'PBE 输入草稿。需补充匹配的 POTCAR 并检验收敛性。',
+          'VASP input draft. Supply matching POTCAR and test convergence.',
+          'VASP 输入草稿。需补充匹配的 POTCAR 并检验收敛性。',
         ),
       })
     } catch (e) {
@@ -383,44 +277,67 @@ function Inputs({ cell, text, source, next, active, optics }) {
         <label>
           {t('Calculation', '计算类型')}
           <select {...field('mode')}>
-            <option value="static">{t('Static energy', '静态能量')}</option>
-            <option value="relax">{t('Fixed-cell relaxation', '固定晶胞弛豫')}</option>
-            <option value="dos">{t('Static · total DOS', '静态 · 总态密度')}</option>
-            <option value="optics">{t('Optical response · LOPTICS', '光学响应 · LOPTICS')}</option>
+            {vaspGroups.map(([[en, zh], options]) => (
+              <optgroup label={t(en, zh)} key={en}>
+                {options.map(([key, label, title]) => (
+                  <option key={key} value={key}>
+                    {t(label, title)}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
         </label>
+        <small className="atom-preset-tip">{t(enTip, zhTip)}</small>
         {settings.mode === 'optics' && (
+          <label>
+            NBANDS
+            <input type="number" min="1" step="1" {...field('nbands')} />
+          </label>
+        )}
+        {band ? (
           <>
             <label>
-              NBANDS
-              <input type="number" min="1" step="1" {...field('nbands')} />
+              <span>{t('Path in reciprocal coordinates', '倒空间路径')}</span>
+              <textarea rows={6} spellCheck={false} placeholder={'0 0 0 G\n0 0.5 0 X'} {...field('path')} />
             </label>
-            <small className="muted">
+            <small>
               {t(
-                'Start with 2–3× the static OUTCAR default. Converge empty bands, broadening and mesh.',
-                '先按静态 OUTCAR 默认 NBANDS 的 2–3 倍设置。需测试空带数、展宽与 k 点收敛性。',
+                'One vertex per line (kx ky kz label). Leave a blank line between disconnected paths.',
+                '每行填写 kx ky kz 和可选标签。用空行分隔不连续的路径。',
               )}
             </small>
+            <button className="link" onClick={() => field('path').onChange({ target: { value: cubicPath } })}>
+              {t('Use simple cubic example', '填入简单立方晶格示例')}
+            </button>
           </>
+        ) : (
+          <label>
+            {t('k-point sampling', 'k 点采样')}
+            <select {...field('sampling')}>
+              <option value="mesh">{t('KPOINTS · Γ-centered mesh', 'KPOINTS · Γ 中心网格')}</option>
+              <option value="spacing">INCAR · KSPACING + KGAMMA</option>
+            </select>
+          </label>
         )}
-        <label>
-          {t('k-point sampling', 'k 点采样')}
-          <select {...field('sampling')}>
-            <option value="mesh">{t('KPOINTS · Γ-centered mesh', 'KPOINTS · Γ 中心网格')}</option>
-            <option value="spacing">INCAR · KSPACING + KGAMMA</option>
-          </select>
-        </label>
         <div className="formgrid">
           <label>
             ENCUT (eV)
             <input type="number" min="1" step="any" {...field('encut')} />
           </label>
-          <label>
-            {t('Spacing', 'k 点间距')} (Å⁻¹)
-            <input type="number" min="0" step=".01" {...field('kspacing')} />
-          </label>
+          {band ? (
+            <label>
+              {t('Points / segment', '每段点数')}
+              <input type="number" min="2" max="500" step="1" {...field('points')} />
+            </label>
+          ) : (
+            <label>
+              {t('Spacing', 'k 点间距')} (Å⁻¹)
+              <input type="number" min="0" step=".01" {...field('kspacing')} />
+            </label>
+          )}
         </div>
-        {settings.sampling === 'spacing' && (
+        {!band && settings.sampling === 'spacing' && (
           <small>
             {t(
               'Remove any KPOINTS in the run directory. VASP gives it priority over KSPACING.',
@@ -434,8 +351,8 @@ function Inputs({ cell, text, source, next, active, optics }) {
         {error && <small role="alert">{error}</small>}
         <small className="muted">
           {t(
-            'Nonmagnetic PBE draft without SOC. Check ENMAX, convergence and spin–orbit effects, especially for Pb and I.',
-            '非磁性 PBE 草稿，未含 SOC。请检查 ENMAX、收敛性，尤其注意 Pb、I 的自旋轨道耦合。',
+            'Check POTCAR order, ENMAX and convergence. For Pb or I, assess SOC separately.',
+            '请核对 POTCAR 顺序、ENMAX 和收敛性。含 Pb、I 等重元素时请评估 SOC 的影响。',
           )}
         </small>
       </section>
@@ -465,9 +382,11 @@ function Inputs({ cell, text, source, next, active, optics }) {
               </span>
               {files && (
                 <b>
-                  {files.KPOINTS
-                    ? 'Γ · ' + files.KPOINTS.split('\n')[3].replaceAll(' ', ' × ')
-                    : 'KSPACING · ' + settings.kspacing + ' Å⁻¹'}
+                  {band
+                    ? t('Line mode', '线模式') + ' · ' + settings.points
+                    : files.KPOINTS
+                      ? 'Γ · ' + files.KPOINTS.split('\n')[3].replaceAll(' ', ' × ')
+                      : 'KSPACING · ' + settings.kspacing + ' Å⁻¹'}
                 </b>
               )}
             </div>
@@ -484,7 +403,7 @@ function Inputs({ cell, text, source, next, active, optics }) {
             )}
           </small>
           <button className="link" onClick={next}>
-            {t('Open results', '进入结果分析')}
+            {t('Visualize results', '结果可视化')}
             <ArrowRight size={16} />
           </button>
         </div>
@@ -494,175 +413,232 @@ function Inputs({ cell, text, source, next, active, optics }) {
 }
 
 export default function Atom() {
-  const { t, atomFile, setAtomFile, notify } = usePP()
-  const [site, setSite] = useState('')
+  const { t, atomFile, setAtomFile } = usePP()
   const [optics, setup] = useState(0)
   const [stage, setStage] = useState(0)
-  const [tab, setTab] = useState(0)
   const [previous, setPrevious] = useState(undefined)
+  const [dragging, setDragging] = useState(false)
+  const [fileError, setFileError] = useState('')
+  const [reading, setReading] = useState(false)
   const input = React.useRef(null)
+  const request = React.useRef(0)
   const text = atomFile?.text ?? examplePOSCAR
   const { cell, error } = React.useMemo(() => {
     try {
-      return { cell: analyzePOSCAR(text) }
+      const cell = analyzePOSCAR(text)
+      if (atomFile?.nonPeriodic) {
+        cell.nonPeriodic = true
+        for (const s of cell.sites) s.cart = s.cart.map((x, i) => x + atomFile.offset[i])
+      }
+      return { cell }
     } catch (e) {
       return { error: e.message }
     }
-  }, [text])
-  function load(next) {
-    setSite('')
-    setPrevious(atomFile)
+  }, [atomFile, text])
+  function load(next, undo = false) {
+    request.current++
+    setReading(false)
+    setFileError('')
+    setPrevious(undo ? undefined : atomFile)
+    setup(0)
     setAtomFile(next)
   }
-  async function upload(event) {
-    const file = event.target.files[0]
-    event.target.value = ''
-    if (!file) return
-    if (file.size > 1e7) return notify(t('POSCAR limit is 10 MB.', 'POSCAR 上限为 10 MB。'))
+  async function upload(files) {
+    if (!files?.length) return
+    const id = ++request.current
+    setReading(true)
+    setFileError('')
     try {
-      const raw = await file.text()
-      const geometry = /contcar/i.test(file.name) ? geometryOnly(raw) : raw
-      load({ text: geometry, name: file.name })
-      if (geometry !== raw)
-        notify(
-          t('Imported CONTCAR geometry only. Velocities omitted.', '仅导入 CONTCAR 几何结构，已略去速度。'),
-        )
+      if (files.length !== 1) throw Error('Select one structure file at a time.')
+      const file = files[0]
+      if (file.size > 1e7) throw Error('Use a text structure file up to 10 MB.')
+      const parsed = await importCrystal(file.name, await file.text())
+      if (request.current === id) load(parsed)
     } catch (e) {
-      notify(atomMessage(e.message, t))
+      if (request.current === id) setFileError(e.message)
+    } finally {
+      if (request.current === id) setReading(false)
     }
   }
-  const tabs = (labels, active, select) => (
-    <div className="tabs">
-      {labels.map((label, i) => (
-        <button
-          key={i}
-          className={i === active ? 'selected' : ''}
-          aria-pressed={i === active}
-          onClick={() => select(i)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  )
+  const labels = [
+    t('1 · Structure', '1 · 晶体结构'),
+    t('2 · VASP inputs', '2 · VASP 输入'),
+    t('3 · Visualization', '3 · 结果可视化'),
+    t('4 · SLME prediction', '4 · SLME 预测'),
+  ]
   return (
     <div className="flow atom-workspace">
-      {tabs(
-        [
-          t('1 · Structure', '1 · 晶体结构'),
-          t('2 · VASP inputs', '2 · VASP 输入'),
-          t('3 · Results', '3 · 结果'),
-        ],
-        stage,
-        setStage,
-      )}
+      <div className="tabs">
+        {labels.map((label, i) => (
+          <button
+            key={i}
+            className={i === stage ? 'selected' : ''}
+            aria-pressed={i === stage}
+            onClick={() => setStage(i)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div hidden={stage !== 0} className="split atom-structure">
-        <div className="atom-column">
-          {tabs([t('Database', '结构库'), t('Model', '建模'), t('Edit POSCAR', '编辑 POSCAR')], tab, (i) => {
-            setSite('')
-            setTab(i)
-          })}
-          <section className="card flow">
-            {tab === 0 && <Database load={load} />}
-            {tab === 1 && <Modeling {...{ text, cell, load, site, setSite }} source={atomFile?.source} />}
-            {tab === 2 && (
-              <label>
-                {atomFile?.name ||
-                  t('Illustrative cubic CsPbI₃ · unrelaxed', '理想立方 CsPbI₃ 示例 · 未弛豫')}
-                <textarea
-                  className="atom-editor"
-                  rows={14}
-                  spellCheck={false}
-                  value={text}
-                  aria-label={t('POSCAR text', 'POSCAR 文本')}
-                  onChange={(e) =>
-                    setAtomFile({ text: e.target.value, name: 'POSCAR', source: atomFile?.source })
-                  }
-                />
-              </label>
-            )}
-            <div className="row atom-import">
-              <button className="outline" onClick={() => input.current.click()}>
-                <Upload size={16} />
-                {t('Open POSCAR / CONTCAR', '导入 POSCAR / CONTCAR')}
-              </button>
-              <input hidden ref={input} type="file" aria-label="POSCAR" onChange={upload} />
+        <div className="atom-column flow">
+          <section className="card flow atom-source">
+            <div className="row">
+              <h3>
+                <FileUp size={18} />
+                {t('Local structure', '本地结构')}
+              </h3>
               <button className="link" onClick={() => load(null)}>
                 {t('Load example', '载入示例')}
               </button>
+            </div>
+            <button
+              type="button"
+              className={'atom-drop atom-upload' + (dragging ? ' dragging' : '')}
+              onClick={() => input.current.click()}
+              onDragOver={(e) => {
+                e.preventDefault()
+                setDragging(true)
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault()
+                setDragging(false)
+                upload(Array.from(e.dataTransfer.files))
+              }}
+            >
+              <Upload size={21} />
+              <b>
+                {reading
+                  ? t('Reading…', '正在解析…')
+                  : t('Drop a structure or browse', '拖入结构文件或点击选择')}
+              </b>
+              <small>
+                POSCAR · CONTCAR · CIF · XYZ / extXYZ
+                <br />
+                XSF · QE (pw.x) · pymatgen JSON
+              </small>
+            </button>
+            <input
+              hidden
+              ref={input}
+              type="file"
+              aria-label={t('Structure file', '结构文件')}
+              onChange={(e) => {
+                const files = Array.from(e.target.files)
+                e.target.value = ''
+                upload(files)
+              }}
+            />
+            {fileError && <small role="alert">{atomMessage(fileError, t)}</small>}
+            <div className="row">
+              <small className="inline">
+                <ShieldCheck size={15} />
+                {t('Local only · 10 MB', '本机解析 · 10 MB')}
+              </small>
               {previous !== undefined && (
-                <button
-                  className="link"
-                  onClick={() => {
-                    setSite('')
-                    setAtomFile(previous)
-                    setPrevious(undefined)
-                  }}
-                >
-                  <Undo2 size={16} />
+                <button className="link" onClick={() => load(previous, true)}>
+                  <Undo2 size={14} />
                   {t('Undo load', '撤销载入')}
                 </button>
               )}
             </div>
-          </section>
-        </div>
-        <div className="atom-column">
-          <div className="row atom-viewhead">
-            <h3>
-              {cell ? displayFormula(cell.formula) : 'POSCAR'}{' '}
-              {cell && (
-                <span>
-                  {cell.sites.length} {t('sites', '个位点')}
-                </span>
-              )}
-            </h3>
-            <small>
-              {atomFile?.name || t('Cubic example · unrelaxed', '理想立方示例 · 未弛豫')}
-              {atomFile?.source && atomFile.name !== atomFile.source ? ' · ' + atomFile.source : ''}
-            </small>
-          </div>
-          <section className="card flow">
-            {cell ? (
-              <>
-                <AtomCrystal
-                  cell={cell}
-                  editSite={(id) => {
-                    setSite(id)
-                    setTab(1)
-                  }}
-                  databaseGroup={atomFile?.databaseGroup}
-                />
-                <div className="row">
-                  <button className="outline" onClick={() => save('POSCAR', directPOSCAR(cell))}>
-                    <Download size={15} />
-                    POSCAR
-                  </button>
-                  <button className="primary" onClick={() => setStage(1)}>
-                    {t('Set up VASP', '设置 VASP')}
-                    <ArrowRight size={16} />
-                  </button>
-                </div>
-              </>
-            ) : (
-              <p role="alert">
-                {t('Check the POSCAR format.', '请检查 POSCAR 格式。')} {atomMessage(error, t)}
-              </p>
+            {atomFile?.stripped && (
+              <small>{t('Geometry only. Velocities omitted.', '仅导入几何结构，已略去速度。')}</small>
+            )}
+            {atomFile?.assumedSetting && (
+              <small>
+                {t(
+                  'Symmetry expanded using the space group. Verify the setting and site count.',
+                  '已按空间群展开对称位点，请核对晶轴设置和原子数。',
+                )}
+              </small>
             )}
           </section>
+          <section className="card flow atom-source">
+            <h3>
+              <DatabaseIcon size={17} />
+              {t('Structure library', '结构库')}
+            </h3>
+            <Database load={load} />
+          </section>
         </div>
+        <section className="card flow atom-inspector">
+          <div className="row atom-viewhead">
+            <div>
+              <h3>
+                {cell ? displayFormula(cell.formula) : 'POSCAR'}
+                {cell && (
+                  <span>
+                    {cell.sites.length} {t('sites', '个位点')}
+                  </span>
+                )}
+              </h3>
+              <small>{atomFile?.name || t('Cubic example · unrelaxed', '理想立方示例 · 未弛豫')}</small>
+            </div>
+            {cell && !cell.nonPeriodic && (
+              <div className="inline">
+                <button className="outline" onClick={() => save('POSCAR', directPOSCAR(cell))}>
+                  <Download size={15} />
+                  POSCAR
+                </button>
+                <button className="primary" onClick={() => setStage(1)}>
+                  {t('Set up VASP', '设置 VASP')}
+                  <ArrowRight size={15} />
+                </button>
+              </div>
+            )}
+          </div>
+          {cell?.nonPeriodic && (
+            <small>
+              {t(
+                'View only. Supply a periodic lattice for space group and VASP inputs.',
+                '仅供查看。分析空间群或生成 VASP 输入需要三维周期晶格。',
+              )}
+            </small>
+          )}
+          {cell ? (
+            <AtomCrystal cell={cell} databaseGroup={atomFile?.databaseGroup} />
+          ) : (
+            <p role="alert">{atomMessage(error, t)}</p>
+          )}
+        </section>
       </div>
       <div hidden={stage !== 1}>
-        <Inputs
-          active={stage === 1}
-          optics={optics}
-          cell={cell}
-          text={text}
-          source={atomFile?.source}
-          next={() => setStage(2)}
-        />
+        {cell?.nonPeriodic ? (
+          <section className="card flow">
+            <h3>{t('A periodic lattice is required', '请先导入周期晶格')}</h3>
+            <small>
+              {t(
+                'XYZ without a periodic lattice is for visualization only. Load a CIF, POSCAR or periodic extXYZ.',
+                '无周期晶格的 XYZ 仅供可视化。请载入 CIF、POSCAR 或带周期晶格的 extXYZ。',
+              )}
+            </small>
+            <button className="outline" onClick={() => setStage(0)}>
+              {t('Choose a structure', '选择晶体结构')}
+            </button>
+          </section>
+        ) : (
+          <Inputs
+            key={text}
+            active={stage === 1}
+            optics={optics}
+            cell={cell}
+            text={text}
+            source={atomFile?.source}
+            next={() => setStage(2)}
+          />
+        )}
       </div>
-      <div hidden={stage !== 2}>
+      <div hidden={stage < 2}>
         <AtomResults
+          mode={stage === 3 ? 'slme' : 'results'}
+          onSlme={() => setStage(3)}
+          onResults={() => setStage(2)}
+          onStructure={(file) => {
+            setStage(0)
+            if (file instanceof File) upload([file])
+          }}
           onOptics={() => {
             setup((v) => v + 1)
             setStage(1)

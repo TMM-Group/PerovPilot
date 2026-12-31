@@ -1,5 +1,5 @@
 // All display geometry lives in real Cartesian space (Å). Periodic images keep
-// the original one-based POSCAR site number and never enter an exported file.
+// the original one-based POSCAR site number and never change structural data.
 export const previewLimit = 1200
 const swatches = {
   Cs: '#119b8b',
@@ -19,23 +19,35 @@ const swatches = {
 const rest = ['#bc4c88', '#187aa3', '#a27e27', '#567690', '#608442', '#bf6762']
 const dot = (v, w) => v[0] * w[0] + v[1] * w[1] + v[2] * w[2]
 
-export function buildCrystal(cell, periodic = true) {
+export function buildCrystal(cell, periodic = true, repeat = 1) {
+  if (cell.nonPeriodic) {
+    periodic = false
+    repeat = 1
+  }
+  // Tile only the view, keeping the physical cell for symmetry, inputs and measurements.
+  if (![1, 2, 3].includes(repeat) || cell.sites.length * repeat ** 3 > previewLimit) repeat = 1
   const colors = new Map([...new Set(cell.species)].map((e, i) => [e, swatches[e] || rest[i % rest.length]]))
   const center = (frac) =>
-    cell.lattice[0].map((_, j) => frac.reduce((x, f, i) => x + (f - 0.5) * cell.lattice[i][j], 0))
-  const corners = Array.from({ length: 8 }, (_, i) => center([i & 1, (i >> 1) & 1, (i >> 2) & 1]))
+    cell.lattice[0].map((_, j) => frac.reduce((x, f, i) => x + (f - repeat / 2) * cell.lattice[i][j], 0))
+  const corners = Array.from({ length: 8 }, (_, i) =>
+    center([i & 1, (i >> 1) & 1, (i >> 2) & 1].map((x) => x * repeat)),
+  )
   const atoms = []
   for (const [i, site] of cell.sites.slice(0, previewLimit).entries()) {
     const faces = site.frac.map((x) => {
+      if (cell.nonPeriodic) return [x]
       const f = x - Math.floor(x)
-      if (f < 1e-8 || 1 - f < 1e-8) return periodic ? [0, 1] : [0]
-      return [f]
+      const edge = f < 1e-8 || 1 - f < 1e-8
+      return Array.from({ length: repeat + Number(edge && periodic) }, (_, n) => n + (edge ? 0 : f))
     })
     for (const a of faces[0])
       for (const b of faces[1])
         for (const c of faces[2]) {
           atoms.push({
+            id: atoms.length,
             site: i + 1,
+            frac: [a, b, c],
+            cart: site.cart,
             element: site.element,
             point: center([a, b, c]),
             color: colors.get(site.element),
@@ -67,7 +79,8 @@ export function buildCrystal(cell, periodic = true) {
     atom.radius = weight * Math.min(0.18 * unit, 0.24 * Math.sqrt(near[i]))
   }
   const axes = cell.lattice.map((v, i) => v.map((a) => a / cell.lengths[i]))
-  return { atoms, colors, bonds, corners, axes }
+  const faces = octahedra(atoms, bonds)
+  return { atoms, colors, bonds, corners, axes, repeat, faces, nonPeriodic: cell.nonPeriodic }
 }
 
 // Rows are right, down, and toward the observer. Rotations are relative
@@ -85,29 +98,102 @@ export const initialView = orbit(
     [0, 0, -1],
     [0, -1, 0],
   ],
-  -0.48,
-  0.22,
+  -0.66,
+  0.33,
 )
 
-export function projectCrystal(model, view, zoom, width, height) {
+const cross = ([a, b, c], [x, y, z]) => [b * z - c * y, c * x - a * z, a * y - b * x]
+const unit = (p) => {
+  const n = Math.hypot(...p)
+  return p.map((x) => x / n)
+}
+const difference = (a, b) => a.map((x, i) => x - b[i])
+
+// Only draw six-neighbor shells whose convex hull has octahedral connectivity.
+// The center and the other three vertices must be strictly inside each face.
+function octahedra(atoms, bonds) {
+  const neighbors = atoms.map(() => [])
+  for (const [a, b] of bonds) {
+    neighbors[a].push(b)
+    neighbors[b].push(a)
+  }
+  const faces = []
+  for (const [center, ids] of neighbors.entries()) {
+    if (ids.length !== 6) continue
+    const shell = []
+    for (let i = 0; i < 4; i++)
+      for (let j = i + 1; j < 5; j++)
+        for (let k = j + 1; k < 6; k++) {
+          const tri = [ids[i], ids[j], ids[k]]
+          const [a, b, c] = tri.map((id) => atoms[id].point)
+          const normal = cross(difference(b, a), difference(c, a))
+          const side = (id) => dot(normal, difference(atoms[id].point, a))
+          const inside = Math.sign(side(center))
+          if (inside && ids.every((id) => tri.includes(id) || side(id) * inside > 1e-8))
+            shell.push({ tri, center })
+        }
+    if (shell.length === 8 && ids.every((id) => shell.filter((f) => f.tri.includes(id)).length === 4))
+      faces.push(...shell)
+  }
+  return faces
+}
+
+// Sight lines use direct lattice vectors, not normals to (hkl) planes.
+export function axialView(axes, axis) {
+  const front = axes[axis]
+  const up = axes[axis === 2 ? 1 : 2]
+  const right = unit(cross(up, front))
+  return [right, cross(right, front), front]
+}
+
+export function measureAtoms(atoms) {
+  if (atoms.length < 2) return { lengths: [], angle: null }
+  const vectors = [atoms[0], atoms[2]].filter(Boolean).map((a) => difference(a.point, atoms[1].point))
+  const lengths = vectors.map((v) => Math.hypot(...v))
+  const cosine =
+    vectors.length === 2 && lengths.every((n) => n > 0) ? dot(unit(vectors[0]), unit(vectors[1])) : null
+  return {
+    lengths,
+    angle: cosine === null ? null : (180 / Math.PI) * Math.acos(Math.max(-1, Math.min(1, cosine))),
+  }
+}
+
+export function projectCrystal(model, view, zoom, width, height, radiusScale = 1) {
   const project = (p) => view.map((row) => dot(row, p))
   const box = model.corners.map(project)
-  const extent = (axis) => Math.max(...box.map((p) => Math.abs(p[axis])))
-  const margin = Math.max(...model.atoms.map((a) => a.radius))
-  const scale = zoom * 0.47 * Math.min(width / (extent(0) + margin), height / (extent(1) + margin))
-  const screen = ([x, y, z]) => ({ x: width / 2 + scale * x, y: height / 2 + scale * y, z: scale * z })
-  const atoms = model.atoms.map((atom) => ({
+  const projected = model.atoms.map((a) => project(a.point))
+  const margin = radiusScale * Math.max(...model.atoms.map((a) => a.radius))
+  function bounds(axis) {
+    if (!model.nonPeriodic)
+      return { center: 0, extent: Math.max(...box.map((p) => Math.abs(p[axis]))) + margin }
+    const min = Math.min(...projected.map((p, i) => p[axis] - radiusScale * model.atoms[i].radius))
+    const max = Math.max(...projected.map((p, i) => p[axis] + radiusScale * model.atoms[i].radius))
+    return { center: (min + max) / 2, extent: (max - min) / 2 }
+  }
+  const horizontal = bounds(0),
+    vertical = bounds(1)
+  const scale = zoom * 0.47 * Math.min(width / horizontal.extent, height / vertical.extent)
+  const screen = ([x, y, z]) => ({
+    x: width / 2 + scale * (x - horizontal.center),
+    y: height / 2 + scale * (y - vertical.center),
+    z: scale * z,
+  })
+  const atoms = model.atoms.map((atom, i) => ({
     ...atom,
-    ...screen(project(atom.point)),
-    r: Math.max(1.6, scale * atom.radius),
+    ...screen(projected[i]),
+    r: Math.max(1.6, scale * atom.radius * radiusScale),
   }))
   return { atoms, corners: box.map(screen), axes: model.axes.map(project) }
 }
 
-export function pickSite(atoms, x, y) {
+export function pickAtom(atoms, x, y) {
   let hit
   for (const atom of atoms) {
     if ((!hit || hit.z < atom.z) && Math.hypot(atom.x - x, atom.y - y) <= Math.max(atom.r, 5)) hit = atom
   }
-  return hit?.site ?? null
+  return hit ?? null
+}
+
+export function pickSite(atoms, x, y) {
+  return pickAtom(atoms, x, y)?.site ?? null
 }

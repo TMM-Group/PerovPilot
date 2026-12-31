@@ -9,7 +9,7 @@
   display: grid;
   gap: 16px;
   grid-template-columns: minmax(312px, 36fr) minmax(0, 64fr);
-  align-items: stretch;
+  align-items: start;
 }
 .atom-workspace .card {
   padding: clamp(14px, 1.45cqw, 22px);
@@ -28,40 +28,77 @@
 .atom-workspace .tabs button {
   padding-inline: 10px;
 }
-.atom-column > .tabs {
-  gap: 2px;
-}
-.atom-column > .tabs button {
-  font-size: 13px;
-  padding-inline: 8px;
-}
 .atom-workspace [role='alert'] {
   margin: 0;
   padding: 8px 10px;
 }
-.atom-structure.split {
-  row-gap: 10px;
+.atom-workspace .atom-structure {
+  grid-template-columns: minmax(289px, 29fr) minmax(0, 71fr);
 }
-.atom-column {
+.atom-workspace .atom-source {
+  gap: 11px;
+  padding: 16px;
+}
+.atom-source h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.atom-source h3 svg,
+.atom-source small svg {
+  color: var(--green);
+}
+.atom-source .link {
+  min-height: 24px;
+  padding-block: 0;
+  font-size: 13px;
+}
+.atom-source .atom-upload {
+  min-height: 118px;
+  gap: 5px;
+  padding: 12px 6px;
+  border-radius: 9px;
+  text-align: center;
+}
+.atom-source .row {
+  gap: 5px;
+}
+.atom-query {
   display: grid;
-  grid-row: span 2;
-  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.atom-query button {
+  padding-inline: 10px;
+  min-height: 39px;
+}
+.atom-workspace .atom-column {
+  min-width: 0;
+  gap: 14px;
+}
+.atom-workspace .atom-inspector {
+  min-width: 0;
+  gap: 12px;
+}
+.atom-inspector .atom-viewhead {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  gap: 8px;
+}
+.atom-inspector .atom-viewhead > div {
   min-width: 0;
 }
-.atom-column > .tabs {
-  justify-self: start;
-}
-.atom-workspace .atom-import {
-  margin-top: auto;
-  border-top: 1px solid var(--line);
-  padding-top: 14px;
-  gap: 6px;
-}
-.atom-import button {
+.atom-inspector .atom-viewhead button {
   font-size: 13px;
-  padding-inline: 8px;
+  padding: 6px 10px;
 }
-.atom-workspace .atom-editor,
+.atom-workspace .atom-preset-tip {
+  color: #3e5960;
+  border-left: 3px solid #87cabe;
+  padding-left: 10px;
+  margin-top: -3px;
+}
 .atom-workspace .atom-code pre,
 .atom-code code {
   font-family: var(--mono, ui-monospace, 'Cascadia Code', Consolas, monospace);
@@ -69,10 +106,6 @@
   font-size: 13px;
   line-height: 1.65;
   tab-size: 2;
-}
-.atom-editor {
-  white-space: pre;
-  overflow: auto;
 }
 .atom-view {
   flex: 1;
@@ -377,7 +410,6 @@
   overflow: auto;
 }
 .atom-local {
-  margin-top: auto;
   display: flex;
   gap: 6px;
   align-items: center;
@@ -492,7 +524,7 @@
 .atom-slme-grid label {
   gap: 5px;
 }
-@container (max-width:890px) {
+@container (max-width:820px) {
   .atom-workspace .split,
   .atom-workspace .atom-results {
     grid-template-columns: minmax(0, 1fr);
@@ -522,7 +554,7 @@
 @container (max-width:480px) {
   .atom-workspace > .tabs {
     display: grid;
-    grid-template-columns: repeat(3, auto);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: stretch;
   }
   .atom-workspace > .tabs button {
@@ -530,8 +562,8 @@
     padding-inline: 5px;
     font-size: 12px;
   }
-  .atom-column > .tabs button {
-    padding-inline: 6px;
+  .atom-workspace > .tabs {
+    width: 100%;
   }
   .atom-tabs {
     gap: 0;
@@ -576,5 +608,35 @@
   }
   .atom-scene {
     min-height: 298px;
+  }
+}
+
+@container (min-width: 630px) and (max-width: 820px) {
+  .atom-workspace .atom-column {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+@container (max-width: 629px) {
+  .atom-workspace .atom-structure {
+    display: contents;
+  }
+  .atom-workspace .atom-column {
+    display: contents;
+  }
+  .atom-structure .atom-source:last-child {
+    order: 2;
+  }
+  .atom-workspace .atom-source {
+    gap: 8px;
+    padding: 12px;
+  }
+  .atom-source .atom-upload {
+    min-height: 0;
+    padding-block: 10px;
+  }
+  .atom-source .atom-upload > svg {
+    display: none;
   }
 }

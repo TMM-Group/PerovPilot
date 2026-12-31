@@ -11,7 +11,7 @@
 
 打开文献后，解析汇总中会显示器件、工艺和测试数据的数量。层序图只表示材料顺序，厚度不按比例绘制。保持率条形图来自原文终点数据，不能用于推断中间时刻的变化。
 
-在曲线页可选择自动检测到的子图和彩色曲线。请对照原图核实坐标、曲线与样品的对应关系，确认后再导出或传给数据分析。坐标无法识别、曲线重叠或灰度图应改用人工标定和取点。
+在曲线页可选择自动检测到的子图和彩色曲线。请对照原图核实坐标、曲线与样品的对应关系，满足数据要求即可直接导出或传给数据分析。“已对照原图核实”为可选标记，JSON 会记录复核状态。配方、旋涂与加热示意图按原文识别到的操作展示，点击页码可查看原文。坐标无法识别、曲线重叠或灰度图应改用人工标定和取点。
 
 ## Data and privacy
 
@@ -31,7 +31,7 @@ Limits are 10 MiB, 100 pages and 500,000 extracted characters per PDF. Password-
 
 Choose **Digitize J–V / I–V**. On unrotated pages with readable voltage (V) and current density (mA/cm²) labels and at least four equally spaced numeric ticks on each linear axis, the reader may detect the plot, zoom to it and prefill the tick limits. The outer labelled ticks can fall inside the frame. Verify the three markers against the printed ticks, then click a colored series to trace it. Change panels with **Plot**. Use **Recalibrate** if any marker is misplaced.
 
-For embedded raster panels, the local reader searches for plot frames and checks the spacing of numeric tick labels. Color tracking proposes candidate traces. Inspect the overlay, units and sample identity and confirm the trace before export. Curves with overlapping colors or low contrast may need manual correction.
+For embedded raster panels, the local reader searches for plot frames and checks the spacing of numeric tick labels. Color tracking proposes candidate traces. Inspect the overlay, units and sample identity. The optional review checkbox records your verification in the JSON provenance. A valid trace can be exported or sent directly. Curves with overlapping colors or low contrast may need manual correction.
 
 For unrecognized axes, select the page manually. A question mark indicates a keyword hit. Use level, linear axes only. Enter axis units and printed limits. Mark the lower left, lower right and upper left corners in that order. Zoom and scroll to inspect a small panel. For a plotted pixel at (x, y), the horizontal value is X₀ + (x − x₀)(X₁ − X₀)/(x₁ − x₀). The vertical value follows the same rule, accounting for downward image coordinates.
 

@@ -42,14 +42,6 @@
   height: 100%;
   pointer-events: none;
 }
-.scholar-review .chart {
-  max-height: 280px;
-  background: #fff;
-  border-radius: 8px;
-}
-.scholar-review label input {
-  max-width: 165px;
-}
 .scholar-doc .flow,
 .scholar-doc.flow {
   gap: 10px;
@@ -508,7 +500,7 @@
 }
 .sch-groups {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: stretch;
+  align-items: start;
   gap: 0;
   border-bottom: 1px solid var(--line);
   padding: 14px 0;
@@ -570,24 +562,25 @@
 }
 .sch-stage {
   display: grid;
-  grid-template-columns: 26px 1fr auto;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: start;
   gap: 8px;
-  position: relative;
   padding: 6px 0 10px;
   font-size: 13px;
   line-height: 1.5;
 }
-.sch-stage b {
-  display: block;
-  margin-bottom: 2px;
-  font-weight: 600;
+.sch-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 6px;
+  flex-wrap: wrap;
 }
-.sch-stage div div {
+.sch-stage-value {
   color: #475c72;
 }
-.sch-stage .sch-op {
+.sch-op {
   display: grid;
-  position: relative;
   place-items: center;
   background: #e6effb;
   border-radius: 50%;
@@ -595,18 +588,22 @@
   height: 26px;
   color: #42669a;
 }
+.sch-step {
+  grid-template-columns: clamp(68px, 29%, 98px) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.sch-step + .sch-step {
+  border-top: 1px solid #e7edee;
+}
 .sch-step .sch-op {
+  justify-self: center;
   background: #dcf3ed;
   color: var(--green);
 }
-.sch-step:has(+ .sch-step)::before {
+.sch-method {
+  width: 100%;
   display: block;
-  content: '';
-  border-left: 1.5px dashed #9bcfc4;
-  position: absolute;
-  left: 12px;
-  top: 32px;
-  bottom: -6px;
 }
 .sch-retain {
   margin-top: 5px;
@@ -620,20 +617,57 @@
   height: 5px;
   border-radius: 3px;
 }
+.scholar-doc {
+  container-type: inline-size;
+}
 .sch-plot-layout {
   display: grid;
-  grid-template-columns: minmax(270px, 0.78fr) minmax(0, 1.4fr);
-  gap: 15px;
+  grid-template-columns: minmax(300px, 0.82fr) minmax(0, 1.4fr);
+  grid-template-areas:
+    'tools figure'
+    'notes figure';
+  gap: 12px 18px;
   align-items: start;
 }
+.sch-plot-layout:has(.scholar-review) {
+  grid-template-areas:
+    'tools figure'
+    'notes figure'
+    'review plot';
+}
+.sch-plot-layout > * {
+  min-width: 0;
+}
+.sch-figure {
+  display: contents;
+}
+.sch-plot-status {
+  grid-area: notes;
+  display: grid;
+  gap: 5px;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.scholar-viewport {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  grid-area: figure;
+}
+.sch-page-nav,
+.sch-page-nav label,
 .sch-picker label {
   display: flex;
-  gap: 9px;
+  gap: 6px 10px;
   align-items: center;
   flex-wrap: wrap;
+  font-size: 13px;
 }
-.sch-picker select {
+.sch-page-nav label > select,
+.sch-picker label > select {
   width: auto;
+  margin-top: 0;
 }
 .sch-traces {
   gap: 6px;
@@ -650,19 +684,29 @@
 }
 .sch-plot-controls {
   display: grid;
-  gap: 12px;
-  min-width: 0;
+  gap: 9px;
+  grid-area: tools;
 }
-.sch-plot-controls b {
+.sch-plot-status b {
   font-weight: 500;
   font-size: 13px;
 }
-.sch-plot-controls label {
+.sch-plot-layout label {
   font-size: 13px;
+}
+.sch-plot-layout label.inline {
+  flex-wrap: nowrap;
+}
+.sch-plot-layout label.inline input {
+  flex-shrink: 0;
 }
 .sch-plot-controls .scholar-axes {
   grid-template-columns: 1.35fr 1fr 1fr;
-  gap: 8px;
+  gap: 7px;
+}
+.sch-plot-controls .scholar-axes label > :is(input[type='number'], select) {
+  margin-top: 4px;
+  height: 34px;
 }
 .scholar-doc input:not([type='checkbox']),
 .scholar-doc select {
@@ -670,24 +714,226 @@
   font-size: 13px;
   min-height: 32px;
 }
-.scholar-viewport {
-  background: white;
+.sch-trace-modes,
+.sch-trace-tools,
+.sch-measurements,
+.sch-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sch-trace-modes select,
+.sch-trace-tools button,
+.sch-measurements label {
+  flex: 1 1 auto;
+  width: auto;
+}
+.sch-trace-modes {
+  margin-top: 2px;
+}
+.sch-trace-modes select {
+  flex: 1;
+}
+.sch-trace-modes select:last-child {
+  flex-grow: 1.5;
+}
+.sch-trace-tools button {
+  padding-inline: 6px;
+  gap: 5px;
+}
+
+.sch-replot {
+  container-type: inline-size;
+  grid-area: plot;
+  padding: 10px 12px 6px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 8px;
+  background: white;
+}
+.sch-replot .row,
+.sch-readout.row {
+  gap: 3px 8px;
+}
+.sch-replot .chart {
+  max-height: none;
+  height: auto;
+  margin-top: 4px;
+}
+.scholar-review {
+  grid-area: review;
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--line);
+}
+.sch-measurements label:only-child {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+}
+.sch-measurements label:only-child input {
+  width: 40%;
+  margin: 0;
+}
+.sch-measurements label:not(:only-child) {
+  flex: 1 1 120px;
+}
+.sch-measurements input {
+  font-variant-numeric: tabular-nums;
+}
+.sch-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 10px;
+  font-size: 12px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.sch-metrics > span {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+.sch-metrics > span > span {
+  min-width: 26px;
+  font-weight: 550;
+}
+.sch-metrics strong {
+  font-size: 16px;
+  color: #132a3b;
+}
+.sch-metrics > span:last-child strong {
+  color: var(--green);
+}
+.sch-actions button {
+  flex: 1 1 auto;
+  gap: 6px;
+  padding-inline: 6px;
+}
+.sch-actions button.primary {
+  flex-basis: 100%;
+}
+.scholar-doc .sch-issue {
+  color: #914315;
+  background: #fff2e3;
+  padding: 7px 9px;
+  border-radius: 6px;
+}
+.scholar-doc .sch-reminder {
+  font-size: 12px;
+}
+.sch-plot-layout.sch-table-review {
+  grid-template-areas: 'review plot';
+}
+.sch-table-review .scholar-review {
+  padding-top: 0;
+  border: none;
+}
+.sch-plot-layout:not(:has(.sch-replot)) .scholar-review {
+  grid-column: 1 / -1;
+}
+@container (max-width: 460px) {
+  .sch-replot .chart text {
+    font-size: 17px;
+  }
+}
+@container (max-width: 360px) {
+  .sch-replot .chart text {
+    font-size: 19px;
+  }
+}
+@container ((min-width: 701px) and (max-width: 869px)) or (min-width: 1080px) {
+  .sch-plot-layout:not(.sch-table-review) {
+    grid-template-areas: 'tools figure';
+  }
+  .sch-plot-layout:not(.sch-table-review):has(.scholar-review) {
+    grid-template-areas: 'tools figure' 'review plot';
+  }
+  .sch-figure {
+    grid-area: figure;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .scholar-viewport,
+  .sch-plot-status {
+    grid-area: auto;
+  }
+  .sch-plot-status {
+    border: 0;
+    padding: 0;
+  }
+}
+@container (min-width: 1080px) {
+  .sch-plot-layout.sch-compare:has(.sch-replot) {
+    grid-template-columns: minmax(295px, 0.92fr) minmax(0, 1.46fr) minmax(340px, 1.15fr);
+    grid-template-areas:
+      'tools figure plot'
+      'tools figure analysis'
+      'export export export';
+    grid-template-rows: min-content 1fr auto;
+    gap: 12px 16px;
+  }
+  .sch-plot-layout.sch-compare:has(.sch-replot) .scholar-review {
+    display: contents;
+  }
+  .sch-analysis {
+    grid-area: analysis;
+  }
+  .sch-plot-layout.sch-compare:has(.sch-replot) .sch-export {
+    grid-area: export;
+    padding-block: 10px 2px;
+    border-top: 1px solid var(--line);
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sch-plot-layout.sch-compare:has(.sch-replot) .sch-export .sch-actions {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+  .sch-plot-layout.sch-compare:has(.sch-replot) .sch-actions button {
+    padding-inline: 12px;
+    flex-basis: auto;
+  }
+}
+@container (max-width: 700px) {
+  .sch-plot-layout {
+    display: flex;
+    flex-direction: column;
+  }
+  .sch-plot-layout > *,
+  .scholar-viewport,
+  .sch-plot-status {
+    width: 100%;
+  }
+  .sch-plot-controls .scholar-axes {
+    grid-template-columns: minmax(90px, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .sch-replot {
+    padding: 8px 6px;
+  }
+  .sch-plot-status {
+    border: 0;
+    padding: 0;
+  }
+  .sch-plot-layout .scholar-review {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .sch-metrics strong {
+    font-size: 15px;
+  }
 }
 @media (max-width: 1110px) {
   .sch-conditions {
     padding: 0 10px;
   }
   .sch-stage {
-    grid-template-columns: 23px 1fr auto;
-    gap: 4px;
+    gap: 5px;
   }
 }
 @media (max-width: 970px) {
-  .sch-plot-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .sch-groups {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -1,101 +1,34 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Maximize2, Minimize2, Minus, Plus, RotateCcw, MousePointer2, Pencil } from 'lucide-react'
-import { usePP } from './util.js'
+import {
+  Maximize2,
+  Minimize2,
+  Minus,
+  Plus,
+  RotateCcw,
+  MousePointer2,
+  Ruler,
+  ImageDown,
+  X,
+} from 'lucide-react'
+import { usePP, save } from './util.js'
 import { symmetryInput, symmetryLimit } from './atomSymmetry.js'
 import { displayFormula } from './atomStructures.js'
-import { buildCrystal, initialView, orbit, pickSite, previewLimit, projectCrystal } from './atomView.js'
+import {
+  buildCrystal,
+  initialView,
+  orbit,
+  pickAtom,
+  previewLimit,
+  projectCrystal,
+  axialView,
+  measureAtoms,
+} from './atomView.js'
+
+import { paintCrystal, crystalSVG } from './crystalDrawing.js'
+import './crystalView.css'
 
 const fmt = (xs) => xs.map((x) => +x.toFixed(4)).join(' · ')
 const clamp = (z) => Math.min(5, Math.max(0.45, z))
-function paint(ctx, model, frame, size, selected, bonds) {
-  const { width, height, dpr } = size
-  const { atoms, corners, axes } = frame
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.clearRect(0, 0, width, height)
-  const line = (x, y, x2, y2, color, w) => {
-    ctx.beginPath()
-    ctx.moveTo(x, y)
-    ctx.lineTo(x2, y2)
-    ctx.lineWidth = w
-    ctx.strokeStyle = color
-    ctx.stroke()
-  }
-  const ball = (x, y, r, style) => {
-    ctx.beginPath()
-    ctx.arc(x, y, r, 0, Math.PI * 2)
-    ctx.fillStyle = style
-    ctx.fill()
-  }
-  for (const [i, a] of corners.entries())
-    for (const bit of [1, 2, 4]) {
-      if (i & bit) continue
-      const b = corners[i | bit]
-      line(a.x, a.y, b.x, b.y, a.z + b.z < 0 ? '#abbccd' : '#788ea6', 1.35)
-    }
-  const objects = [...atoms]
-  if (bonds)
-    for (const [i, j] of model.bonds) {
-      const a = atoms[i],
-        b = atoms[j]
-      objects.push({ a, b, z: (a.z + b.z) / 2 })
-    }
-  for (const obj of objects.sort((a, b) => a.z - b.z)) {
-    if (obj.a) {
-      const { a, b } = obj
-      const length = Math.hypot(b.x - a.x, b.y - a.y)
-      if (length <= a.r + b.r) continue
-      const dx = (b.x - a.x) / length,
-        dy = (b.y - a.y) / length
-      const w = Math.max(1, Math.min(a.r, b.r) * 0.46)
-      const start = [a.x + dx * a.r * 0.89, a.y + dy * a.r * 0.89]
-      const end = [b.x - dx * b.r * 0.89, b.y - dy * b.r * 0.89]
-      const shade = ctx.createLinearGradient(
-        start[0] - (dy * w) / 2,
-        start[1] + (dx * w) / 2,
-        start[0] + (dy * w) / 2,
-        start[1] - (dx * w) / 2,
-      )
-      shade.addColorStop(0, '#7a90a8')
-      shade.addColorStop(0.52, '#dae4ec')
-      shade.addColorStop(1, '#73869e')
-      line(...start, ...end, shade, w)
-      continue
-    }
-    const { x, y, r, color, site } = obj
-    if (x + r < 0 || x - r > width || y + r < 0 || y - r > height) continue
-    if (site === selected) {
-      ball(x, y, r + 4, '#13495e')
-      ball(x, y, r + 2, 'white')
-    }
-    const glow = ctx.createRadialGradient(x - r * 0.34, y - r * 0.42, r * 0.01, x, y, r)
-    glow.addColorStop(0, '#ffffff')
-    glow.addColorStop(0.32, color)
-    glow.addColorStop(1, color)
-    ball(x, y, r, glow)
-    const shadow = ctx.createRadialGradient(x - r * 0.34, y - r * 0.42, r * 0.2, x, y, r)
-    shadow.addColorStop(0, '#ffffff35')
-    shadow.addColorStop(0.56, '#00082e00')
-    shadow.addColorStop(0.95, '#00082e51')
-    shadow.addColorStop(1, '#00082e33')
-    ball(x, y, r, shadow)
-  }
-  // Show the actual lattice directions, including oblique cells.
-  const compact = width < 440
-  const arm = compact ? 15 : 24
-  const label = compact ? 22 : 34
-  const x = label + 8,
-    y = height - label - 9
-  ctx.font = 'italic 600 13px system-ui'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  for (const [i, [dx, dy]] of axes.entries()) {
-    const color = ['#bb443b', '#087362', '#3967b3'][i]
-    line(x, y, x + arm * dx, y + arm * dy, color, 2)
-    ball(x + arm * dx, y + arm * dy, 2.6, color)
-    ctx.fillText('abc'[i], x + label * dx, y + label * dy)
-  }
-}
-
 function SpaceGroup({ cell, databaseGroup }) {
   const { t } = usePP()
   const [state, update] = useState(null)
@@ -146,7 +79,7 @@ function SpaceGroup({ cell, databaseGroup }) {
     </div>
   )
 }
-export default function AtomCrystal({ cell, databaseGroup, editSite }) {
+export default function AtomCrystal({ cell, databaseGroup }) {
   const { t } = usePP()
   const canvas = useRef(null)
   const panel = useRef(null)
@@ -155,22 +88,60 @@ export default function AtomCrystal({ cell, databaseGroup, editSite }) {
   const [size, resize] = useState({ width: 0, height: 0, dpr: 1 })
   const [view, rotate] = useState(initialView)
   const [zoom, scale] = useState(1)
-  const [selected, select] = useState(null)
-  const [bonds, toggleBonds] = useState(true)
+  const [selection, select] = useState(null)
+  const [colors, recolor] = useState({})
+  const [representation, setStyle] = useState('sticks')
+  const [repeat, setRepeat] = useState(1)
+  const [measuring, measure] = useState(false)
+  const [labels, setLabels] = useState(false)
+  const [bounds, setBounds] = useState(true)
+  const [axes, setAxes] = useState(true)
+  const [direction, setDirection] = useState('3D')
   const [periodic, togglePeriodic] = useState(true)
   const [wide, setWide] = useState(false)
-  const model = useMemo(() => buildCrystal(cell, periodic), [cell, periodic])
+  const model = useMemo(() => buildCrystal(cell, periodic, repeat), [cell, periodic, repeat])
+  const picks = selection?.model === model ? selection.ids : []
+  const crystal = !cell.nonPeriodic
+  const style = representation === 'octahedra' && !model.faces.length ? 'sticks' : representation
+  const options = {
+    cell: crystal && bounds,
+    showAxes: crystal && axes,
+    style,
+    labels,
+    picks,
+    measuring,
+    colors,
+  }
+  const radius = { sticks: 1.03, octahedra: 0.79, spheres: 2.3, wire: 0.38 }[style]
   const frame = useMemo(
-    () => projectCrystal(model, view, size.width < 440 ? zoom * 0.78 : zoom, size.width, size.height),
-    [model, view, zoom, size],
+    () =>
+      projectCrystal(
+        model,
+        view,
+        size.width < 400 && axes && crystal ? zoom * 0.86 : zoom,
+        size.width,
+        size.height,
+        radius,
+      ),
+    [model, view, zoom, size, radius, axes, crystal],
   )
-  const atom = cell.sites[selected - 1]
-  function reset() {
-    rotate(initialView)
+  function orient(key) {
+    setDirection(key)
+    rotate(key === '3D' ? initialView : axialView(model.axes, 'abc'.indexOf(key)))
     scale(1)
+  }
+  function turnView(horizontal, vertical) {
+    setDirection('free')
+    rotate((rows) => orbit(rows, horizontal, vertical))
+  }
+  function reset() {
+    orient('3D')
     select(null)
   }
-  useLayoutEffect(reset, [cell])
+  useLayoutEffect(() => {
+    reset()
+    setRepeat(1)
+  }, [cell])
   useLayoutEffect(() => {
     const node = canvas.current
     const observer = new ResizeObserver(([entry]) => {
@@ -195,8 +166,8 @@ export default function AtomCrystal({ cell, databaseGroup, editSite }) {
     return () => document.removeEventListener('fullscreenchange', changed)
   }, [])
   useLayoutEffect(() => {
-    if (size.width) paint(canvas.current.getContext('2d'), model, frame, size, selected, bonds)
-  }, [model, frame, size, selected, bonds])
+    if (size.width) paintCrystal(canvas.current.getContext('2d'), model, frame, size, options)
+  })
   function down(e) {
     if (e.button !== 0) return
     const p = pointers.current
@@ -222,13 +193,18 @@ export default function AtomCrystal({ cell, databaseGroup, editSite }) {
       const ratio = distance() / span
       scale((z) => clamp(z * ratio))
     } else if (p.size === 1) {
-      rotate((rows) => orbit(rows, (x - prev[0]) * 0.009, (y - prev[1]) * 0.009))
+      turnView((x - prev[0]) * 0.009, (y - prev[1]) * 0.009)
     }
   }
   function up(e) {
     if (pointers.current.delete(e.pointerId) && click.current && e.type === 'pointerup') {
       const rect = e.currentTarget.getBoundingClientRect()
-      select(pickSite(frame.atoms, e.clientX - rect.left, e.clientY - rect.top))
+      const hit = pickAtom(frame.atoms, e.clientX - rect.left, e.clientY - rect.top)
+      if (!hit) select(null)
+      else {
+        const ids = measuring && picks.length < 3 && !picks.includes(hit.id) ? [...picks, hit.id] : [hit.id]
+        select({ model, ids })
+      }
     }
     click.current = null
   }
@@ -236,7 +212,7 @@ export default function AtomCrystal({ cell, databaseGroup, editSite }) {
     const turn = { ArrowLeft: [-0.14, 0], ArrowRight: [0.14, 0], ArrowUp: [0, -0.14], ArrowDown: [0, 0.14] }[
       e.key
     ]
-    if (turn) rotate((rows) => orbit(rows, ...turn))
+    if (turn) turnView(...turn)
     else if (['+', '='].includes(e.key)) scale((z) => clamp(z * 1.2))
     else if (e.key === '-') scale((z) => clamp(z / 1.2))
     else if (['0', 'Home'].includes(e.key)) reset()
@@ -252,39 +228,119 @@ export default function AtomCrystal({ cell, databaseGroup, editSite }) {
   return (
     <>
       <div className="atom-view" ref={panel}>
-        <div className="row atom-parameters">
-          <dl className="atom-metrics">
-            <div>
-              <dt>a · b · c (Å)</dt>
-              <dd>{fmt(cell.lengths)}</dd>
-            </div>
-            <div>
-              <dt>α · β · γ (°)</dt>
-              <dd>{fmt(cell.angles)}</dd>
-            </div>
-            <SpaceGroup cell={cell} databaseGroup={databaseGroup} />
-          </dl>
-          <div className="atom-tools">
-            {action(t('Zoom out', '缩小'), Minus, () => scale((z) => clamp(z / 1.2)), zoom <= 0.45)}
-            <output>{Math.round(zoom * 100)}%</output>
-            {action(t('Zoom in', '放大'), Plus, () => scale((z) => clamp(z * 1.2)), zoom >= 5)}
-            {action(t('Reset view', '重置视图'), RotateCcw, reset)}
-            {document.fullscreenEnabled &&
-              action(
-                wide ? t('Exit fullscreen', '退出全屏') : t('Fullscreen', '全屏'),
-                wide ? Minimize2 : Maximize2,
-                () => (wide ? document.exitFullscreen() : panel.current.requestFullscreen()),
-              )}
+        {crystal && (
+          <div className="row atom-parameters">
+            <dl className="atom-metrics">
+              <div>
+                <dt>a · b · c (Å)</dt>
+                <dd>{fmt(cell.lengths)}</dd>
+              </div>
+              <div>
+                <dt>α · β · γ (°)</dt>
+                <dd>{fmt(cell.angles)}</dd>
+              </div>
+              <div>
+                <dt>{t('Volume', '体积')} (Å³)</dt>
+                <dd>{+cell.volume.toFixed(3)}</dd>
+              </div>
+              <SpaceGroup cell={cell} databaseGroup={databaseGroup} />
+            </dl>
           </div>
-        </div>
+        )}
         <div className="atom-scene">
-          <div className="atom-elements">
-            {[...model.colors].map(([symbol, color]) => (
-              <span key={symbol}>
-                <i style={{ background: color }} />
-                {symbol}
-              </span>
-            ))}
+          <div className="crystal-toolbar">
+            <div className="crystal-selects">
+              <select
+                aria-label={t('Representation', '显示模式')}
+                title={t(
+                  'Bonds show approximate nearest contacts within 4 Å. Radii are schematic.',
+                  '4 Å 以内的近邻连线和球半径仅作示意。',
+                )}
+                value={style}
+                onChange={(e) => setStyle(e.target.value)}
+              >
+                <option value="sticks">{t('Ball & stick', '球棍模型')}</option>
+                {model.faces.length > 0 && <option value="octahedra">{t('Octahedra', '配位八面体')}</option>}
+                <option value="spheres">{t('Spheres', '球体模型')}</option>
+                <option value="wire">{t('Wireframe', '线框模型')}</option>
+              </select>
+              {crystal && (
+                <select
+                  aria-label={t('Display cells', '显示晶胞数')}
+                  title={t(
+                    'Visual repetition only. The input cell is unchanged.',
+                    '仅重复显示，不改变输入晶胞。',
+                  )}
+                  value={model.repeat}
+                  onChange={(e) => setRepeat(+e.target.value)}
+                >
+                  <option value={1}>{t('One cell', '单胞')}</option>
+                  {[2, 3].map((n) => (
+                    <option key={n} value={n} disabled={cell.sites.length * n ** 3 > previewLimit}>
+                      {[n, n, n].join('×')}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <select
+                aria-label={t('View direction', '观察方向')}
+                value={direction}
+                onChange={(e) => orient(e.target.value)}
+              >
+                <option value="3D">{t('3D view', '三维视图')}</option>
+                {direction === 'free' && (
+                  <option value="free" disabled>
+                    {t('Custom', '自由视角')}
+                  </option>
+                )}
+                {['a', 'b', 'c'].map((d, i) => (
+                  <option value={d} key={d}>
+                    {t('Along ', '沿 ') + (crystal ? d : 'xyz'[i]) + t('', ' 轴')}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="atom-tools">
+              {action(t('Zoom out', '缩小'), Minus, () => scale((z) => clamp(z / 1.2)), zoom <= 0.45)}
+              <output>{Math.round(zoom * 100)}%</output>
+              {action(t('Zoom in', '放大'), Plus, () => scale((z) => clamp(z * 1.2)), zoom >= 5)}
+              {action(t('Reset view', '重置视图'), RotateCcw, reset)}
+              {document.fullscreenEnabled &&
+                action(
+                  wide ? t('Exit fullscreen', '退出全屏') : t('Fullscreen', '全屏'),
+                  wide ? Minimize2 : Maximize2,
+                  () => (wide ? document.exitFullscreen() : panel.current.requestFullscreen()),
+                )}
+            </div>
+          </div>
+          <div className="crystal-legend">
+            <div className="atom-elements">
+              {[...model.colors].map(([symbol, color]) => (
+                <label key={symbol} title={t('Change color for ', '调整颜色 · ') + symbol}>
+                  <i style={{ background: colors[symbol] || color }} />
+                  {symbol}
+                  <input
+                    type="color"
+                    aria-label={t('Color for ', '元素颜色 · ') + symbol}
+                    value={colors[symbol] || color}
+                    onChange={(e) => recolor({ ...colors, [symbol]: e.target.value })}
+                  />
+                </label>
+              ))}
+              {Object.keys(colors).length > 0 &&
+                action(t('Reset colors', '重置颜色'), RotateCcw, () => recolor({}))}
+            </div>
+            <button
+              className="crystal-ruler"
+              aria-pressed={measuring}
+              onClick={() => {
+                measure(!measuring)
+                select(null)
+              }}
+            >
+              <Ruler size={15} />
+              {t('Measure', '测量')}
+            </button>
           </div>
           <canvas
             ref={canvas}
@@ -294,8 +350,8 @@ export default function AtomCrystal({ cell, databaseGroup, editSite }) {
             aria-label={
               displayFormula(cell.formula) +
               t(
-                ' crystal. Arrow keys rotate, + and − zoom, 0 resets.',
-                ' 晶体。方向键旋转，加减键缩放，0 复位。',
+                ' structure. Arrow keys rotate, + and − zoom, 0 resets.',
+                ' 结构。方向键旋转，加减键缩放，0 复位。',
               )
             }
             onPointerDown={down}
@@ -307,51 +363,27 @@ export default function AtomCrystal({ cell, databaseGroup, editSite }) {
             onKeyDown={keys}
           />
           <div className="atom-inspect" aria-live="polite">
-            {atom ? (
-              <>
-                <b>
-                  {atom.element} #{selected}
-                </b>
-                <span>{fmt(atom.frac)}</span>
-                <button
-                  className="link"
-                  onClick={() => {
-                    if (wide) document.exitFullscreen()
-                    editSite(String(selected))
-                  }}
-                >
-                  <Pencil size={13} />
-                  {t('Edit site', '编辑位点')}
-                </button>
-              </>
-            ) : (
-              <>
-                <MousePointer2 size={14} />
-                {t(
-                  'Drag to rotate · Scroll or pinch to zoom · Select an atom',
-                  '拖动旋转 · 滚轮或双指缩放 · 点选原子',
-                )}
-              </>
-            )}
+            <Inspect atoms={picks.map((i) => model.atoms[i])} measuring={measuring} crystal={crystal} />
+            {picks.length > 0 && action(t('Clear selection', '清除选择'), X, () => select(null))}
           </div>
         </div>
-        <div className="row atom-options">
-          <div className="inline">
-            <label
-              className="inline"
-              title={t('Approximate nearest-neighbor contacts within 4 Å', '4 Å 以内的近邻连线，仅作示意')}
-            >
-              <input type="checkbox" checked={bonds} onChange={(e) => toggleBonds(e.target.checked)} />
-              {t('Bonds', '近邻连线')}
-            </label>
-            <label
-              className="inline"
-              title={t('Repeat sites on both opposite faces', '在晶胞相对的两个面上重复显示边界位点')}
-            >
-              <input type="checkbox" checked={periodic} onChange={(e) => togglePeriodic(e.target.checked)} />
-              {t('Boundary copies', '显示边界原子副本')}
-            </label>
+        <div className="crystal-settings">
+          <div className="crystal-checks">
+            {[
+              crystal && [t('Cell', '晶胞'), bounds, setBounds],
+              crystal && [t('Axes', '晶轴'), axes, setAxes],
+              [t('Labels', '标签'), labels, setLabels],
+              crystal && [t('Boundary copies', '边界副本'), periodic, togglePeriodic],
+            ]
+              .filter(Boolean)
+              .map(([name, checked, set]) => (
+                <label className="inline" key={name}>
+                  <input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} />
+                  {name}
+                </label>
+              ))}
           </div>
+          <ExportImage {...{ model, view, radius, frame, size, options, cell }} />
         </div>
         {cell.sites.length > previewLimit && (
           <small>
@@ -361,6 +393,174 @@ export default function AtomCrystal({ cell, databaseGroup, editSite }) {
           </small>
         )}
       </div>
+    </>
+  )
+}
+
+function Inspect({ atoms, measuring, crystal }) {
+  const { t } = usePP()
+  if (!atoms.length)
+    return measuring ? (
+      t(
+        'Pick two atoms for distance, three for an angle at the second atom.',
+        '依次点选两个原子测距，选第三个原子可测以第二个为顶点的夹角。',
+      )
+    ) : (
+      <>
+        <MousePointer2 size={14} />
+        {t(
+          'Drag to rotate · Scroll to zoom · Pick an atom or change its legend color',
+          '拖动旋转 · 滚轮缩放 · 点选原子 · 点击图例改色',
+        )}
+      </>
+    )
+  if (atoms.length === 1) {
+    const a = atoms[0]
+    return (
+      <>
+        <b>
+          {a.element} #{a.site}
+        </b>
+        <span>
+          {crystal ? t('Fractional', '分数坐标') : t('Cartesian (Å)', '笛卡尔坐标 (Å)')} (
+          {fmt(crystal ? a.frac : a.cart)})
+        </span>
+        {measuring && t('Pick the next atom', '请选择下一原子')}
+      </>
+    )
+  }
+  const { lengths, angle } = measureAtoms(atoms)
+  return (
+    <>
+      <span>{atoms.map((a) => a.element + ' #' + a.site).join(' – ')}</span>
+      <b>
+        {lengths.map((x) => x.toFixed(3) + ' Å').join(' · ')}
+        {angle !== null ? ' · ' + angle.toFixed(2) + '°' : null}
+      </b>
+    </>
+  )
+}
+
+function ExportImage({ model, view, radius, frame, size, options, cell }) {
+  const { t } = usePP()
+  const dialog = useRef(null)
+  const [format, choose] = useState('png')
+  const [pixels, setPixels] = useState(3200)
+  const [transparent, setTransparent] = useState(true)
+  const [square, fitSquare] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+  const target = square ? { width: 600, height: 600 } : size
+  const dpr = pixels / Math.max(1, target.width, target.height)
+  const width = Math.round(target.width * dpr),
+    height = Math.round(target.height * dpr)
+  const vector = format === 'svg'
+  const white = format === 'jpeg' || !transparent
+  async function download() {
+    setBusy(true)
+    setError(false)
+    const name = cell.formula.slice(0, 64) + '.' + format
+    const opts = options.measuring ? options : { ...options, picks: [] }
+    try {
+      const scene = square ? projectCrystal(model, view, 0.92, target.width, target.height, radius) : frame
+      if (vector) save(name, crystalSVG(model, scene, target, opts, white), 'image/svg+xml')
+      else {
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        const type = 'image/' + format
+        paintCrystal(canvas.getContext('2d'), model, scene, { ...target, dpr }, opts, white)
+        const image = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.98))
+        if (image?.type !== type) throw new Error('Image encoding unavailable')
+        save(name, image, type)
+      }
+      dialog.current.close()
+    } catch {
+      setError(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const title = t('Export image', '导出图片')
+  return (
+    <>
+      <button
+        className="outline"
+        onClick={() => {
+          setError(false)
+          dialog.current.showModal()
+        }}
+        disabled={!size.width}
+      >
+        <ImageDown size={16} />
+        {title}
+      </button>
+      <dialog ref={dialog} className="crystal-export" aria-label={title}>
+        <div className="flow">
+          <div className="row">
+            <h3>{title}</h3>
+            <button className="icon" aria-label={t('Close', '关闭')} onClick={() => dialog.current.close()}>
+              <X size={18} />
+            </button>
+          </div>
+          <label>
+            {t('File format', '图片格式')}
+            <select value={format} onChange={(e) => choose(e.target.value)}>
+              <option value="png">PNG</option>
+              <option value="svg">SVG · {t('Vector', '矢量图')}</option>
+              <option value="jpeg">JPEG</option>
+              <option value="webp">WebP</option>
+            </select>
+          </label>
+          {!vector && (
+            <label>
+              {t('Long edge', '长边像素')}
+              <select value={pixels} onChange={(e) => setPixels(+e.target.value)}>
+                {[1600, 3200, 4800].map((n) => (
+                  <option key={n} value={n}>
+                    {n} px
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="inline">
+            <input type="checkbox" checked={square} onChange={(e) => fitSquare(e.target.checked)} />
+            {t('Fit structure to a square', '正方形画幅，自动适配结构')}
+          </label>
+          {format !== 'jpeg' && (
+            <label className="inline">
+              <input
+                type="checkbox"
+                checked={transparent}
+                onChange={(e) => setTransparent(e.target.checked)}
+              />
+              {t('Transparent background', '透明背景')}
+            </label>
+          )}
+          <small>
+            {t(
+              'Keeps the viewing direction, visible axes, labels and measurements.',
+              '保留当前视角及已显示的晶轴、标签和测量标注。',
+            )}
+            {cell.sites.length > previewLimit && t(' Only preview sites are included.', '仅包含预览位点。')}
+          </small>
+          {error && (
+            <small role="alert">
+              {t('Try a smaller size or choose PNG or SVG.', '请降低分辨率或改选 PNG、SVG 格式。')}
+            </small>
+          )}
+          <button className="primary" disabled={busy} onClick={download}>
+            <ImageDown size={16} />
+            {busy
+              ? t('Rendering…', '正在渲染…')
+              : t('Download', '下载') +
+                ' ' +
+                format.toUpperCase() +
+                (vector ? '' : ' · ' + width + ' × ' + height)}
+          </button>
+        </div>
+      </dialog>
     </>
   )
 }

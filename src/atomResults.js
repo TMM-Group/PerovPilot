@@ -1,5 +1,5 @@
 // Local, bounded text readers. Never insert markup from a VASP output in the DOM.
-import { atomNumber, parseEIGENVAL } from './atom.js'
+import { atomNumber, parseEIGENVAL, analyzePOSCAR } from './atom.js'
 import { am15g } from './am15g.js'
 const q = 1.602176634e-19,
   h = 6.62607015e-34,
@@ -52,7 +52,7 @@ export function parseAbsorption(text) {
   return checkedSpectrum(rows)
 }
 
-function checkedSpectrum(rows) {
+export function checkedSpectrum(rows) {
   requireData(
     ascending(rows) &&
       rows.every(([e, a]) => Number.isFinite(e) && e >= 0 && Number.isFinite(a) && a >= 0) &&
@@ -152,7 +152,112 @@ function xmlBands(xml, section) {
   return parseEIGENVAL(lines.join('\n'), { includeBands: true })
 }
 
-export function parseVasprun(xml) {
+// Plot all bands in file order, even when occupations do not justify a gap.
+// Neither spin channel of a collinear run is used as an automatic SLME input.
+function eigenPlot(text) {
+  requireData(text.length <= 40e6, 'Provide an EIGENVAL under 40 MB.')
+  const lines = text.split(/\r?\n/)
+  const spin = lines[0].trim().split(/\s+/)[3]
+  const [, nk, nb] = columns(lines[5] || '')
+  requireData(
+    ['1', '2'].includes(spin) &&
+      [nk, nb].every((n) => Number.isInteger(n) && n > 0) &&
+      nk <= 200000 &&
+      nb * Number(spin) <= 4096 &&
+      nb * nk * Number(spin) <= 1e6,
+    'Incomplete EIGENVAL or oversized eigenvalue set.',
+  )
+  const rows = [],
+    coords = []
+  let line = 6
+  function next(count) {
+    while (line < lines.length && !lines[line].trim()) line++
+    const row = columns(lines[line++] || '')
+    requireData(row.length === count, 'Incomplete EIGENVAL file.')
+    return row
+  }
+  for (let k = 1; k <= nk; k++) {
+    coords.push(next(4).slice(0, 3))
+    const row = [k]
+    for (let b = 1; b <= nb; b++) {
+      const values = next(spin === '2' ? 5 : 3)
+      requireData(values[0] === b, 'Incomplete EIGENVAL file.')
+      row[b] = values[1]
+      if (spin === '2') row[nb + b] = values[2]
+    }
+    rows.push(row)
+  }
+  requireData(!lines.slice(line).some((s) => s.trim()), 'Unexpected extra EIGENVAL rows.')
+  return { rows, coords, spin: Number(spin), indexed: true }
+}
+
+function xmlPlot(xml, section) {
+  const klist = xml.match(/<varray name="kpointlist"[^>]*>([\s\S]*?)<\/varray>/)?.[1] || ''
+  const coords = [...klist.matchAll(/<v>([^<]*)<\/v>/g)].map((m) => columns(m[1]))
+  const nk = coords.length
+  const rows = coords.map((_, i) => [i + 1])
+  requireData(
+    nk > 0 && nk <= 200000 && coords.every((r) => r.length === 3),
+    'Missing, spin-resolved or oversized eigenvalue set.',
+  )
+  let count = 0,
+    nb
+  for (const set of section.matchAll(/<set comment="kpoint\s+(\d+)"[^>]*>([\s\S]*?)<\/set>/g)) {
+    const index = count % nk
+    const values = xmlRows(set[2])
+    nb ??= values.length
+    requireData(
+      Number(set[1]) === index + 1 &&
+        nb &&
+        nb <= 2048 &&
+        nb === values.length &&
+        nb * (count + 1) <= 1e6 &&
+        count < 2 * nk,
+      'Incomplete eigenvalues in vasprun.xml.',
+    )
+    for (const row of values) rows[index].push(row[0])
+    count++
+  }
+  requireData([nk, 2 * nk].includes(count), 'Incomplete eigenvalues in vasprun.xml.')
+  return { rows, coords, spin: count / nk, indexed: true }
+}
+
+// Only the explicit final structure is eligible. Never substitute the starting cell.
+function finalGeometry(xml) {
+  const final = xml.match(/<structure\s+name="finalpos"[^>]*>([\s\S]*?)<\/structure>/)?.[1]
+  const atoms = xml.match(/<array\s+name="atoms"[^>]*>([\s\S]*?)<\/array>/)?.[1]
+  if (!final || !atoms) return null
+  const vectors = (block) => [...(block || '').matchAll(/<v>([^<]*)<\/v>/g)].map((v) => columns(v[1]))
+  const lattice = vectors(final.match(/<varray\s+name="basis"[^>]*>([\s\S]*?)<\/varray>/)?.[1])
+  const positions = vectors(final.match(/<varray\s+name="positions"[^>]*>([\s\S]*?)<\/varray>/)?.[1])
+  const names = [],
+    counts = []
+  let size = 0
+  for (const m of atoms.matchAll(/<rc>\s*<c>\s*([A-Z][a-z]?)\s*<\/c>/g)) {
+    if (names.at(-1) !== m[1]) {
+      names.push(m[1])
+      counts.push(0)
+    }
+    counts[counts.length - 1]++
+    size++
+  }
+  if (!size || size !== positions.length || lattice.length !== 3 || positions.some((p) => p.length !== 3))
+    return null
+  const poscar = [
+    'vasprun.xml finalpos',
+    '1',
+    ...lattice.map((v) => v.join(' ')),
+    names.join(' '),
+    counts.join(' '),
+    'Direct',
+    ...positions.map((v) => v.join(' ')),
+    '',
+  ].join('\n')
+  const cell = analyzePOSCAR(poscar)
+  return { poscar, formula: cell.formula }
+}
+
+export function parseVasprun(xml, { plot = false } = {}) {
   requireData(/<modeling\s*>/.test(xml) && /<\/modeling>\s*$/.test(xml), 'Expected a complete vasprun.xml.')
   const last = xml.lastIndexOf('<calculation>')
   requireData(
@@ -161,6 +266,14 @@ export function parseVasprun(xml) {
   )
   const calc = xml.slice(last)
   const result = { warnings: [], energies: [] }
+  if (plot) {
+    try {
+      result.structure = finalGeometry(xml)
+    } catch {
+      // A malformed final cell should not block independent spectra.
+      result.structure = null
+    }
+  }
   for (const step of xml.matchAll(/<calculation>([\s\S]*?)<\/calculation>/g)) {
     const value = xmlField(step[1].slice(Math.max(0, step[1].lastIndexOf('</scstep>'))), 'e_fr_energy')
     if (value !== undefined) result.energies.push(atomNumber(value))
@@ -197,6 +310,13 @@ export function parseVasprun(xml) {
   }
   const eigen = calc.match(/<eigenvalues>([\s\S]*?)<\/eigenvalues>/)?.[1]
   if (eigen) {
+    if (plot) {
+      try {
+        result.dispersion = xmlPlot(xml, eigen)
+      } catch (e) {
+        result.warnings.push('EIGENVAL · ' + e.message)
+      }
+    }
     try {
       result.bands = xmlBands(xml, eigen)
     } catch (e) {
@@ -204,7 +324,12 @@ export function parseVasprun(xml) {
     }
   }
   requireData(
-    result.spectrum || result.dos || result.bands || result.energies.length,
+    result.spectrum ||
+      result.dos ||
+      result.bands ||
+      result.dispersion ||
+      result.energies.length ||
+      result.structure,
     result.warnings.join(' ') || 'No supported data in vasprun.xml.',
   )
   return result
@@ -235,15 +360,24 @@ export function resultFormat(name, text) {
   throw Error('Use EIGENVAL, DOSCAR, OUTCAR, OSZICAR or vasprun.xml.')
 }
 
-// File upload is reserved for VASP output. Keep the raw spectrum parser for
-// numerical analysis tools without guessing units on an unrelated table.
-export function parseVaspOutput(name, text) {
-  return parseResult(name, text, true)
+// Keep this API strict. Other file formats are dispatched by parseCalculation.
+export function parseVaspOutput(name, text, options) {
+  return parseResult(name, text, true, options)
 }
-export function parseResult(name, text, vaspOnly = false) {
+export function parseResult(name, text, vaspOnly = false, { plot = false } = {}) {
   requireData(typeof text === 'string' && text.length <= 80000000, 'Use a text file up to 80 MB.')
   const format = resultFormat(name, text)
-  if (format === 'EIGENVAL') return { format, bands: parseEIGENVAL(text, { includeBands: true }) }
+  if (format === 'EIGENVAL') {
+    const result = { format }
+    if (plot) result.dispersion = eigenPlot(text)
+    try {
+      result.bands = parseEIGENVAL(text, { includeBands: true })
+    } catch (e) {
+      if (!result.dispersion) throw e
+      result.warnings = [e.message]
+    }
+    return result
+  }
   if (format === 'DOSCAR') return { format, dos: parseDOSCAR(text) }
   if (format === 'OUTCAR') return { format, ...parseOUTCAR(text) }
   if (format === 'OSZICAR') {
@@ -251,7 +385,7 @@ export function parseResult(name, text, vaspOnly = false) {
     requireData(energies.length, 'Expected ionic steps with F= in OSZICAR.')
     return { format, energies }
   }
-  if (format === 'vasprun.xml') return { format, ...parseVasprun(text) }
+  if (format === 'vasprun.xml') return { format, ...parseVasprun(text, { plot }) }
   requireData(!vaspOnly, 'Use EIGENVAL, DOSCAR, OUTCAR, OSZICAR or vasprun.xml.')
   return { format, spectrum: parseAbsorption(text) }
 }

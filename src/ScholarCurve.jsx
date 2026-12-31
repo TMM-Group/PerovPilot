@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { ChartSpline, Undo2, RotateCcw } from 'lucide-react'
+import { ChartSpline, Undo2, RotateCcw, Download, ScanLine } from 'lucide-react'
 import { usePP, curveCSV, save } from './util.js'
 import { pdfFile } from './scholar.js'
 import { rasterPanels, findSeries } from './scholarRaster.js'
@@ -17,7 +17,7 @@ import {
 import './scholar.css'
 
 function explain(message, t) {
-  const zh = message.match(/[\u4e00-\u9fff].*$/)?.[0]
+  const zh = message.match(/(?:I–V )?[\u4e00-\u9fff].*$/)?.[0]
   if (zh) return t(message.slice(0, message.indexOf(zh)).trim(), zh)
   if (/bracket V/.test(message)) return t(message, '未覆盖 V = 0 或短路电流为零，请核对或补取端点。')
   if (/single nonzero Voc/.test(message))
@@ -26,7 +26,7 @@ function explain(message, t) {
   if (/Incident power/.test(message)) return t(message, '入射功率需大于零。')
   return t(message, '请检查数据、坐标和单位。')
 }
-function CurveReview({ paper, doc, scan, confirmed = true }) {
+export function CurveReview({ paper, doc, scan, verify }) {
   const { t, record, setMeasured, setAnalysisTab, visit } = usePP()
   const [area, setArea] = useState('')
   const [power, setPower] = useState('100')
@@ -54,100 +54,156 @@ function CurveReview({ paper, doc, scan, confirmed = true }) {
     setAnalysisTab(0)
     visit('Analyst')
   }
+  function downloadSource() {
+    const data = result || {
+      candidate: true,
+      source: doc.source,
+      page: scan.page,
+      doi: paper.doi,
+      scan,
+      pin_mW_cm2: power,
+      area_cm2: needsArea(scan.yUnit) ? area : undefined,
+      error,
+    }
+    save('Scholar-curve.json', JSON.stringify(data, null, 2), 'application/json')
+  }
+  // An incomplete scan can still be compared to the figure. Keep its original
+  // units and signs, and never report fitted metrics or send it to Analyst.
+  const rawScan =
+    !result &&
+    scan.points.length > 1 &&
+    scan.points.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y))
   return (
-    <section className="flow scholar-review">
-      <div className="inline">
-        <b>
-          {scan.points.length}{' '}
-          {scan.method === 'image trace' ? t('pixel samples', '个像素采样点') : t('points', '个点')} ·{' '}
-          {scan.xUnit} / {scan.yUnit}
-        </b>
-        {needsArea(scan.yUnit) && (
-          <label>
-            {t('Active area', '有效面积')} (cm²)
-            <input type="number" step="any" min="0" value={area} onChange={(e) => setArea(e.target.value)} />
-          </label>
-        )}
-        <label>
-          {t('Incident power', '入射功率')} (mW/cm²)
-          <input type="number" min="0" step="any" value={power} onChange={(e) => setPower(e.target.value)} />
-        </label>
-      </div>
-      {result && (
-        <>
-          <Plot series={[{ curve: result.curve }]} xLabel="V (V)" yLabel="J (mA/cm²)" />
-          <div className="inline">
-            {['voc', 'jsc', 'ff', 'pce'].map((k, i) => (
-              <span key={k}>
-                <b>{['Voc', 'Jsc', 'FF', 'PCE'][i]}</b> {+result.metrics[k].toPrecision(4)}{' '}
-                {['V', 'mA/cm²', '%', '%'][i]}
-              </span>
-            ))}
+    <>
+      {(result || rawScan) && (
+        <section className="sch-replot">
+          <div className="row">
+            <b>{result ? t('Extracted J–V', '提取的 J–V 曲线') : t('Raw scan', '原始扫描')}</b>
+            {result ? (
+              <small>
+                MPP · {+result.metrics.vmp.toPrecision(4)} V · {+result.metrics.jmp.toPrecision(4)} mA/cm²
+              </small>
+            ) : (
+              <small>{t('Original units · metrics unavailable', '原始单位 · 暂无性能指标')}</small>
+            )}
           </div>
-          {result.metrics.warnings.map((w, i) => (
-            <small key={w}>
+          {result ? (
+            <Plot series={[{ curve: result.curve }]} xLabel="V (V)" yLabel="J (mA/cm²)" />
+          ) : (
+            <Plot
+              series={[{ curve: scan.points.map(({ x, y }) => ({ v: x, j: y })) }]}
+              xLabel={'V (' + scan.xUnit + ')'}
+              yLabel={(needsArea(scan.yUnit) ? 'I (' : 'J (') + scan.yUnit + ')'}
+            />
+          )}
+        </section>
+      )}
+      <section className="flow scholar-review">
+        <div className="flow sch-analysis">
+          <div className="row sch-readout">
+            <b>{t('Scan analysis', '扫描分析')}</b>
+            <small>
+              {scan.points.length}{' '}
+              {scan.method === 'image trace' ? t('pixel samples', '个像素采样点') : t('points', '个点')} ·{' '}
+              {scan.xUnit} / {scan.yUnit}
+            </small>
+          </div>
+          <div className="sch-measurements">
+            {needsArea(scan.yUnit) && (
+              <label>
+                {t('Active area', '有效面积')} (cm²)
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={area}
+                  onChange={(e) => {
+                    setArea(e.target.value)
+                    verify?.(false)
+                  }}
+                />
+              </label>
+            )}
+            <label>
+              {t('Incident power', '入射功率')} (mW/cm²)
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={power}
+                onChange={(e) => {
+                  setPower(e.target.value)
+                  verify?.(false)
+                }}
+              />
+            </label>
+          </div>
+          {result && (
+            <>
+              <div className="sch-metrics">
+                {['voc', 'jsc', 'ff', 'pce'].map((k, i) => (
+                  <span key={k}>
+                    <span>{['Voc', 'Jsc', 'FF', 'PCE'][i]}</span>
+                    <strong>{+result.metrics[k].toPrecision(4)}</strong>
+                    {['V', 'mA/cm²', '%', '%'][i]}
+                  </span>
+                ))}
+              </div>
+              {result.metrics.warnings.map((w) => (
+                <small key={w} className="sch-issue">
+                  {t(
+                    w,
+                    w.startsWith('Sparse')
+                      ? '数据点较少，最大功率点依赖插值。'
+                      : '效率或填充因子超过 100%，请检查单位和测试条件。',
+                  )}
+                </small>
+              ))}
+            </>
+          )}
+          {error && (
+            <small role="status" className="sch-issue">
+              {explain(error, t)}{' '}
               {t(
-                w,
-                w.startsWith('Sparse')
-                  ? '数据点较少，最大功率点依赖插值。'
-                  : '效率或填充因子超过 100%，请检查单位和测试条件。',
+                'Resolve this before sending to Analyst. The source JSON is still available.',
+                '修正后可送至数据分析，当前仍可导出来源与数据 JSON。',
               )}
             </small>
-          ))}
-        </>
-      )}
-      {error && (
-        <small role="status">
-          {explain(error, t)}{' '}
-          {t(
-            'Use a single monotone sweep covering both crossings.',
-            '请使用一条单调扫描，覆盖 V=0 和 J=0 两个交点。',
           )}
-        </small>
-      )}
-      <div className="inline">
-        <button className="primary" onClick={send} disabled={!result || !confirmed}>
-          {t('Open in Analyst', '送至数据分析')}
-        </button>
-        <button
-          disabled={!points?.length || !confirmed}
-          onClick={() => save('Scholar-JV.csv', curveCSV(points), 'text/csv;charset=utf-8')}
-        >
-          J–V CSV
-        </button>
-        <button
-          disabled={!confirmed}
-          onClick={() =>
-            save(
-              'Scholar-curve.json',
-              JSON.stringify(
-                result || {
-                  candidate: true,
-                  source: doc.source,
-                  page: scan.page,
-                  doi: paper.doi,
-                  scan,
-                  pin_mW_cm2: power,
-                  area_cm2: needsArea(scan.yUnit) ? area : undefined,
-                  error,
-                },
-                null,
-                2,
-              ),
-              'application/json',
-            )
-          }
-        >
-          {t('Source + data', '来源与数据')} JSON
-        </button>
-      </div>
-      <small>
-        {t(
-          'Power defaults to 100 mW/cm². CSV retains the source signs. Analyst normalizes polarity. Check the original before fitting.',
-          '默认光强 100 mW/cm²。CSV 保留原文正负号，数据分析将统一极性。拟合前请核实原文。',
-        )}
-      </small>
-    </section>
+          {verify && (
+            <label className="inline">
+              <input type="checkbox" checked={scan.confirmed} onChange={(e) => verify(e.target.checked)} />
+              {t('Checked against the source (optional)', '已对照原图核实（可选）')}
+            </label>
+          )}
+        </div>
+        <div className="flow sch-export">
+          <div className="sch-actions">
+            <button className="primary" onClick={send} disabled={!result}>
+              <ChartSpline size={15} />
+              {t('Open in Analyst', '送至数据分析')}
+            </button>
+            <button
+              disabled={!points?.length}
+              onClick={() => save('Scholar-JV.csv', curveCSV(points), 'text/csv;charset=utf-8')}
+            >
+              <Download size={14} />
+              J–V CSV
+            </button>
+            <button onClick={downloadSource}>
+              <Download size={14} />
+              {t('Source + data', '来源与数据')} JSON
+            </button>
+          </div>
+          <small className="sch-reminder">
+            {t(
+              'Check the trace, units and power before fitting. CSV keeps original signs. Analyst normalizes polarity.',
+              '拟合前请核对曲线、单位和光强。CSV 保留原文正负号，数据分析将统一极性。',
+            )}
+          </small>
+        </div>
+      </section>
+    </>
   )
 }
 
@@ -366,8 +422,12 @@ function Digitizer({ paper, doc, page, panel }) {
           </div>
         </div>
       )}
-      <div className="sch-plot-layout">
+      <div className={'sch-plot-layout' + (mode === 'color' ? ' sch-compare' : '')}>
         <section className="sch-plot-controls">
+          <h5>
+            <ScanLine size={15} />
+            {t('Calibrate & trace', '标定与取点')}
+          </h5>
           <small>
             {automatic
               ? frame?.anchors
@@ -418,7 +478,7 @@ function Digitizer({ paper, doc, page, panel }) {
               </React.Fragment>
             ))}
           </div>
-          <div className="inline">
+          <div className="sch-trace-modes">
             <select aria-label={t('Zoom', '缩放')} value={zoom} onChange={(e) => setZoom(e.target.value)}>
               {[1, 1.5, 2, 3, 4, 6].map((z) => (
                 <option key={z} value={z}>
@@ -440,6 +500,8 @@ function Digitizer({ paper, doc, page, panel }) {
               <option value="manual">{t('Pick points', '手动取点')}</option>
               <option value="color">{t('Trace color', '按颜色追踪')}</option>
             </select>
+          </div>
+          <div className="sch-trace-tools">
             <button onClick={undo} disabled={!anchors.length}>
               <Undo2 size={16} />
               {t('Undo', '撤销')}
@@ -477,135 +539,125 @@ function Digitizer({ paper, doc, page, panel }) {
               {t('Pick missing endpoints manually', '手动补取缺失的端点')}
             </label>
           )}
-          <b role="status">
-            {(axisError && explain(axisError, t)) ||
-              (!canvas
-                ? t('Rendering page…', '正在渲染页面…')
-                : mode === 'color' && pixels.length && extend
-                  ? t(
-                      'Click a visible point beyond either end of the trace.',
-                      '在轨迹左端或右端外点选原图中清晰可见的点。',
-                    )
-                  : selected
-                    ? t(
-                        'Traced in magenta. Curves of similar color may overlap. Check for gaps.',
-                        '洋红色为提取轨迹。请检查断点、重叠和同色曲线。',
-                      )
-                    : prompt)}
-          </b>
-          {error && <small role="alert">{explain(error, t)}</small>}
+          {axis && (
+            <label className="inline">
+              <input
+                type="checkbox"
+                checked={snap}
+                onChange={(e) => {
+                  setSnap(e.target.checked)
+                  verify(false)
+                }}
+              />
+              {t('Snap nearest point per axis to zero (≤2 px)', '每轴最近点在 2 像素内时吸附到零')}
+            </label>
+          )}
         </section>
-        <div className="scholar-viewport">
-          <div className="scholar-page" onClick={mark} style={{ width: +zoom * 100 + '%' }}>
-            <div ref={holder} />
-            {canvas && (
-              <svg aria-hidden="true" viewBox={'0 0 ' + canvas.width + ' ' + canvas.height}>
-                {anchors.length === 3 && (
-                  <path
-                    d={`M${anchors[1].x} ${anchors[0].y}H${anchors[0].x}V${anchors[2].y}`}
-                    fill="none"
-                    stroke="#00877b"
-                    strokeWidth="3"
-                    strokeDasharray="8 6"
-                  />
-                )}
-                {anchors.map((p, i) => (
-                  <circle
-                    key={i}
-                    cx={p.x}
-                    cy={p.y}
-                    r={12 / Math.sqrt(+zoom)}
-                    fill="#077766"
-                    stroke="#fff"
-                    strokeWidth="2"
-                  />
-                ))}
-                {pixels.map((p, i) => (
-                  <circle
-                    key={i}
-                    cx={p.x}
-                    cy={p.y}
-                    r={mode === 'manual' || p.manual ? 9 / Math.sqrt(+zoom) : 2.5}
-                    fill="#d10078"
-                    stroke={mode === 'manual' ? '#fff' : 'none'}
-                    strokeWidth="1.5"
-                  />
-                ))}
-              </svg>
+        <div className="sch-figure">
+          <div className="scholar-viewport">
+            <div className="scholar-page" onClick={mark} style={{ width: +zoom * 100 + '%' }}>
+              <div ref={holder} />
+              {canvas && (
+                <svg aria-hidden="true" viewBox={'0 0 ' + canvas.width + ' ' + canvas.height}>
+                  {anchors.length === 3 && (
+                    <path
+                      d={`M${anchors[1].x} ${anchors[0].y}H${anchors[0].x}V${anchors[2].y}`}
+                      fill="none"
+                      stroke="#00877b"
+                      strokeWidth="3"
+                      strokeDasharray="8 6"
+                    />
+                  )}
+                  {anchors.map((p, i) => (
+                    <circle
+                      key={i}
+                      cx={p.x}
+                      cy={p.y}
+                      r={12 / Math.sqrt(+zoom)}
+                      fill="#077766"
+                      stroke="#fff"
+                      strokeWidth="2"
+                    />
+                  ))}
+                  {pixels.map((p, i) => (
+                    <circle
+                      key={i}
+                      cx={p.x}
+                      cy={p.y}
+                      r={mode === 'manual' || p.manual ? 9 / Math.sqrt(+zoom) : 2.5}
+                      fill="#d10078"
+                      stroke={mode === 'manual' ? '#fff' : 'none'}
+                      strokeWidth="1.5"
+                    />
+                  ))}
+                </svg>
+              )}
+            </div>
+          </div>
+          <div className="sch-plot-status">
+            <b role="status">
+              {(axisError && explain(axisError, t)) ||
+                (!canvas
+                  ? t('Rendering page…', '正在渲染页面…')
+                  : mode === 'color' && pixels.length && extend
+                    ? t(
+                        'Click a visible point beyond either end of the trace.',
+                        '在轨迹左端或右端外点选原图中清晰可见的点。',
+                      )
+                    : selected
+                      ? t(
+                          'Check the magenta trace for gaps and overlaps.',
+                          '请核对洋红色轨迹，注意断点与重叠。',
+                        )
+                      : prompt)}
+            </b>
+            {error && <small role="alert">{explain(error, t)}</small>}
+            {axis && (
+              <small className="sch-scale">
+                {t('Per pixel', '每像素约')} {+Math.abs(axis.sx).toPrecision(3)} {xUnit} ·{' '}
+                {+Math.abs(axis.sy).toPrecision(3)} {yUnit}
+                {t('. ', '。')}
+                {t('Check line width and calibration.', '线宽和标定会影响精度。')}
+              </small>
             )}
           </div>
         </div>
+        {axis && !!pixels.length && (
+          <CurveReview
+            key={which}
+            verify={automatic ? verify : undefined}
+            paper={paper}
+            doc={doc}
+            scan={{
+              page,
+              panelIndex: which < 0 ? undefined : which + 1,
+              traceHue: selected?.color,
+              traceIndex: selected ? series.indexOf(selected) + 1 : undefined,
+              confirmed: automatic ? verified : undefined,
+              method: selected
+                ? 'image trace'
+                : pixels.some((p) => p.manual)
+                  ? 'color + picked endpoints'
+                  : mode,
+              xUnit,
+              yUnit,
+              points: digitize(pixels, axis, snap),
+              calibration: {
+                automatic,
+                limits,
+                anchors,
+                snap,
+                pixels,
+                origin,
+                pageWidth: original.image.width,
+                pageHeight: original.image.height,
+                width: canvas.width,
+                height: canvas.height,
+              },
+            }}
+          />
+        )}
       </div>
-      {axis && (
-        <>
-          <small>
-            {t('One rendered pixel corresponds to', '每个渲染像素约为')} {+Math.abs(axis.sx).toPrecision(3)}{' '}
-            {xUnit} · {+Math.abs(axis.sy).toPrecision(3)} {yUnit}.{' '}
-            {t(
-              'Line width, image quality and calibration can add larger errors.',
-              '线宽、图像质量和标定可能带来更大误差。',
-            )}
-          </small>
-          <label className="inline">
-            <input
-              type="checkbox"
-              checked={snap}
-              onChange={(e) => {
-                setSnap(e.target.checked)
-                verify(false)
-              }}
-            />
-            {t(
-              'Snap the nearest point per axis to zero within 2 rendered pixels',
-              '每轴仅最近点在 2 个渲染像素内时吸附到零',
-            )}
-          </label>
-          {!!pixels.length && automatic && (
-            <label className="inline">
-              <input type="checkbox" checked={verified} onChange={(e) => verify(e.target.checked)} />
-              {t(
-                'I checked this J–V / I–V trace, calibration and units. Enable transfer and export.',
-                '已核对 J–V / I–V 曲线、标定和单位，允许导出和送至数据分析。',
-              )}
-            </label>
-          )}
-          {!!pixels.length && (
-            <CurveReview
-              key={which}
-              confirmed={!automatic || verified}
-              paper={paper}
-              doc={doc}
-              scan={{
-                page,
-                panelIndex: which < 0 ? undefined : which + 1,
-                traceHue: selected?.color,
-                traceIndex: selected ? series.indexOf(selected) + 1 : undefined,
-                confirmed: automatic ? verified : undefined,
-                method: selected
-                  ? 'image trace'
-                  : pixels.some((p) => p.manual)
-                    ? 'color + picked endpoints'
-                    : mode,
-                xUnit,
-                yUnit,
-                points: digitize(pixels, axis, snap),
-                calibration: {
-                  automatic,
-                  limits,
-                  anchors,
-                  snap,
-                  pixels,
-                  origin,
-                  pageWidth: original.image.width,
-                  pageHeight: original.image.height,
-                  width: canvas.width,
-                  height: canvas.height,
-                },
-              }}
-            />
-          )}
-        </>
-      )}
     </div>
   )
 }
@@ -652,7 +704,7 @@ export function DocumentTools({ doc, paper, initial = false, single = false }) {
       )}
       {open && (
         <>
-          <div className="inline">
+          <div className="sch-page-nav">
             <label>
               {t('PDF page', 'PDF 页码')}{' '}
               <select
@@ -714,7 +766,9 @@ export function DocumentTools({ doc, paper, initial = false, single = false }) {
               ))}
             </select>
           </label>
-          <CurveReview key={table} paper={paper} doc={doc} scan={doc.tables[table]} />
+          <div className="sch-plot-layout sch-table-review">
+            <CurveReview key={table} paper={paper} doc={doc} scan={doc.tables[table]} />
+          </div>
         </>
       )}
     </div>

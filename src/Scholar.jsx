@@ -172,7 +172,8 @@ export default function Scholar() {
       let items, details
       if (json) {
         items = shanHaiPapers(JSON.parse((await file.text()).replace(/^\uFEFF/, '')))
-        if (!items.length) throw Error(t('No ShanHai catalogue records found.', '未找到山海文献目录。'))
+        if (!items.length)
+          throw Error(t('No compatible catalogue records found.', '未识别到兼容的文献目录记录。'))
         setCatalog(items)
         setStatus(t('Catalogue preview · Merge a page to save it.', '目录预览 · 点击“合并本页”即可保存。'))
       } else {
@@ -283,8 +284,8 @@ export default function Scholar() {
           <small role="status">
             {status ||
               t(
-                'Drop a PDF, RIS, TXT or ShanHai JSON here. PDFs stay in this browser.',
-                '将 PDF、RIS、TXT 或山海 JSON 拖到这里，文件在本机解析。',
+                'Drop PDF, RIS or TXT files here. Files are read locally.',
+                '拖入 PDF、RIS 或 TXT 文件，在本机解析。',
               )}
           </small>
           <details>
@@ -350,8 +351,12 @@ export default function Scholar() {
       <section className="card flow sch-library">
         <div className="row">
           <h3>
-            {online ? 'Crossref' : catalog ? t('ShanHai preview', '山海预览') : t('Library', '本地文献库')} ·{' '}
-            {online ? results.length : local.length}
+            {online
+              ? 'Crossref'
+              : catalog
+                ? t('Catalogue preview', '文献目录预览')
+                : t('Library', '本地文献库')}{' '}
+            · {online ? results.length : local.length}
           </h3>
           <div className="inline">
             {(online || catalog) && (

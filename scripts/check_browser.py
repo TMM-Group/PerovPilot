@@ -172,9 +172,32 @@ def exercise(browser):
     page.set_viewport_size({"width": 1366, "height": 860})
     button("晶体计算").click()
     page.get_by_text("Pm-3m", exact=False).first.wait_for()
-    button("3 · 结果").click()
-    assert "SLME" in page.locator(".atom-results").inner_text()
-    assert "吸收谱 CSV" not in page.locator(".atom-results").inner_text()
+    divider = page.get_by_role("separator", name="调整侧栏宽度")
+    width = page.locator("aside").bounding_box()["width"]
+    divider.press("ArrowRight")
+    assert page.locator("aside").bounding_box()["width"] == width + 8
+    divider.dblclick()
+    assert page.locator("aside").bounding_box()["width"] == width
+    assert not button("建模").count() and not button("编辑 POSCAR").count()
+    assert button("导出图片").is_visible()
+    button("2 · VASP 输入").click()
+    modes = page.locator(".atom-inputs select").first
+    assert modes.locator("option").count() >= 15
+    modes.select_option("bands")
+    button("生成 VASP 输入文件").click()
+    button("KPOINTS").click()
+    assert "Line-mode" in page.locator(".atom-code").inner_text()
+    button("3 · 结果可视化").click()
+    assert all(label in page.locator(".atom-results").inner_text()
+               for label in ("电子能带", "态密度", "声子谱", "光学吸收"))
+    page.locator('.atom-results input[type=file]').set_input_files({
+        "name": "absorption.csv", "mimeType": "text/csv",
+        "buffer": b"energy_eV,alpha_cm^-1\n0,0\n1,0\n1.5,100000\n5,100000"})
+    page.locator(".atom-results svg.chart").first.wait_for()
+    button("4 · SLME 预测").click()
+    assert "absorption.csv" in page.locator(".atom-results").inner_text()
+    assert button("估算 SLME").is_visible()
+    check_layout()
     button("数据分析").click()
     button("EQE").click()
     assert "外量子效率" in page.locator("main").inner_text()

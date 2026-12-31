@@ -1,14 +1,13 @@
-# Atom · VASP inputs and local analysis
+# Atom · structures, VASP inputs, visualization and SLME
 
 ## 中文操作路径
 
-1. 在「晶体结构」中在线查询化学式，选定条目后点「载入结构」。也可选离线条目、导入 POSCAR 或 CONTCAR，或在「建模」里新建立方 ABX₃。检索 MAPbI₃ 用 CH3NH3PbI3，检索 FAPbI₃ 用 CH5N2PbI3。
-2. 拖动晶胞可旋转，滚轮或双指可缩放，双击可复位。点选原子查看 POSCAR 序号和分数坐标，点「编辑位点」可将序号带入建模页。边界副本不增加原子数，近邻连线仅供参考。设置 a、b、c 的重复次数可扩胞。要在整个超胞中仅替换一个原子，请先扩胞，重复次数自动恢复为 1 后按新 POSCAR 的 1 起始序号编辑。空位和应变模型需要另行检查化学合理性、电荷及结构弛豫。
-3. 在「VASP 输入」选择静态、固定晶胞弛豫、态密度或光学响应。生成后按文件名切换预览，可复制、单独下载或下载 ZIP，在本地按屏幕显示的顺序准备授权 POTCAR。选择 KSPACING 时请确认目录中没有旧 KPOINTS。完成弛豫后可重新导入 CONTCAR。
-4. 在本地运行 VASP 并核对收敛。将同一体系的文件一起拖入「结果」左侧上传区。右侧自动展示能量、能带、态密度或光谱。按文件名和图表标签切换，导出 SVG 或完整 CSV。成功导入新批次后会替换原有结果。
-5. 「结果」页可直接查看 SLME 要求并进入光学计算设置。估算需要含 LOPTICS 介电函数的 vasprun.xml 或 OUTCAR，以及基本带隙和最低允许直接跃迁能。请确认直接跃迁是否允许，再使用候选值。SLME 是理论筛选上限，无法由单一带隙推断实测效率。估算后可下载 J–V、25–2000 nm 的厚度扫描表及参数。请在离开本页前导出。
+1. **晶体结构**支持本地拖放，也可查询 Alexandria 或选用离线条目。检索 MAPbI₃ 可填 CH3NH3PbI3，检索 FAPbI₃ 可填 CH5N2PbI3。检查化学式、晶格与空间群。选择球棍、球体、线框或配位八面体视图，可沿晶轴观察、调整颜色、测距和测角。重复晶胞仅改变显示。导出图片可选 SVG、PNG、JPEG 或 WebP，位图最长边可达 4800 像素。
+2. **VASP 输入**提供 15 种起始设置。选择计算类型后生成文件，按文件名切换预览，可复制、单独下载或下载 ZIP。普通网格可选择 KPOINTS 或 KSPACING。能带使用独立的线模式路径，需先从相同体系的静态自洽计算取得 CHGCAR，并核对晶胞的高对称点。请按界面显示的顺序自行提供授权 POTCAR，检查收敛性后在本地运行。
+3. **结果可视化**可导入 VASP、Quantum ESPRESSO 和 Phonopy 的常用输出，或按界面提示提供数据列。可逐次追加同一体系的文件，切换文件和图谱，导出 SVG、PNG 和 CSV。含完整最终结构的 vasprun.xml 可直接打开晶体视图。对电子能带和声子谱，请核对波矢路径与单位。
+4. **SLME 预测**与结果可视化并列。可沿用已导入的吸收谱，或直接提供含 LOPTICS 介电函数的 vasprun.xml、OUTCAR 或两列吸收谱。检查基本带隙、最低允许直接跃迁能、温度和厚度，并确认光谱与带隙来自同一材料。估算后可下载 J–V 曲线、25–2000 nm 的厚度扫描表和参数。SLME 是理论筛选上限，单一带隙不足以推断实测效率。
 
-结构图上方显示空间群。晶体计算在本机使用 moyo 分析最多 512 个位点，默认位置容差为 0.0001 Å。结构库的原始标注可能与当前结构分析不同，可对照查看。
+请在离开晶体计算前保存所需结果。单个结构文件上限为 10 MB。普通 XYZ 未提供周期晶格时仅用于显示与测量。CIF 需为有序结构，含分数坐标。存在非标准晶轴、原点选择或特殊位点时，请提供显式对称操作，核对展开后的位点数。界面不再提供建模与 POSCAR 文本编辑。
 
 ## Structure sources and geometry
 
@@ -18,46 +17,61 @@ Search uses the [Alexandria PBE OPTIMADE API](https://alexandria.icams.rub.de/pb
 
 Eight [reference structures](../src/atomReferences.js) are available offline under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Their Alexandria IDs are retained in the POSCAR title. See [third-party notices](../THIRD_PARTY.md) and [Schmidt et al.](https://doi.org/10.1016/j.mtphys.2024.101560). The initial [CsPbI₃ example](../examples/POSCAR) is an ideal, unrelaxed cubic five-site cell at a chosen 6.30 Å. Select **Load structure** to replace it with a specific database entry.
 
-The [geometry reader](../src/atom.js) accepts VASP 5+ element symbols, positive integer species counts and right-handed cells. It handles single scales, negative target volumes, three Cartesian scales, Direct and Cartesian positions and selective dynamics. Import of a file named CONTCAR strips a complete separate three-component velocity block. Remove other MD restart data before use. Limit inputs to 10 MB and 50,000 sites. The preview draws up to the first 1,200 sites. Downloads and the editor retain all sites.
+The [geometry reader](../src/atom.js) accepts VASP 5+ element symbols, positive integer species counts and right-handed cells. It handles single scales, negative target volumes, three Cartesian scales, Direct and Cartesian positions and selective dynamics. Import of a file named CONTCAR strips a complete separate three-component velocity block. Remove other MD restart data before use. Limit inputs to 10 MB and 50,000 sites. The preview draws up to the first 1,200 sites. The POSCAR download retains all sites of a periodic structure.
 
-Drag to rotate, scroll or pinch to zoom and double-click to reset. Keyboard controls on the focused viewer are the arrow keys, +, − and 0. Use the fullscreen button where supported. Select an atom to inspect its one-based POSCAR index and original fractional coordinates. **Edit site** transfers the index to the model editor. Boundary copies on opposite faces share the same site index. A copy adds no atoms to the exported file.
+| Local input | Supported geometry |
+| --- | --- |
+| CIF | Single data block, fractional sites, full occupancy, cell lengths and angles. Explicit symmetry operations take priority. If only a space group is supplied, the reader uses the indicated or standard setting in moyo. Check the origin, multiplicities and expanded geometry. |
+| XYZ and extXYZ | Single frame in Å. A periodic extXYZ needs a Lattice and species or atomic numbers plus positions. A molecule without a 3D periodic lattice is view-only, with no inferred space group or VASP inputs. |
+| XSF | Single 3D PRIMVEC and Cartesian PRIMCOORD block with atomic numbers or symbols. |
+| Quantum ESPRESSO | pw.x input with ibrav = 0, nat, CELL_PARAMETERS and unconstrained ATOMIC_POSITIONS. Units may be angstrom, bohr or alat with A or celldm(1). Positions also accept crystal. |
+| pymatgen JSON | Ordered Structure with lattice.matrix, sites, species and abc coordinates. Use POSCAR to preserve constraints. |
 
-**Bonds** shows short contacts in the visible cell. A pair must lie within 4 Å and within 1.16 times the nearest visible neighbor distance of each endpoint. Hiding boundary copies changes which neighbors are visible. These display connections and sphere sizes are schematic. Use a dedicated structural analysis to determine chemical bonding or periodic coordination.
+Drag to rotate, scroll or pinch to zoom, and double-click to reset. Click a legend color to change it. Set a view along a, b or c and measure distances or angles between the visible images of atoms. These distances do not apply a minimum-image convention. Display repetitions and boundary copies leave the exported cell unchanged. Choose the current framing or fit to a square when exporting a true vector SVG or a raster image. PNG and WebP can preserve transparency.
 
-Row lattice vectors are in Å. Angles α, β and γ are in degrees and volume in Å³. The duplicate check rounds periodic fractional coordinates to eight decimal places. Inspect interatomic distances independently. Isotropic strain scales all three lattice vectors. The [model editor](../src/atomStructures.js) applies an optional one-based substitution or vacancy before diagonal replication, groups sites by element and retains selective-dynamics flags. Distinct potential groups carrying the same symbol will merge during modeling. Check the new POTCAR order after each edit.
+Short contacts use the visible neighbors of each endpoint, a relative cutoff of 1.16 and a maximum separation of 4 Å. Octahedral faces require a suitable six-neighbor shell. Displayed contacts and sphere sizes are illustrative. Use a dedicated analysis to assign chemical bonds. The viewer interactions draw inspiration from [MatterViz](https://matterviz.org/).
 
 ## Preparing the local run
 
 The right panel first previews the normalized POSCAR. After **Generate VASP inputs**, select INCAR, POSCAR or the optional Γ-centered KPOINTS to preview, copy or download that file. Previews show the first 400 lines. Copy, download and ZIP preserve the complete text. Formula subscripts are for display and search. VASP files use plain digits. Use a fresh directory for each ZIP. For the mesh, divide the length of each reciprocal lattice vector including 2π by the requested spacing in Å⁻¹ and round up. For the illustrative CsPbI₃ cell, 0.20 produces 5×5×5 and 0.18 produces 6×6×6. Select KSPACING to write KSPACING and KGAMMA in INCAR and omit KPOINTS. An existing KPOINTS in the run directory takes priority.
 
-Supply licensed POTCAR data in the displayed species order. Confirm ENCUT against ENMAX and test convergence, spin, dispersion, symmetry and sampling. These bulk drafts use nonmagnetic PBE without spin–orbit coupling. Assess SOC separately for Pb and other heavy elements. No VASP process runs in the browser.
+Supply licensed POTCAR data in the displayed species order. Confirm ENCUT against ENMAX and test convergence, spin, dispersion, symmetry and sampling. Only the SOC preset enables spin–orbit coupling. Assess SOC separately for Pb and other heavy elements. No VASP process runs in the browser.
 
-| Preset | Intended use |
+| Presets | Intended use |
 | --- | --- |
-| Static | Evaluate a fixed structure. Check the default NBANDS in OUTCAR. |
-| Relaxation | Optimize internal coordinates with fixed lattice, ISIF = 2. Inspect forces and reimport CONTCAR. |
-| DOS | Static run with NEDOS = 2001. Increase k sampling and test smearing. |
-| Optics | Static independent-particle LOPTICS with NEDOS = 2001 and CSHIFT = 0.1 eV. Start near two or three times the static default NBANDS, then converge empty states, mesh, broadening and spectral range. |
+| Static SCF, fixed-cell and full relaxation | Retain CHGCAR for subsequent non-self-consistent bands. Use ISIF = 2 for internal coordinates or ISIF = 3 to relax cell shape and volume as well. |
+| Bands | ICHARG = 11 with a matching SCF CHGCAR and line-mode KPOINTS. Enter one reciprocal vertex per line, optionally with a label. Use a blank line between disconnected paths. The simple cubic example applies only to that lattice. |
+| Total and projected DOS | NEDOS = 2001. The projected preset adds LORBIT = 11. Converge k sampling and smearing. The built-in DOS plot reads the total block. |
+| SOC and HSE06 | Separate static drafts. Use vasp_ncl with PAW data and check initial moments for SOC. HSE06 uses a 0.2 Å⁻¹ range-separation parameter and a 25% exact-exchange fraction. |
+| Optics | Independent-particle LOPTICS. Check empty bands, broadening, mesh and spectral range. |
+| Dielectric tensor and Born charges, Berry-phase polarization | Use an insulator for LEPSILON or LCALCPOL. Track the polarization branch along a continuous insulating path. |
+| Γ phonons and displaced-cell forces | IBRION = 8 gives Γ modes. To obtain a dispersion, generate displaced supercells in Phonopy, calculate the forces for each and process them locally. |
+| Elastic and piezoelectric response | Use relaxed cells and check convergence with respect to stress and displacement. The piezoelectric preset adds LEPSILON to IBRION = 6 and ISIF = 3. |
+
+[VASP structure optimization and response](https://vasp.at/wiki/IBRION) · [Dielectric response](https://vasp.at/wiki/LEPSILON) · [Bands](https://vasp.at/wiki/ICHARG) · [Hybrid functionals](https://vasp.at/wiki/LHFCALC) · [SOC](https://vasp.at/wiki/LSORBIT)
 
 [VASP geometry](https://vasp.at/wiki/POSCAR) · [KSPACING](https://vasp.at/wiki/KSPACING) · [LOPTICS](https://vasp.at/wiki/LOPTICS) · [DOSCAR](https://vasp.at/wiki/DOSCAR) · [EIGENVAL](https://vasp.at/wiki/EIGENVAL)
 
 ## Reading outputs
 
-The [local text readers](../src/atomResults.js) handle uncompressed files. Drop related files together into **Upload results**, or click the drop area to choose them. Limits are 10 files and 160 MB per batch, 80 MB per file and 40 MB per EIGENVAL. The reader checks the contents first, then recognizes standard filenames and spectrum extensions. The first file with optical data opens automatically if available. Select a filename to switch results, then a tab to change plots. A successful new batch replaces the previous one. A failed file leaves the other successful imports available. The browser study history retains file names and numerical summaries. Files and detailed arrays stay in memory while the page is active. Check run identity and convergence independently.
+The [local text readers](../src/atomResults.js) handle uncompressed files. Drop related files together into **Visualization**, or click the drop area to choose them. Limits are 10 files and 160 MB in the workspace, 80 MB per file and 40 MB per EIGENVAL. The reader checks the contents first, then recognizes standard filenames and spectrum extensions. Select a filename and a plot. Imports accumulate until removed or until you leave Atom. Keep related files together and verify that the selected optical and gap data refer to the same material. Files and arrays stay in memory while the workspace is active. History stores file names and numerical summaries.
 
 | Input | Analysis and limits |
 | --- | --- |
-| EIGENVAL | Static spin-degenerate insulators only. The same valence count must be filled throughout with consistent 1/0 or 2/0 occupations within 0.001 and even NELECT. Avoid SOC, MD, spin-resolved or partially filled output. The plot shows up to two bands on either side of the gap in file order. The horizontal scale counts k points. |
+| EIGENVAL | Electronic bands in file order, including collinear spin channels. The x axis counts k points. Automatic gap analysis is restricted to consistent, spin-degenerate insulating occupations. A uniform mesh is unsuitable for interpreting a dispersion. |
+| Quantum ESPRESSO | bands.x .gnu blocks with a common path, dos.x .dos with energy, DOS and integrated DOS. Check energy references before comparison. |
+| Phonopy | Uncompressed band.yaml with distances and frequencies in THz. Negative values denote imaginary frequencies. |
+| CSV, TSV, TXT, DAT | Select k distance and bands in eV, q distance and frequencies in THz, energy in eV and total DOS, or energy in eV and absorption coefficient in cm⁻¹. Use ascending grids for DOS and absorption. |
 | DOSCAR | Total DOS per cell relative to the header Fermi energy. Three-column unpolarized and five-column spin-resolved total blocks are supported. Projected DOS is skipped. |
 | OUTCAR | Ionic TOTEN from free-energy blocks, last Fermi energy, NBANDS and first density or unlabelled optical tensor pair. Missing final timing triggers a warning. |
 | OSZICAR | Ionic F values from relaxation or static steps. Curves show the change relative to the last value. CSV gives absolute values. |
-| vasprun.xml | Standard complete VASP text XML. Reads ionic free energies and the last calculation's total DOS, eigenvalues and first unlabelled or density-density dielectric array. Checks spin settings and limits XML eigenvalue conversion to one million band entries. Unsupported band or DOS channels produce warnings. |
+| vasprun.xml | Standard complete VASP text XML. A finalpos block with atom names opens the final geometry in the structure viewer. Reads ionic free energies and the last calculation's total DOS, eigenvalues and first unlabelled or density-density dielectric array. Checks spin settings and limits XML eigenvalue conversion to one million band entries. Unsupported band or DOS channels produce warnings. |
 
 The sampled fundamental gap is CBM minus VBM. The smallest vertical gap uses a common k point. They are classed as direct when they agree within 10⁻⁶ eV. A sparse mesh can miss extrema. A direct transition can be symmetry forbidden. Validate any transfer of a Kohn–Sham gap to Device experimentally.
 
 ## SLME screening
 
-Open the **SLME** tab of a file containing an absorption spectrum. Check the gap assumptions, select **Estimate SLME**, then switch between the ideal J–V plot and thickness dependence. Edit parameters to rerun the estimate. Results and active tabs are retained while switching files in this batch.
+Open **SLME prediction** and select or import a file containing an absorption spectrum. Check the gap assumptions, select **Estimate SLME**, then switch between the ideal J–V plot and thickness dependence. Edit parameters to rerun the estimate. Results and active tabs are retained while switching files in this batch.
 
 The thickness comparison keeps the supplied spectrum, temperature and gap assumptions fixed while sampling 15 thicknesses from 25 to 2,000 nm. Its CSV includes SLME, Jsc, Voc and fill factor. The main estimate always uses the specified thickness.
 

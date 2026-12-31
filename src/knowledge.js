@@ -60,14 +60,14 @@ const cards = [
   [
     'Atom',
     /vasp|kpoints|kspacing|incar|poscar|dft|晶体|建模|第一性原理|outcar|eigenval/i,
-    'Use Atom to search Alexandria or load POSCAR, then edit the structure and download VASP inputs. Choose KPOINTS or KSPACING. Remove old KPOINTS when using KSPACING. Supply licensed POTCAR locally in the POSCAR species order, check convergence and upload results for plots.',
-    '在「晶体计算」中查 Alexandria 或导入 POSCAR，编辑结构后下载 VASP 输入。KPOINTS 与 KSPACING 二选一，使用后者时移走旧 KPOINTS。请在本地按 POSCAR 元素顺序配好授权 POTCAR、验证收敛性，算完再导入结果画图。',
+    'Use Atom to search Alexandria or load a structure file, inspect its geometry and download VASP inputs. Choose KPOINTS or KSPACING. Remove old KPOINTS when using KSPACING. Supply licensed POTCAR locally in the POSCAR species order, check convergence and upload results for plots.',
+    '在「晶体计算」中查 Alexandria 或导入 CIF、POSCAR 等结构文件，查看晶胞并下载 VASP 输入。KPOINTS 与 KSPACING 二选一，使用后者时移走旧 KPOINTS。请在本地按 POSCAR 元素顺序配好授权 POTCAR、验证收敛性，算完再导入结果画图。',
   ],
   [
     'Scholar',
     /pdf|ris\b|山海|shanhai|scholar|曲线重构|提取.*参数|digitiz/i,
-    'Open a text PDF or ShanHai RIS export in Scholar. Check each extracted candidate against its page. Verify units, scan direction and the device identity. A curve reconstructed from scalar metrics is approximate. Calibrate axes for a figure and send the checked trace to Analyst.',
-    '在「文献助手」打开文字版 PDF 或山海 RIS，按页核验器件、工艺和结构候选值，确认单位、扫向与样品对应关系。仅靠标量重构的曲线属于近似。可对原图标定坐标，再把核对后的曲线传给「数据分析」。',
+    'Open a text PDF or an RIS export in Scholar. Check each extracted candidate against its page. Verify units, scan direction and the device identity. A curve reconstructed from scalar metrics is approximate. Calibrate axes for a figure and send the checked trace to Analyst.',
+    '在「文献助手」打开文字版 PDF 或 RIS，按页核验器件、工艺和结构候选值，确认单位、扫向与样品对应关系。仅靠标量重构的曲线属于近似。可对原图标定坐标，再把核对后的曲线传给「数据分析」。',
   ],
   [
     'Device',

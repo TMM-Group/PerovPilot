@@ -1,0 +1,137 @@
+.atom-workspace .split.atom-results {
+  align-items: start;
+}
+.atom-results .atom-local {
+  margin: 0;
+}
+.atom-results .atom-range,
+.atom-results .atom-range label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  flex-direction: row;
+  gap: 7px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.atom-results .atom-range input {
+  width: 88px;
+  min-height: 30px;
+  padding: 5px 7px;
+  font-variant-numeric: tabular-nums;
+}
+.atom-results .atom-file-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px;
+}
+.atom-results .atom-files .icon {
+  display: flex;
+  width: 26px;
+  min-height: 30px;
+  padding: 0;
+}
+.atom-results .atom-file-line > button:first-child {
+  padding: 7px 5px;
+  gap: 4px;
+}
+.atom-results .atom-plot-types {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.atom-results .atom-plot-types button {
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: start;
+  text-align: left;
+  flex-direction: column;
+  position: relative;
+  background: #f8fbfc;
+  padding: 14px;
+  gap: 8px;
+  border-color: #dce5e8;
+}
+.atom-results .atom-plot-types button:hover {
+  border-color: var(--green);
+  background: #f0f9f6;
+}
+.atom-results .atom-plot-types span {
+  display: grid;
+  gap: 3px;
+  font-size: 15px;
+}
+.atom-results .atom-plot-types small {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.atom-results .atom-plot-types svg:first-child {
+  width: 76px;
+  height: 46px;
+}
+.atom-results .atom-plot-types svg:last-child {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+  color: var(--green);
+}
+.atom-results .atom-extra-imports {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  gap: 6px;
+}
+.atom-results .atom-extra-imports button {
+  font-size: 13px;
+}
+.atom-workspace .atom-results .atom-guide {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+.atom-results .atom-analysis .atom-plot .chart {
+  max-height: 460px;
+}
+@container (max-width: 480px) {
+  .atom-results .atom-plot-types {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+  .atom-results .atom-plot-types button {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 24px 11px 10px;
+  }
+  .atom-results .atom-plot-types svg:first-child {
+    width: 52px;
+    height: 38px;
+  }
+  .atom-results .atom-plot-types svg:last-child {
+    top: calc(50% - 8px);
+    right: 4px;
+  }
+  .atom-results .atom-range input {
+    width: 75px;
+  }
+}
+@container (max-width: 745px) {
+  .atom-results .atom-files {
+    max-height: 142px;
+    scrollbar-width: thin;
+  }
+}
+@container (max-width: 480px) {
+  .atom-results .atom-dispersion-axes > g > text {
+    font-size: 19px;
+  }
+  .atom-results .atom-dispersion-axes > text {
+    font-size: 21px;
+  }
+  .atom-results .atom-plot .chart {
+    margin-block: 4px;
+  }
+}

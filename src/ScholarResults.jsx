@@ -9,9 +9,7 @@ import {
   FileText,
   ChevronRight,
   Thermometer,
-  Droplets,
   Timer,
-  RotateCw,
   FlaskRound,
 } from 'lucide-react'
 import { pdfFile } from './scholar.js'
@@ -73,12 +71,89 @@ function Source({ row, inspect }) {
     </button>
   )
 }
+// Diagrams identify the method only. All numerical conditions come from the source row.
+function FabricationDiagram({ name }) {
+  const { t } = usePP()
+  const spin = name === 'Spin coating'
+  const heat = ['Annealing', 'Preheating', 'Drying', 'Hot casting'].includes(name)
+  return (
+    <svg
+      className="sch-method"
+      viewBox="0 0 100 84"
+      role="img"
+      aria-label={
+        spin
+          ? t('Spin coater', '旋涂仪示意图')
+          : heat
+            ? t('Heating stage', '加热台示意图')
+            : t('Beaker', '烧杯示意图')
+      }
+      fill="none"
+      stroke="#36566d"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <ellipse cx="50" cy="77" rx={heat || spin ? 42 : 33} ry="3.4" stroke="none" fill="#dfeae9" />
+      {spin || heat ? (
+        <>
+          <rect x="10" y="48" width="80" height="26" rx="4" fill="#e2ecf3" />
+          <path d="M11 54h78" stroke="#a9c1d1" />
+          <rect x="18" y="59" width="24" height="9" rx="1.5" fill="#315368" />
+          <path d="M22 63.5h2m4 0h3m4 0h3" stroke="#8ff2d7" />
+          <circle cx="68" cy="63" r="3" fill="#71d0bd" />
+          <circle cx="80" cy="63" r="3" fill="#f8bb69" />
+          {spin ? (
+            <>
+              <path d="M10 48 16 29h68l6 19Z" fill="#c2d7e3" />
+              <ellipse cx="50" cy="37" rx="30" ry="8" fill="#516e86" />
+              <ellipse cx="50" cy="36" rx="20" ry="5" fill="#fff" />
+              <path d="m35 36 6-5h24l-6 5Z" fill="#c4aeeb" stroke="#725b9a" />
+              <path d="M59 4h9L54 19l-5 2 2-5Z" fill="#ecf7fb" />
+              <path d="M49 24q-5 6 0 6t0-6Z" stroke="#168b7c" fill="#84e3cc" />
+              <path
+                d="M24 26c-4-4 4-8 17-9m-5-3 5 3-5 4m27-3c11 2 17 5 12 9m-4-4 4 4 5-4"
+                stroke="#078674"
+                strokeWidth="2.2"
+              />
+            </>
+          ) : (
+            <>
+              <rect x="14" y="39" width="72" height="10" rx="2" fill="#f9d39f" />
+              <path d="M25 38v-5h50v5Z" fill="#c4aeeb" stroke="#725b9a" />
+              {[35, 50, 65].map((x) => (
+                <path
+                  key={x}
+                  transform={'translate(' + x + ' 0)'}
+                  d="M0 26c6-7-6-9 0-17"
+                  stroke="#db8132"
+                  strokeWidth="2.7"
+                />
+              ))}
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <path d="M18 17h58l-4 6v45q0 6-6 6H32q-6 0-6-6V26Z" fill="#eef9fa" />
+          <path d="M29 41c14-7 27 7 40 0v26q0 4-4 4H33q-4 0-4-4Z" stroke="none" fill="#7ed5c6" />
+          <path d="M29 41c14-7 27 7 40 0" stroke="#168b7c" />
+          <path d="M26 23h46M29 31h10m-10 8h6m-6 8h10m-10 8h6m-6 8h10" />
+          <path d="m67 5 4 1-19 56-4-1Z" fill="#fff" />
+          <path d="M32 71h35" stroke="#38ac9b" />
+          <path d="M45 49h.3m15 9h.3m-14 8h.3" stroke="#efffff" strokeWidth="4" />
+        </>
+      )}
+    </svg>
+  )
+}
+
 function Conditions({ rows, inspect, process }) {
   const { t, lang } = usePP()
   const [more, show] = useState(false)
   const ordered = process ? [...rows].sort((a, b) => a.page - b.page) : rows
   return (
-    <section className="sch-conditions">
+    <section className={process ? 'sch-conditions sch-process' : 'sch-conditions'}>
       <h5>
         {process ? <FlaskConical size={15} /> : <Activity size={15} />}
         {process ? t('Fabrication', '制备工艺') : t('Testing & stability', '测试与稳定性')}
@@ -87,25 +162,38 @@ function Conditions({ rows, inspect, process }) {
       {ordered.slice(0, more ? ordered.length : 3).map((row, i) => {
         const name = row.operation || row.field
         const retention = row.entries.find((e) => e.field === 'Retention' && e.unit === '%')
+        const illustrated =
+          process &&
+          [
+            'Formulation',
+            'Solution',
+            'Spin coating',
+            'Annealing',
+            'Preheating',
+            'Drying',
+            'Hot casting',
+          ].includes(name)
         const Icon = /Anneal|Heat|Thermal|Temperature/i.test(name)
           ? Thermometer
-          : /Spin/.test(name)
-            ? RotateCw
-            : /Solution|Formulation/.test(name)
-              ? Droplets
-              : process
-                ? FlaskRound
-                : Timer
+          : process
+            ? FlaskRound
+            : Timer
         return (
           <div className={'sch-stage' + (process ? ' sch-step' : '')} key={i}>
-            <span className="sch-op">
-              <Icon size={15} />
-            </span>
+            {illustrated ? (
+              <FabricationDiagram name={name} />
+            ) : (
+              <span className="sch-op">
+                <Icon size={15} />
+              </span>
+            )}
             <div>
-              <b>{[term(name, lang), row.sample].filter(Boolean).join(' · ')}</b>
-              <div>
-                {conditionLabel(row, lang) ||
-                  t('Method identified, no values reported here', '已识别方法，此处未提取到具体数值')}
+              <div className="sch-stage-head">
+                <b>{[term(name, lang), row.sample].filter(Boolean).join(' · ')}</b>
+                <Source row={row} inspect={inspect} />
+              </div>
+              <div className="sch-stage-value">
+                {conditionLabel(row, lang) || t('No numerical conditions extracted', '未提取到具体参数')}
               </div>
               {retention && retention.value >= 0 && retention.value <= 100 && (
                 <div aria-hidden="true" className="sch-retain">
@@ -113,7 +201,6 @@ function Conditions({ rows, inspect, process }) {
                 </div>
               )}
             </div>
-            <Source row={row} inspect={inspect} />
           </div>
         )
       })}
