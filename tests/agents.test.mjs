@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { runAgents } from '../src/agents.js'
+import { runAgents, browserExamples } from '../src/agents.js'
 import { refs, initialDD, report, thicknessSeries } from '../src/pilot.js'
 import { solveDD } from '../src/drift.js'
 import { demoCSV, metrics, simulateDiode } from '../src/analyst.js'
@@ -240,4 +240,143 @@ test('The finite tool budget bounds model calls even if reviews keep requesting 
   assert.equal(requests.at(-1).observations.length, 7)
   assert.equal(study.verified, false)
   assert.match(study.plan.steps[0], /budget/)
+})
+
+const browserStudy = (options) =>
+  runAgents({ ...ctx, provider: 'browser', python: true, shanhai: true, ...options }, () =>
+    assert.fail('Browser study attempted a provider request'),
+  )
+
+test('Browser examples run in English and Chinese without any provider, Python solver or network', async (t) => {
+  const fetcher = t.mock.method(globalThis, 'fetch', () => assert.fail('No network allowed'))
+  for (const lang of ['zh', 'en']) {
+    const [first, all, fit] = browserExamples(lang)
+    for (const prompt of [first, all]) {
+      const events = []
+      const s = await browserStudy({
+        lang,
+        prompt,
+        onProgress: (e) => events.push(e),
+        sweep(ds, base, python) {
+          assert.equal(python, false)
+          return ctx.sweep(ds, base)
+        },
+      })
+      assert.equal(s.verified, true)
+      assert.equal(s.provider, 'browser')
+      assert.deepEqual(events, s.trace)
+      assert.deepEqual(
+        events.map((e) => e.role),
+        ['Planner', ...(prompt === all ? ['Atom'] : []), 'Scholar', 'Device', 'Analyst', 'Reviewer'],
+      )
+      const comparison = events.at(-2)
+      const previous = events.at(-3)
+      assert.deepEqual(comparison.evidence.depends_on, [previous.id])
+      assert.equal(comparison.evidence.ranking[0].pce_pct, Math.max(...s.series.map((r) => r.metrics.pce)))
+      assert.deepEqual(previous.evidence.arguments.thicknesses, prompt === all ? [400, 600] : [300, 500, 700])
+      assert.ok(s.records[0].doi)
+      if (prompt === all) assert.equal(events[1].evidence.example, true)
+      assert.match(report(s), /compare_pce/)
+    }
+    const curve = simulateDiode()
+    const result = await browserStudy({ lang, prompt: fit, measured: { curve, metrics: metrics(curve) } })
+    const { evidence } = result.trace.at(-2)
+    assert.ok(result.verified)
+    assert.deepEqual(evidence.depends_on, [2, 1])
+    assert.equal(evidence.ranking[0].simulated_minus_measured_pp, result.metrics.pce - metrics(curve).pce)
+    assert.equal(JSON.stringify(result.trace).includes('residuals'), false)
+  }
+  assert.equal(fetcher.mock.callCount(), 0)
+})
+
+test('Browser comparison blocks missing scans and mismatched irradiance while saving independent evidence', async () => {
+  const prompt = browserExamples()[2]
+  const missing = await browserStudy({ prompt })
+  assert.equal(missing.verified, false)
+  assert.equal(missing.kind, 'dd')
+  assert.match(missing.trace.at(-2).detail, /Skipped.*#1/)
+  assert.deepEqual(missing.trace.at(-1).evidence.evidence_ids, [2])
+  const curve = simulateDiode()
+  const mismatch = await browserStudy({ prompt, measured: { curve, metrics: metrics(curve, 90) } })
+  assert.equal(mismatch.verified, false)
+  assert.match(mismatch.trace.at(-2).detail, /Incident powers differ/)
+  assert.equal(mismatch.trace.at(-2).evidence.ranking, undefined)
+  const unbalanced = await browserStudy({
+    prompt: browserExamples()[0],
+    sweep: (ds, base) => {
+      const s = ctx.sweep(ds, base)
+      s.series[0].balance_error = 100
+      return s
+    },
+  })
+  assert.equal(unbalanced.verified, false)
+  assert.equal(unbalanced.kind, 'scholar')
+  assert.match(unbalanced.trace.at(-2).detail, /Skipped.*#2/)
+})
+
+test('Atom passes the computed formula, never the POSCAR contents, to Scholar', async () => {
+  const prompt = 'Inspect the POSCAR and look up related papers.'
+  const missing = await browserStudy({ prompt })
+  assert.equal(missing.verified, false)
+  assert.match(missing.trace[2].detail, /Skipped/)
+  const local = await browserStudy({
+    prompt,
+    atomFile: { text: examplePOSCAR },
+    papers: [{ ...refs[0], title: 'Test with CsPbI3' }],
+  })
+  assert.equal(local.verified, true)
+  assert.equal(local.trace[2].evidence.query, 'CsPbI3')
+  assert.deepEqual(local.trace[2].evidence.depends_on, [1])
+  assert.doesNotMatch(JSON.stringify(local.trace), /Direct|unrelaxed/)
+})
+
+test('Browser mode handles training data, rejects unsupported tasks and never silently changes provider', async () => {
+  const r = await browserStudy({ prompt: 'Train my CSV', mlFile: { text: demoCSV() } })
+  assert.equal(r.verified, true)
+  assert.equal(r.scores.length, 3)
+  assert.ok(r.fit.shap)
+  await assert.rejects(browserStudy({ prompt: 'Run VASP for my POSCAR' }), /cannot submit jobs/)
+  await assert.rejects(browserStudy({ prompt: 'Compare 300–700 nm' }), /List individual thicknesses/)
+  await assert.rejects(browserStudy({ prompt: 'Compare 3, 500 nm' }), /100 and 1200/)
+  await assert.rejects(browserStudy({ prompt: 'What is the weather?' }), /browser team example/)
+  const controller = new AbortController()
+  await assert.rejects(
+    browserStudy({
+      prompt: browserExamples()[1],
+      signal: controller.signal,
+      onProgress: () => controller.abort(),
+    }),
+    /aborted/,
+  )
+})
+
+test('Model plans can delegate comparisons using prior validated evidence and skip blocked calls', async () => {
+  const rank = { ...task('Analyst', 'Rank simulated PCE'), depends_on: [1] }
+  const start = plan(task('Device'), rank)
+  const { study, requests } = await run(
+    {},
+    start,
+    call('sweep', { thicknesses: [300, 500] }),
+    call('compare_pce', { simulation_id: 1 }),
+    review([2, 1]),
+  )
+  assert.ok(study.verified)
+  assert.match(requests[2].task, /#1/)
+  assert.equal(study.trace[2].evidence.ranking.length, 2)
+  const { study: partial, requests: partialRequests } = await run(
+    {},
+    plan(task('Scholar'), rank, task('Device')),
+    call('search_papers', { query: 'nothinghere' }),
+    call('simulate', {}),
+    review([3]),
+  )
+  assert.equal(partial.verified, false)
+  assert.equal(partial.trace[2].tool, 'blocked')
+  assert.deepEqual(
+    partialRequests.map((r) => r.role),
+    ['Planner', 'Scholar', 'Device', 'Reviewer'],
+  )
+  const cyclic = await run({}, plan(rank))
+  assert.equal(cyclic.study.verified, false)
+  assert.match(cyclic.study.trace.at(-1).detail, /dependency/)
 })

@@ -1,6 +1,30 @@
-# Pilot with DeepSeek or Kimi
+# Pilot research modes and agent coordination
 
 [中文使用说明](#中文使用说明)
+
+## Choose a research mode
+
+| Mode | Who selects the tasks? | What you need |
+| --- | --- | --- |
+| **Pilot chat** | The chat router answers questions and can run supported calculations. With a Python provider selected, it can delegate computational requests to the model team. | A browser. The public site offers limited hosted Q&A. |
+| **Browser team** | Local rules turn supported requests into ordered tool calls and check the results. | A browser. No account, key, Python service or model calls. |
+| **Model team** | A configured model plans the study, selects tools for each role and reviews the evidence. | The local Python service and a configured model with native tool calling. The model endpoint may be local or remote. |
+
+## Browser team
+
+1. Start a new chat. Click **Try the four-agent study**, or choose **Browser team** above the message box and enter `Inspect the example POSCAR, find “perovskite” papers and compare 400 and 600 nm devices.`
+2. Inspect the plan and numbered results. **Atom** reads a built-in, unrelaxed CsPbI₃ example. **Scholar** searches bibliographic records already in the browser. **Device** solves the current single-absorber model at the requested thicknesses. **Analyst** ranks the PCE values returned by Device. The crystal exercise and paper search do not set electrical parameters. You can repeat the example offline using the downloaded HTML.
+3. Under **Agent activity**, open **Tool evidence** for the Analyst step. Its `depends_on` IDs point back to the actual calculations. Compare the ranking to the simulated curves. Export the report for a permanent record.
+
+For a measurement comparison, first load one illuminated J–V scan in Analyst and set the incident power. Ask `Fit my J–V curve and compare its PCE with the current device simulation.` Analyst extracts metrics and fits the imported scan. Device simulates the current settings independently. Analyst compares simulated PCE with the **measured** PCE, in percentage points, only at equal incident power. Check the spectrum and temperature yourself. The fit does not calibrate the simulation.
+
+Use explicit thicknesses in nm, up to seven between 100 and 1200 nm. A thickness sweep without numbers uses 300, 500 and 700 nm. Set other device parameters in Device first. Enclose one paper or Atlas keyword in quotes. For `Inspect my POSCAR and find related papers`, Scholar uses the formula extracted by Atom. For `Train PCE models on Atlas “FAPbI3”`, Scholar filters the synchronized cache before Analyst trains on eligible records grouped by DOI. For `Train my CSV`, inspect the automatically selected target, features and group in the evidence. Use Analyst directly to customize them.
+
+The browser planner recognizes a limited set of phrases and runs up to seven tools. It performs one rule check. If a prerequisite fails, the dependent task is skipped and independent tasks can still finish. Inspect failures and any partial results before rerunning. **Rule checks passed** means the planned operations succeeded. Check that the plan actually covers your question. No automatic escalation to a paid model or job submission occurs.
+
+## History on shared computers
+
+Anyone who can open the same browser profile can access its saved conversations. A project folder organizes history without restricting access. Use separate OS or browser profiles for different researchers. **Temporary mode** reloads the page, hides saved data and keeps new work in memory. It disables Pilot model calls and the Python connection. Refreshing or exiting discards the temporary results. Explicit downloads, searches and synchronization may still use the network. Temporary mode does not erase earlier history, exported files, jobs or information already sent to a service.
 
 ## Hosted Pilot
 
@@ -38,7 +62,7 @@ The optional Python service supports multi-step model orchestration with a perso
 1. Extract the release ZIP. For a source checkout, build with `npm ci` and `npm run build`. Install the Python dependencies as described in the [server guide](server.md).
 2. Run `start-local.cmd` on Windows or `python -m perovpilot.start` inside the prepared Python environment. Choose DeepSeek, Kimi or both. Enter your own API key at the hidden terminal prompt. You can also use environment variables and `python -m perovpilot.server`.
 3. Open [PerovPilot locally](http://127.0.0.1:8765/) and select a provider in **Settings**. The provider list reports configuration only. It does not check API credits or connectivity. Restart after environment changes.
-4. In **Pilot**, try `Compare 300, 500 and 700 nm. Check if a 24% target is reached. Search the local papers for simulation.` Expand the evidence for each call. Export the Markdown report.
+4. In **Pilot**, choose **Model team** and try `Compare 300, 500 and 700 nm. Check if a 24% target is reached. Search the local papers for simulation.` Expand the evidence for each call. Export the Markdown report.
 
 | Choice | Server environment | Default model | Override | Chat Completions base |
 | --- | --- | --- | --- | --- |
@@ -52,15 +76,15 @@ See the official [DeepSeek model list](https://api-docs.deepseek.com/quick_start
 
 ## What the team does
 
-A study uses **one selected model across distinct roles**. Each role has a separate instruction, visible evidence and a restricted list of tools. The planner chooses tasks and order. A new specialist call selects tool arguments after seeing completed operations. The browser executes fixed functions. A reviewer sees the resulting evidence and can request concrete follow-up tasks.
+A Model team study uses **one selected model across distinct roles**. Each role has a separate instruction, visible evidence and a restricted list of tools. The planner chooses the order and can specify dependencies using earlier specialist IDs. If a prerequisite fails, the runner skips that dependent model call and records the gap for review. A new specialist call selects tool arguments after seeing completed operations. The browser executes fixed functions. A reviewer sees the resulting evidence and can request concrete follow-up tasks.
 
 | Role | Allowed operation | Data and scope |
 | --- | --- | --- |
 | Planner | `plan_study` | Up to four ordered tasks |
 | Scholar | `search_papers`, `search_atlas` | Indexed papers and optionally the first ShanHai results page, or a synchronized Atlas dataset |
 | Device | `simulate`, `sweep`, `stack` | 1D absorber, thickness series or a multilayer device including optional directional scans |
-| Analyst | `analyze_jv`, `train_csv`, `train_atlas` | Imported single scan and optional diode fit, or regression comparison and SHAP |
-| Atom | `inspect_structure` | Imported POSCAR formula, lengths, angles and volume |
+| Analyst | `analyze_jv`, `compare_pce`, `train_csv`, `train_atlas` | Analyze a scan, compare PCE by prior evidence IDs, or compare regression models with SHAP |
+| Atom | `inspect_structure` | Imported or explicitly requested example POSCAR formula, lengths, angles and volume |
 | Reviewer | `review_study` | Accept, request up to three further tasks or identify insufficient evidence |
 
 Each study allows one planner call, at most seven specialist calls and at most three reviewer calls. This is **up to 11 billable requests**. Upstream requests time out after 60 seconds. Cancellation stops further assignments. Work already received by a provider can still incur a charge. Identical calls are blocked within the study. Model transport failures trigger no automatic retry or change of provider.
@@ -77,9 +101,28 @@ For a numerical result, check the **evidence number** beside the displayed metho
 
 ## 中文使用说明
 
+### 浏览器协同
+
+新建对话，点击「体验四智能体协同」，或在输入框上方的「研究模式」中选择「浏览器协同」，输入「检查示例 POSCAR，查找“perovskite”文献并比较 400、600 nm 器件效率」。内置规则拆分任务，所有计算均在浏览器执行。下载的独立 HTML 可以离线运行此示例，无需账号、密钥或 Python。
+
+1. 晶体计算读取内置的理想立方 CsPbI₃ 示例并核算晶格参数。文献助手在本地记录中检索关键词。
+2. 器件仿真使用当前单吸收层参数，分别求解 400 和 600 nm 两个厚度。示例结构和文献不直接决定器件参数。
+3. 数据分析按器件仿真返回的效率排序。展开「智能体执行记录」中的「工具证据」，可以按编号追溯上一步的数值。某一步失败后，依赖该结果的任务会跳过，其他任务仍可继续。
+4. 规则复核检查执行状态和数值一致性。请核对计划是否覆盖了全部问题、结果是否符合实验条件，并导出报告保存。
+
+浏览器协同支持常见中英文短语，每次最多运行七项工具并复核一次。请列出具体厚度（100 至 1200 nm，最多七个），只要求扫描厚度时默认比较 300、500 和 700 nm。其他参数请先在「器件仿真」中设置。检索时可用双引号指定一个关键词。输入「检查我的 POSCAR 并检索相关文献」时，文献助手会采用晶体计算读出的化学式。训练 CSV 时请检查自动选择的目标列、特征列和分组。
+
+先在「数据分析」载入实测 J–V 曲线，确认入射功率，再输入「拟合我的 J–V 曲线，并与当前器件仿真的效率对比」。数据分析会执行单二极管拟合。程序在入射功率相同时，以模拟效率减去原始实测效率，差值单位为百分点。请另行核对光谱和温度。拟合结果不会自动写回器件模型。
+
+### 共用电脑上的记录
+
+其他访客不会通过平台自动取得你的聊天记录。共用同一台电脑、同一浏览器配置的人可以打开已保存的历史。项目文件夹只用于分类。请使用独立的系统账号或浏览器配置，或在输入资料前选择「临时模式」。进入后页面重新加载，隐藏已保存的数据，关闭 Pilot 模型调用和本地 Python 连接。临时记录只保留在内存，刷新或退出即清空。手动搜索、下载与同步仍可能联网。此前保存的历史、导出文件、计算任务和已经发往服务商的信息不受影响。
+
+### 模型协同
+
 1. 下载并解压发布包。Windows 用户运行 `start-local.cmd`，选择 1 开启 DeepSeek、2 开启 Kimi、3 配置两者。按照终端提示输入对应 API 密钥。已配置 Python 环境时也可以运行 `python -m perovpilot.start`。
-2. 打开 [本地版 PerovPilot](http://127.0.0.1:8765/)，在“设置”中选择本次使用的模型。Kimi 默认连接国内平台。本地页面刷新后恢复本地规则。网页版提供限额 DeepSeek 问答，也可在设置中填写个人 DeepSeek 或 Kimi 密钥。个人密钥只保存在当前页面内存中，刷新后清除。多步工具编排和自定义服务端点需启用本地 Python 服务。
-3. 试用任务可以输入“查找本地文献中包含 simulation 的论文，并比较 300、500、700 nm 吸收层的效率，判断是否达到 24%”。也可以上传单条 J–V 曲线并要求拟合，或先在 Analyst 同步 Atlas，再让 Pilot 比较回归模型并分析 SHAP。
+2. 打开 [本地版 PerovPilot](http://127.0.0.1:8765/)，在“设置”中选择本次使用的模型。Kimi 默认连接国内平台。本地页面刷新后恢复本地规则。网页版提供限额 DeepSeek 问答，也可在设置中填写个人 DeepSeek 或 Kimi 密钥。个人密钥只保存在当前页面内存中，刷新后清除。模型驱动的多步工具编排需启用本地 Python 服务，在「研究模式」中选择「模型协同」。
+3. 规划智能体可以用编号指定前置任务。依赖缺失时，程序会跳过本次分派，并将缺口交给复核智能体。试用任务可以输入“查找本地文献中包含 simulation 的论文，并比较 300、500、700 nm 吸收层的效率，判断是否达到 24%”。也可以上传单条 J–V 曲线并要求拟合，或先在 Analyst 同步 Atlas，再让 Pilot 比较回归模型并分析 SHAP。
 4. 查看每项操作的输入、数值和证据编号。如果复核智能体发现证据不充分，可要求调整参数后重试。一次研究最多发起 11 次模型请求，可能产生 API 费用。导出的报告包含工具记录与复核状态。
 
 同一次任务中的规划、专业工具选择和独立复核均由所选模型分角色完成。模型会收到问题、器件参数、训练表列名及工具结果摘要。分析本地文件时需在设置中允许本次会话发送摘要，启用山海索引需在设置中单独勾选，每次查询最多发送五条题名、年份及 DOI。请先确认这些信息可以发送给服务商。原始文件、全文、逐点曲线和逐行训练数据保留在本地。复核结论仍需研究者检查，尤其要核对模型假设、实验条件与数据来源。

@@ -1,3 +1,4 @@
+import { temporary } from './session.js'
 import React from 'react'
 export const Context = React.createContext()
 export const usePP = () => React.useContext(Context)
@@ -26,6 +27,7 @@ export async function post(endpoint, body, pdf = false) {
   return data
 }
 export function readStore(key, init) {
+  if (temporary && !['lang', 'theme', 'sidebarWidth', 'compact'].includes(key)) return init
   try {
     return JSON.parse(localStorage.getItem('pp:' + key)) ?? init
   } catch {
@@ -33,6 +35,7 @@ export function readStore(key, init) {
   }
 }
 export function writeStore(key, value) {
+  if (temporary) return true
   try {
     localStorage.setItem('pp:' + key, JSON.stringify(value))
     return true

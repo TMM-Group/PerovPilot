@@ -1,3 +1,5 @@
+import { temporary } from './session.js'
+import { deploymentGuide } from './session.js'
 import React, { useState, useRef } from 'react'
 import {
   configure,
@@ -183,8 +185,9 @@ function KeyForm({ provider }) {
   )
 }
 export function RuntimeSettings() {
-  const { t, model, setModel, api, refresh, enableShanhai, setEnableShanhai, share, setShare } = usePP()
+  const { t, lang, model, setModel, api, refresh, enableShanhai, setEnableShanhai, share, setShare } = usePP()
   const selectable = api.providers || []
+  if (temporary) return null
   return (
     <section className="card flow connection-card">
       <div className="row">
@@ -311,11 +314,11 @@ export function RuntimeSettings() {
             )}
           </p>
           <div className="inline">
-            <a href={repo + '/releases/tag/v0.8.1'} target="_blank" rel="noreferrer">
-              {t('Download v0.8.1', '下载 v0.8.1')}
+            <a href={repo + '/releases/tag/v0.9.0'} target="_blank" rel="noreferrer">
+              {t('Download v0.9.0', '下载 v0.9.0')}
               <ArrowUpRight size={15} />
             </a>
-            <a href={repo + '/blob/main/docs/quickstart.zh-CN.md'} target="_blank" rel="noreferrer">
+            <a href={deploymentGuide(lang)} target="_blank" rel="noreferrer">
               {t('Setup guide', '配置说明')}
               <ArrowUpRight size={15} />
             </a>
@@ -339,13 +342,16 @@ export function Activity({ events, running, verified, provider }) {
     <section className="card flow operations">
       <div className="row">
         <h3>
-          {providerNames[provider] || 'Pilot'} · {t('Agent activity', '智能体执行记录')}
+          {provider === 'browser' ? t('Browser team', '浏览器协同') : providerNames[provider] || 'Pilot'} ·{' '}
+          {t('Agent activity', '智能体执行记录')}
         </h3>
         <span className={'badge' + (!running && !verified ? ' pending' : '')}>
           {running
             ? t('Running', '执行中')
             : verified
-              ? t('Agent reviewed', '智能体已复核')
+              ? provider === 'browser'
+                ? t('Rule checks passed', '规则核对通过')
+                : t('Agent reviewed', '智能体已复核')
               : t('Needs review', '需人工核对')}
         </span>
       </div>
@@ -353,7 +359,13 @@ export function Activity({ events, running, verified, provider }) {
         {events.map((event, idx) => (
           <li key={idx} className={event.ok === false ? 'attention' : ''}>
             <div className="inline">
-              <b>{event.role}</b>
+              <b data-agent={event.role}>{event.role}</b>
+              {!!event.evidence?.depends_on?.length && (
+                <span className="routing-ref">
+                  {t('Uses ', '依据 ')}
+                  {event.evidence.depends_on.map((id) => '#' + id).join(', ')}
+                </span>
+              )}
               {event.round > 0 && (
                 <small>
                   {t('Round ', '轮次 ')}
@@ -363,6 +375,21 @@ export function Activity({ events, running, verified, provider }) {
               {event.tool && <code>{event.tool}</code>}
             </div>
             <p>{event.detail}</p>
+            {!!event.evidence?.tasks?.length && (
+              <div className="task-route" aria-label={t('Task sequence', '任务顺序')}>
+                {event.evidence.tasks.map((x, j) => (
+                  <span key={j}>
+                    <b data-agent={x.agent}>{x.agent}</b> {x.task}
+                  </span>
+                ))}
+              </div>
+            )}
+            {!!event.evidence?.evidence_ids?.length && (
+              <small>
+                {t('Evidence checked ', '核对依据 ')}
+                {event.evidence.evidence_ids.map((id) => '#' + id).join(', ')}
+              </small>
+            )}
             {event.evidence && (
               <details>
                 <summary>{t('Tool evidence', '工具证据')}</summary>

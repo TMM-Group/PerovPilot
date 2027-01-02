@@ -1,0 +1,33 @@
+.atom-workspace .atom-jobs,
+.atom-workspace .atom-job-status {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  gap: 9px;
+}
+.atom-jobs .row {
+  gap: 6px;
+}
+.atom-jobs .inline {
+  gap: 7px;
+}
+.atom-jobs h3 svg {
+  color: var(--green);
+}
+.atom-jobs a,
+.atom-jobs .link {
+  font-size: 13px;
+}
+.atom-jobs select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.atom-job-status .link {
+  min-height: 24px;
+  padding: 0;
+}
+.atom-inputs .atom-tabs.atom-engines {
+  border-bottom: 1px solid var(--line);
+}
+.atom-inputs .atom-engines button {
+  font-size: 14px;
+}

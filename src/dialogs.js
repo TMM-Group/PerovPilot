@@ -1,3 +1,4 @@
+import { temporary } from './session.js'
 import { readStore, writeStore } from './util.js'
 
 export const agents = ['Pilot', 'Scholar', 'Analyst', 'Atom', 'Device']
@@ -220,6 +221,7 @@ async function useDB(type, fn) {
   })
 }
 export async function getChats(lang) {
+  if (temporary) return []
   const recent = await useDB('readonly', (s) => s.getAll()).catch(() => [])
   const pending = readStore('chatBackup', [])
   const all = [...new Map([...recent, ...pending].map((x) => [x.id, x])).values()].sort((a, b) =>
@@ -236,6 +238,7 @@ export async function getChats(lang) {
   return all
 }
 export async function saveChat(item) {
+  if (temporary) return true
   try {
     await useDB('readwrite', (s) => s.put(item))
     const pending = readStore('chatBackup', [])
@@ -252,8 +255,14 @@ export async function saveChat(item) {
   return true
 }
 export async function dropChat(id) {
+  if (temporary) return true
   const backup = readStore('chatBackup', [])
-  writeStore('chatBackup', id ? backup.filter((x) => x.id !== id) : [])
-  if (!id || id === 'legacy') writeStore('turns', [])
-  await useDB('readwrite', (s) => (id ? s.delete(id) : s.clear())).catch(() => {})
+  const saved = writeStore('chatBackup', id ? backup.filter((x) => x.id !== id) : [])
+  const legacy = (id && id !== 'legacy') || writeStore('turns', [])
+  try {
+    await useDB('readwrite', (s) => (id ? s.delete(id) : s.clear()))
+    return saved && legacy
+  } catch {
+    return false
+  }
 }

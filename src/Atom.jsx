@@ -16,6 +16,7 @@ import StructureLibrary from './StructureLibrary.jsx'
 import { displayFormula } from './atomStructures.js'
 import { inputZip } from './atomZip.js'
 import AtomResults from './AtomResults.jsx'
+import AtomJobs from './AtomJobs.jsx'
 import AtomCrystal from './AtomCrystal.jsx'
 import './atom.css'
 
@@ -100,7 +101,7 @@ function InputFiles({ files }) {
   )
 }
 
-function Inputs({ cell, text, source, next, active, optics }) {
+function Inputs({ cell, text, source, next, active, optics, ml, setML, onOpen }) {
   const { t, record } = usePP()
   const demo = text === examplePOSCAR
   const [settings, change] = useState({
@@ -161,93 +162,143 @@ function Inputs({ cell, text, source, next, active, optics }) {
       setError(atomMessage(e.message, t))
     }
   }
-  const files = draft?.text === text && draft.files
+  const files = !ml && draft?.text === text && draft.files
   const preview = React.useMemo(() => active && cell && { POSCAR: directPOSCAR(cell) }, [active, cell])
   return (
     <div className="split atom-inputs">
       <section className="card flow">
-        <h3>{t('VASP inputs', 'VASP 输入文件')}</h3>
-        <label>
-          {t('Calculation', '计算类型')}
-          <select {...field('mode')}>
-            {vaspGroups.map(([[en, zh], options]) => (
-              <optgroup label={t(en, zh)} key={en}>
-                {options.map(([key, label, title]) => (
-                  <option key={key} value={key}>
-                    {t(label, title)}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-        <small className="atom-preset-tip">{t(enTip, zhTip)}</small>
-        {settings.mode === 'optics' && (
-          <label>
-            NBANDS
-            <input type="number" min="1" step="1" {...field('nbands')} />
-          </label>
-        )}
-        {band ? (
+        <div className="atom-tabs atom-engines">
+          <button aria-pressed={!ml} onClick={() => setML(false)}>
+            VASP
+          </button>
+          <button aria-pressed={ml} onClick={() => setML(true)}>
+            {t('ML potentials', '机器学习势')}
+          </button>
+        </div>
+        {ml ? (
           <>
-            <label>
-              <span>{t('Path in reciprocal coordinates', '倒空间路径')}</span>
-              <textarea rows={6} spellCheck={false} placeholder={'0 0 0 G\n0 0.5 0 X'} {...field('path')} />
-            </label>
+            <h3>{t('Single-point energy & forces', '单点能与原子受力')}</h3>
             <small>
               {t(
-                'One vertex per line (kx ky kz label). Leave a blank line between disconnected paths.',
-                '每行填写 kx ky kz 和可选标签。用空行分隔不连续的路径。',
+                'Use the current POSCAR with a local NEP or MACE model. Check element coverage and training range first.',
+                '使用当前 POSCAR 和本地 NEP 或 MACE 模型。请先核对模型支持的元素和训练范围。',
               )}
             </small>
-            <button className="link" onClick={() => field('path').onChange({ target: { value: cubicPath } })}>
-              {t('Use simple cubic example', '填入简单立方晶格示例')}
-            </button>
+            <small className="atom-preset-tip">
+              {t(
+                'Only the crystal structure is used. VASP parameters do not apply.',
+                '仅使用晶体结构，无需设置 VASP 参数。',
+              )}
+            </small>
+            {preview && (
+              <button className="primary" onClick={() => save('POSCAR', preview.POSCAR)}>
+                <Download size={16} /> {t('Export POSCAR', '导出 POSCAR')}
+              </button>
+            )}
           </>
         ) : (
-          <label>
-            {t('k-point sampling', 'k 点采样')}
-            <select {...field('sampling')}>
-              <option value="mesh">{t('KPOINTS · Γ-centered mesh', 'KPOINTS · Γ 中心网格')}</option>
-              <option value="spacing">INCAR · KSPACING + KGAMMA</option>
-            </select>
-          </label>
-        )}
-        <div className="formgrid">
-          <label>
-            ENCUT (eV)
-            <input type="number" min="1" step="any" {...field('encut')} />
-          </label>
-          {band ? (
+          <>
+            <h3>{t('VASP inputs', 'VASP 输入文件')}</h3>
             <label>
-              {t('Points / segment', '每段点数')}
-              <input type="number" min="2" max="500" step="1" {...field('points')} />
+              {t('Calculation', '计算类型')}
+              <select {...field('mode')}>
+                {vaspGroups.map(([[en, zh], options]) => (
+                  <optgroup label={t(en, zh)} key={en}>
+                    {options.map(([key, label, title]) => (
+                      <option key={key} value={key}>
+                        {t(label, title)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
             </label>
-          ) : (
-            <label>
-              {t('Spacing', 'k 点间距')} (Å⁻¹)
-              <input type="number" min="0" step=".01" {...field('kspacing')} />
-            </label>
-          )}
-        </div>
-        {!band && settings.sampling === 'spacing' && (
-          <small>
-            {t(
-              'Remove any KPOINTS in the run directory. VASP gives it priority over KSPACING.',
-              '请移除计算目录中已有的 KPOINTS，避免覆盖 KSPACING 设置。',
+            <small className="atom-preset-tip">{t(enTip, zhTip)}</small>
+            {settings.mode === 'optics' && (
+              <label>
+                NBANDS
+                <input type="number" min="1" step="1" {...field('nbands')} />
+              </label>
             )}
-          </small>
+            {band ? (
+              <>
+                <label>
+                  <span>{t('Path in reciprocal coordinates', '倒空间路径')}</span>
+                  <textarea
+                    rows={6}
+                    spellCheck={false}
+                    placeholder={'0 0 0 G\n0 0.5 0 X'}
+                    {...field('path')}
+                  />
+                </label>
+                <small>
+                  {t(
+                    'One vertex per line (kx ky kz label). Leave a blank line between disconnected paths.',
+                    '每行填写 kx ky kz 和可选标签。用空行分隔不连续的路径。',
+                  )}
+                </small>
+                <button
+                  className="link"
+                  onClick={() => field('path').onChange({ target: { value: cubicPath } })}
+                >
+                  {t('Use simple cubic example', '填入简单立方晶格示例')}
+                </button>
+              </>
+            ) : (
+              <label>
+                {t('k-point sampling', 'k 点采样')}
+                <select {...field('sampling')}>
+                  <option value="mesh">{t('KPOINTS · Γ-centered mesh', 'KPOINTS · Γ 中心网格')}</option>
+                  <option value="spacing">INCAR · KSPACING + KGAMMA</option>
+                </select>
+              </label>
+            )}
+            <div className="formgrid">
+              <label>
+                ENCUT (eV)
+                <input type="number" min="1" step="any" {...field('encut')} />
+              </label>
+              {band ? (
+                <label>
+                  {t('Points / segment', '每段点数')}
+                  <input type="number" min="2" max="500" step="1" {...field('points')} />
+                </label>
+              ) : (
+                <label>
+                  {t('Spacing', 'k 点间距')} (Å⁻¹)
+                  <input type="number" min="0" step=".01" {...field('kspacing')} />
+                </label>
+              )}
+            </div>
+            {!band && settings.sampling === 'spacing' && (
+              <small>
+                {t(
+                  'Remove any KPOINTS in the run directory. VASP gives it priority over KSPACING.',
+                  '请移除计算目录中已有的 KPOINTS，避免覆盖 KSPACING 设置。',
+                )}
+              </small>
+            )}
+            <button className="primary" disabled={!cell} onClick={generate}>
+              {t('Generate VASP inputs', '生成 VASP 输入文件')}
+            </button>
+            {error && <small role="alert">{error}</small>}
+            <small className="muted">
+              {t(
+                'Check POTCAR order, ENMAX and convergence. For Pb or I, assess SOC separately.',
+                '请核对 POTCAR 顺序、ENMAX 和收敛性。含 Pb、I 等重元素时请评估 SOC 的影响。',
+              )}
+            </small>
+          </>
         )}
-        <button className="primary" disabled={!cell} onClick={generate}>
-          {t('Generate VASP inputs', '生成 VASP 输入文件')}
-        </button>
-        {error && <small role="alert">{error}</small>}
-        <small className="muted">
-          {t(
-            'Check POTCAR order, ENMAX and convergence. For Pb or I, assess SOC separately.',
-            '请核对 POTCAR 顺序、ENMAX 和收敛性。含 Pb、I 等重元素时请评估 SOC 的影响。',
-          )}
-        </small>
+        {cell && (
+          <AtomJobs
+            {...{ active, ml, files, preview, onOpen }}
+            mode={settings.mode}
+            formula={displayFormula(cell.formula)}
+            natoms={cell.sites.length}
+            task={t(en, zh)}
+          />
+        )}
       </section>
       <section className="card flow">
         {cell ? (
@@ -255,7 +306,7 @@ function Inputs({ cell, text, source, next, active, optics }) {
             <div className="row">
               <h3 className="atom-formula">
                 {displayFormula(cell.formula)}{' '}
-                <span>{files ? t('Local calculation', '本地计算') : t('Structure preview', '结构预览')}</span>
+                <span>{files ? t('Input preview', '输入预览') : t('Structure preview', '结构预览')}</span>
               </h3>
               {files && (
                 <button
@@ -271,7 +322,8 @@ function Inputs({ cell, text, source, next, active, optics }) {
             </div>
             <div className="row atom-setup">
               <span>
-                {t('Licensed POTCAR order', '授权 POTCAR 顺序')} · <b>{cell.species.join(' → ')}</b>
+                {ml ? t('Element order', '元素顺序') : t('Licensed POTCAR order', '授权 POTCAR 顺序')} ·{' '}
+                <b>{cell.species.join(' → ')}</b>
               </span>
               {files && (
                 <b>
@@ -290,10 +342,15 @@ function Inputs({ cell, text, source, next, active, optics }) {
         )}
         <div className="row atom-next">
           <small>
-            {t(
-              'Run VASP locally and check convergence. Use LOPTICS for SLME.',
-              '在本地运行 VASP 并核对收敛性。估算 SLME 时请选择 LOPTICS。',
-            )}
+            {ml
+              ? t(
+                  'Import nep.json or mace.json to inspect forces and export CSV.',
+                  '导入 nep.json 或 mace.json 查看原子受力并导出 CSV。',
+                )
+              : t(
+                  'Supply licensed POTCAR locally and verify convergence. Import VASP outputs for analysis.',
+                  '请在本地配备授权 POTCAR 并核对收敛性。完成后导入 VASP 输出文件。',
+                )}
           </small>
           <button className="link" onClick={next}>
             {t('Visualize results', '结果可视化')}
@@ -309,6 +366,8 @@ export default function Atom() {
   const { t, atomFile, setAtomFile } = usePP()
   const [optics, setup] = useState(0)
   const [stage, setStage] = useState(0)
+  const [ml, setML] = useState(false)
+  const jobViewer = React.useRef(null)
   const [previous, setPrevious] = useState(undefined)
   const [dragging, setDragging] = useState(false)
   const [fileError, setFileError] = useState('')
@@ -356,7 +415,7 @@ export default function Atom() {
   }
   const labels = [
     t('1 · Structure', '1 · 晶体结构'),
-    t('2 · VASP inputs', '2 · VASP 输入'),
+    t('2 · VASP & ML potentials', '2 · VASP 与机器学习势'),
     t('3 · Visualization', '3 · 结果可视化'),
     t('4 · SLME prediction', '4 · SLME 预测'),
   ]
@@ -476,7 +535,22 @@ export default function Atom() {
                   <Download size={15} />
                   POSCAR
                 </button>
-                <button className="primary" onClick={() => setStage(1)}>
+                <button
+                  className="outline"
+                  onClick={() => {
+                    setML(true)
+                    setStage(1)
+                  }}
+                >
+                  {t('ML potentials', '机器学习势')}
+                </button>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setML(false)
+                    setStage(1)
+                  }}
+                >
                   {t('Set up VASP', '设置 VASP')}
                   <ArrowRight size={15} />
                 </button>
@@ -517,6 +591,14 @@ export default function Atom() {
             key={text}
             active={stage === 1}
             optics={optics}
+            ml={ml}
+            setML={setML}
+            onOpen={(file) => {
+              if (file.name === 'CONTCAR') {
+                setStage(0)
+                upload([file])
+              } else if (jobViewer.current?.(file)) setStage(2)
+            }}
             cell={cell}
             text={text}
             source={atomFile?.source}
@@ -526,6 +608,7 @@ export default function Atom() {
       </div>
       <div hidden={stage < 2}>
         <AtomResults
+          jobViewer={jobViewer}
           mode={stage === 3 ? 'slme' : 'results'}
           onSlme={() => setStage(3)}
           onResults={() => setStage(2)}
@@ -534,6 +617,7 @@ export default function Atom() {
             if (file instanceof File) upload([file])
           }}
           onOptics={() => {
+            setML(false)
             setup((v) => v + 1)
             setStage(1)
           }}

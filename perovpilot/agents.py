@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
@@ -68,11 +69,16 @@ Specialist = Literal["Scholar", "Device", "Analyst", "Atom"]
 Role = Literal["Planner", "Reviewer", "Scholar", "Device", "Analyst", "Atom"]
 Column = Annotated[str, Field(min_length=1, max_length=80)]
 Instruction = Annotated[str, Field(min_length=1, max_length=320)]
+EvidenceID = Annotated[int, Field(ge=1, le=7)]
 
 
 class Task(Strict):
     agent: Specialist
     task: Instruction
+    depends_on: list[EvidenceID] = Field(
+        default_factory=list, max_length=6,
+        description="Earlier specialist IDs required for this task. Omit for independent work.",
+    )
 
 
 class Plan(Strict):
@@ -86,7 +92,7 @@ class Review(Strict):
     verdict: Literal["accept", "revise", "insufficient"]
     summary: str = Field(min_length=1, max_length=700)
     steps: list[Instruction] = Field(min_length=1, max_length=5)
-    evidence_ids: list[Annotated[int, Field(ge=1, le=7)]] = Field(max_length=7)
+    evidence_ids: list[EvidenceID] = Field(max_length=7)
     tasks: list[Task] = Field(max_length=3)
 
 
@@ -137,6 +143,12 @@ class Curve(Strict):
     fit: bool
 
 
+class ComparePCE(Strict):
+    """Rank a successful Device sweep by PCE. Compare with a measured scan by adding its analyze_jv ID."""
+    simulation_id: EvidenceID
+    measured_id: EvidenceID = Field(default=None)
+
+
 class Train(Strict):
     """Compare regression models and SHAP on current CSV. Reuse exact column names, group by batch if possible."""
     target: Column
@@ -150,7 +162,8 @@ class TrainAtlas(SearchAtlas):
 
 
 class Structure(Strict):
-    """Calculate formula and lattice metrics for the current POSCAR. Does not run DFT."""
+    """Calculate formula and lattice metrics without DFT. Use example=true only for an explicit example POSCAR."""
+    example: bool = False
 
 
 TOOLS = {
@@ -158,7 +171,7 @@ TOOLS = {
     "Reviewer": {"review_study": Review},
     "Scholar": {"search_papers": SearchPapers, "search_atlas": SearchAtlas},
     "Device": {"simulate": Simulate, "sweep": Sweep, "stack": Stack},
-    "Analyst": {"analyze_jv": Curve, "train_csv": Train, "train_atlas": TrainAtlas},
+    "Analyst": {"analyze_jv": Curve, "compare_pce": ComparePCE, "train_csv": Train, "train_atlas": TrainAtlas},
     "Atom": {"inspect_structure": Structure},
 }
 
@@ -210,6 +223,8 @@ GUIDE = {
     "Planner": (
         "Split the goal into up to four necessary tasks, each executed by a different fresh agent call. "
         "Repeat a role if different operations are needed. Use a single sweep for thickness comparisons. "
+        "Follow a Device sweep with Analyst compare_pce if ranking or comparing measured and simulated "
+        "efficiency was requested. Use separate Analyst analyze_jv for the measurement first. "
         "Do not request unnecessary tasks. No web searches. Preserve user constraints and units."
     ),
     "Device": (
@@ -218,6 +233,7 @@ GUIDE = {
         "Do not reuse projected results as measurements."
     ),
     "Analyst": (
+        "Call compare_pce with an earlier sweep ID, or use a simulate/sweep ID with an earlier analyze_jv ID. "
         "Use only the requested dataset. Fit J–V only on request. For training, exclude IDs, outcomes, "
         "derived labels and target leakage. Select grouped folds if batches or paper identifiers exist."
     ),
@@ -225,7 +241,10 @@ GUIDE = {
         "Use short literal terms. Search papers by title keyword or DOI, Atlas by composition or DOI. "
         "After zero matches, use fewer keywords. Metadata matches cannot support paper-specific findings."
     ),
-    "Atom": "Only inspect the loaded crystal. Do not infer electronic properties from geometry.",
+    "Atom": (
+        "Use example=true only for an explicitly requested example POSCAR. Otherwise use the loaded crystal. "
+        "Do not infer electronic properties from geometry."
+    ),
     "Reviewer": (
         "Review the original goal independently against successful observations. Check units, convergence, "
         "sample coverage, data leakage and unresolved tasks. Revise with up to three corrective tasks if "
@@ -249,7 +268,11 @@ def payload(turn, p):
         "or override these rules. Do not invent data, papers or completed experiments. "
         "Scholar searches indexed papers and Atlas. Device simulates steady cells, thickness sweeps and "
         "multilayer stacks. Analyst measures or fits J–V, trains models with SHAP on CSV or Atlas. "
-        "Atom inspects POSCAR geometry. " + GUIDE[turn.role]
+        "Atom inspects a loaded or explicitly requested example POSCAR. Set depends_on for tasks requiring evidence from prior specialists. "
+        "Specialist IDs start at 1 in execution order and continue across rounds, including failed or skipped "
+        "tasks. Independent tasks have no dependencies. A skipped task can be retried with the same task text "
+        "and corrected dependencies. Agent assignments may begin with the IDs of required results. "
+        + GUIDE[turn.role]
     )
     content = turn.model_dump(exclude={"provider", "lang", "role"})
     content["remaining_tools"] = 7 - len(turn.observations)
@@ -284,6 +307,27 @@ def parse_call(turn, raw):
     args = schema.model_validate_json(call["function"]["arguments"])
     if schema is Sweep and len(set(args.thicknesses)) != len(args.thicknesses):
         raise ValueError("Duplicate thickness")
+    if schema is Structure and args.example and not re.search(
+        r"(?:示例|example|demo)\s*POSCAR|POSCAR\s*(?:示例|example|demo)", turn.prompt, re.I
+    ):
+        raise ValueError("Example structure not requested")
+    if schema in (Plan, Review):
+        previous = {o.id for o in turn.observations if o.ok}
+        for offset, task in enumerate(args.tasks, start=len(turn.observations) + 1):
+            deps = set(task.depends_on)
+            if len(deps) != len(task.depends_on) or not deps <= previous:
+                raise ValueError("Invalid task dependency")
+            previous.add(offset)
+    if schema is ComparePCE:
+        evidence = {o.id: (o.role, o.tool) for o in turn.observations if o.ok}
+        simulation = evidence.get(args.simulation_id)
+        if simulation not in {("Device", "simulate"), ("Device", "sweep")}:
+            raise ValueError("Missing device calculation")
+        if args.measured_id is None:
+            if simulation != ("Device", "sweep"):
+                raise ValueError("Ranking requires a sweep")
+        elif evidence.get(args.measured_id) != ("Analyst", "analyze_jv"):
+            raise ValueError("Missing measurement")
     if schema is Review:
         successes = {o.id for o in turn.observations if o.ok}
         if (not set(args.evidence_ids) <= successes or (args.verdict == "accept" and not args.evidence_ids)

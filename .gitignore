@@ -12,3 +12,9 @@ POTCAR*
 work/
 release/
 web-dist/
+# Private lab configuration and local calculations
+compute.json
+*.model
+*.pth
+*.pt
+*.ckpt

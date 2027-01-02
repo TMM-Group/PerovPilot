@@ -1,3 +1,4 @@
+import { temporary } from './session.js'
 import React, { useState, useEffect, useRef } from 'react'
 import {
   SquarePen,
@@ -155,7 +156,9 @@ export default function Navigation({
     return () => document.removeEventListener('keydown', close)
   }, [open, edit])
   useEffect(() => {
-    document.title = (pin ? heading || titles.Pilot : titles[page]) + ' · PerovPilot'
+    document.title =
+      (temporary ? t('Temporary mode', '临时模式') : pin ? heading || titles.Pilot : titles[page]) +
+      ' · PerovPilot'
   }, [page, lang, heading])
   function toggle() {
     if (matchMedia('(max-width:960px)').matches) {
@@ -241,6 +244,7 @@ export default function Navigation({
             <Menu size={20} />
           </button>
           <h1>{titles[page]}</h1>
+          {temporary && !pin && <span className="temp-flag">{t('Temporary', '临时')}</span>}
           {pin && current && (
             <button
               className="chat-title"

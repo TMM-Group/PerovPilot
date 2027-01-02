@@ -2,19 +2,22 @@
 // measurement rows, abstracts, generated scripts and model credentials out of requests.
 import { compareCSV, csvHeaders, metrics, trainingDefaults } from './analyst.js'
 import { atlasTraining, cachedAtlas, searchAtlas } from './atlas.js'
-import { analyzePOSCAR } from './atom.js'
+import { analyzePOSCAR, examplePOSCAR } from './atom.js'
+import { browserPlan, browserReview, exampleRequested } from './browserTeam.js'
 import { fitJV } from './fit.js'
-import { initialDD, reviewSweep } from './pilot.js'
+import { initialDD, reviewSweep, thicknessSeries } from './pilot.js'
 import { findPapers, mergePapers, shanHaiPapers } from './scholar.js'
 import { scanStack, solveStack } from './stack.js'
 import { post } from './util.js'
+
+export { browserExamples } from './browserTeam.js'
 
 const roles = {
   Planner: ['plan_study'],
   Reviewer: ['review_study'],
   Device: ['sweep', 'simulate', 'stack'],
   Scholar: ['search_papers', 'search_atlas'],
-  Analyst: ['analyze_jv', 'train_csv', 'train_atlas'],
+  Analyst: ['analyze_jv', 'train_csv', 'train_atlas', 'compare_pce'],
   Atom: ['inspect_structure'],
 }
 const maxRounds = 3
@@ -156,7 +159,56 @@ async function regression(text, options, source, signal, atlasSHA256) {
   }
 }
 
-async function execute(tool, args, ctx, base, t) {
+// A specialist can reference the ledger by ID. It cannot provide or rewrite the
+// numerical inputs used for comparison.
+function comparePCE({ simulation_id, measured_id }, observations, t) {
+  const simulation = observations.find(
+    (e) => e.ok && e.id === simulation_id && ['simulate', 'sweep'].includes(e.tool),
+  )
+  const source = observations.find((e) => e.ok && e.id === measured_id && e.tool === 'analyze_jv')
+  const measured = source?.evidence.measured
+  if (!simulation || (measured_id !== undefined && !measured))
+    throw Error(t('Missing simulation or J–V evidence.', '缺少器件模拟或实测 J–V 证据。'))
+  const data = simulation.evidence.results
+  if (!data.length || (data.length < 2 && !measured))
+    throw Error(t('Compare at least two PCE values.', '至少需要两个效率值才能比较。'))
+  const pin = measured?.pin_mW_cm2 ?? data[0].pin_mW_cm2
+  if (!data.every((r) => r.pin_mW_cm2 === pin))
+    throw Error(t('Incident powers differ. Check measurement conditions.', '入射功率不同，请核对测量条件。'))
+  const ranking = data
+    .map(({ thickness_nm, pce_pct }) => ({
+      thickness_nm,
+      pce_pct,
+      ...(measured && { simulated_minus_measured_pp: pce_pct - measured.pce_pct }),
+    }))
+    .sort((a, b) => b.pce_pct - a.pce_pct)
+  const best = ranking[0]
+  const detail =
+    (ranking.length > 1
+      ? t('Highest sampled PCE', '采样厚度中最高模拟效率')
+      : t('Simulated PCE', '模拟效率')) +
+    ' · ' +
+    best.thickness_nm +
+    ' nm · ' +
+    fmt(best.pce_pct) +
+    '%' +
+    (measured
+      ? t(' · simulated − measured ', ' · 模拟值减实测值 ') +
+        fmt(best.simulated_minus_measured_pp) +
+        t(' percentage points', ' 个百分点')
+      : '')
+  return {
+    detail,
+    evidence: {
+      simulation_id,
+      ranking,
+      pin_mW_cm2: pin,
+      ...(measured && { measured_id, measured_pce_pct: measured.pce_pct }),
+    },
+  }
+}
+
+async function execute(tool, args, ctx, base, t, observations) {
   switch (tool) {
     case 'simulate':
     case 'sweep':
@@ -164,8 +216,13 @@ async function execute(tool, args, ctx, base, t) {
       const { scan, ...overrides } = args
       let study
       if (tool === 'sweep') study = await ctx.sweep(args.thicknesses, base, ctx.python)
-      else if (tool === 'simulate') study = await ctx.simulate({ ...base, ...overrides }, ctx.python)
-      else study = (scan ? scanStack : solveStack)({ ...base, ...overrides })
+      else if (tool === 'simulate') {
+        const input =
+          ctx.provider === 'browser' && overrides.thickness_nm
+            ? thicknessSeries([overrides.thickness_nm], base)[0]
+            : { ...base, ...overrides }
+        study = await ctx.simulate(input, ctx.python)
+      } else study = (scan ? scanStack : solveStack)({ ...base, ...overrides })
       const evidence = simulationEvidence(study)
       const detail =
         t('Simulated PCE', '模拟效率') +
@@ -174,7 +231,16 @@ async function execute(tool, args, ctx, base, t) {
         (study.reverse ? t(' · reverse ', ' · 反扫 ') + fmt(study.reverse.metrics.pce) + '%' : '')
       return { study, evidence, detail }
     }
+    case 'compare_pce':
+      return comparePCE(args, observations, t)
     case 'search_papers': {
+      if (ctx.provider === 'browser' && args.structure_id) {
+        const query = observations.find(
+          (e) => e.ok && e.id === args.structure_id && e.tool === 'inspect_structure',
+        )?.evidence.formula
+        if (!query) throw Error(t('Missing formula from Atom.', '未获得化学式。'))
+        args = { query }
+      }
       if (!/[\p{L}\p{N}]/u.test(args.query)) throw Error('Use a keyword or DOI.')
       const local = findPapers(ctx.papers || [], args.query)
       const response = ctx.shanhai ? await post('shanhai', { query: args.query }) : null
@@ -182,8 +248,8 @@ async function execute(tool, args, ctx, base, t) {
       if (!matches.length)
         throw Error(
           t(
-            'No matching paper. Try a shorter keyword or sync ShanHai in Scholar.',
-            '没有匹配文献。请缩短关键词或在 Scholar 同步山海文献。',
+            'No matching paper. Try a shorter keyword or import the paper in Scholar.',
+            '没有匹配文献。请缩短关键词或在「文献助手」导入论文。',
           ),
         )
       const records = matches.slice(0, 5)
@@ -210,6 +276,18 @@ async function execute(tool, args, ctx, base, t) {
       const atlasSHA256 = (await cachedAtlas())?.manifest.sha256
       if (!rows.length) throw Error(t('No matching Atlas devices.', '没有匹配的 Atlas 器件。'))
       if (tool === 'train_atlas') {
+        if (
+          ctx.provider === 'browser' &&
+          !observations.some(
+            (e) =>
+              e.ok &&
+              e.tool === 'search_atlas' &&
+              e.evidence.query === args.query &&
+              e.evidence.matches === rows.length &&
+              e.evidence.atlasSHA256 === atlasSHA256,
+          )
+        )
+          throw Error(t('Atlas changed. Repeat the search.', 'Atlas 缓存发生变化，请重新检索。'))
         const { text } = atlasTraining(rows)
         return regression(
           text,
@@ -258,11 +336,21 @@ async function execute(tool, args, ctx, base, t) {
     case 'train_csv':
       if (!ctx.mlFile?.text)
         throw Error(t('Load a training CSV in Analyst first.', '请先在 Analyst 导入训练表。'))
-      return regression(ctx.mlFile.text, args, 'CSV', ctx.signal)
+      return regression(
+        ctx.mlFile.text,
+        ctx.provider === 'browser' ? trainingDefaults(ctx.mlFile.text) : args,
+        'CSV',
+        ctx.signal,
+      )
     case 'inspect_structure': {
-      if (!ctx.atomFile?.text) throw Error(t('Load a POSCAR in Atom first.', '请先在 Atom 导入 POSCAR。'))
-      const { formula, lengths, angles, volume } = analyzePOSCAR(ctx.atomFile.text)
+      const example = args.example === true
+      if (example && !exampleRequested(ctx.prompt))
+        throw Error(t('Example POSCAR was not requested.', '未指定使用示例 POSCAR。'))
+      const text = example ? examplePOSCAR : !ctx.atomFile?.nonPeriodic && ctx.atomFile?.text
+      if (!text) throw Error(t('Load a POSCAR in Atom first.', '请先在 Atom 导入 POSCAR。'))
+      const { formula, lengths, angles, volume } = analyzePOSCAR(text)
       const parameters = {
+        ...(example && { example: true }),
         formula: clipped(formula),
         lengths_A: lengths,
         angles_deg: angles,
@@ -271,7 +359,8 @@ async function execute(tool, args, ctx, base, t) {
       return {
         study: { kind: 'atom', model: 'POSCAR', parameters },
         evidence: parameters,
-        detail: parameters.formula + ' · ' + fmt(volume) + ' Å³',
+        detail:
+          (example ? t('Example · ', '示例 · ') : '') + parameters.formula + ' · ' + fmt(volume) + ' Å³',
       }
     }
     default:
@@ -285,7 +374,11 @@ export async function runAgents(ctx, request = requestTurn) {
   const t = (en, zh) => (lang === 'zh' ? zh : en)
   const prompt = ctx.prompt.trim()
   if (!prompt) throw Error(t('Enter a research question.', '请输入研究问题。'))
-  const inputs = available(ctx)
+  const browser = provider === 'browser'
+  // Device and Scholar must use browser solvers and local records even when a
+  // Python solver, provider or full-text service is enabled for other modes.
+  if (browser) ctx = { ...ctx, python: false, shanhai: false }
+  const inputs = available(browser ? { dd: ctx.dd } : ctx)
   const trace = [],
     observations = [],
     studies = new Map(),
@@ -311,20 +404,53 @@ export async function runAgents(ctx, request = requestTurn) {
     model = response.model
     return response
   }
-  const { args: plan } = await ask('Planner')
+  signal?.throwIfAborted()
+  if (browser) model = t('Browser rules', '浏览器规则')
+  const plan = browser ? browserPlan(prompt, t) : (await ask('Planner')).args
   let tasks = plan.tasks
   emit({ role: 'Planner', round, tool: 'plan_study', ok: true, detail: plan.summary, evidence: { tasks } })
   let activeRole = 'Reviewer'
   try {
     for (; round <= maxRounds; round++) {
-      for (const { agent, task } of tasks.slice(0, maxTools - observations.length)) {
+      for (const assignment of tasks.slice(0, maxTools - observations.length)) {
+        const { agent, task, depends_on = [] } = assignment
         activeRole = agent
-        const { tool, args } = await ask(agent, task)
         const id = observations.length + 1
+        // Give the UI a chance to paint and process Stop between synchronous tools.
+        if (browser && typeof window !== 'undefined') await new Promise((resolve) => setTimeout(resolve, 0))
+        signal?.throwIfAborted()
+        if (
+          !Object.hasOwn(roles, agent) ||
+          agent === 'Reviewer' ||
+          agent === 'Planner' ||
+          !Array.isArray(depends_on) ||
+          new Set(depends_on).size !== depends_on.length ||
+          depends_on.some((n) => !Number.isInteger(n) || n <= 0 || n >= id)
+        )
+          throw Error(t('Invalid assignment or dependency.', '任务角色或依赖编号无效。'))
+        const missing = depends_on.filter((n) => !observations[n - 1]?.ok)
+        // Failed prerequisites skip only their descendants, even for model plans.
+        const assignmentText =
+          (depends_on.length ? '[' + depends_on.map((n) => '#' + n).join(', ') + '] ' : '') + task
+        const { tool, args } = missing.length
+          ? { tool: assignment.tool || 'blocked', args: {} }
+          : browser
+            ? assignment
+            : await ask(agent, clipped(assignmentText, 320))
+        const dependencies =
+          tool === 'compare_pce'
+            ? [...new Set([...depends_on, args.simulation_id, args.measured_id].filter(Boolean))]
+            : depends_on
         let result,
           ok = true
         const signature = tool + JSON.stringify(args, Object.keys(args).sort())
         try {
+          if (missing.length)
+            throw Error(
+              t('Skipped. Missing evidence ', '已跳过，缺少证据 ') + missing.map((n) => '#' + n).join(', '),
+            )
+          if (!roles[agent].includes(tool))
+            throw Error(t('Unexpected tool for this agent.', '该智能体请求了未授权工具。'))
           if (seen.has(signature))
             throw Error(
               t(
@@ -333,7 +459,7 @@ export async function runAgents(ctx, request = requestTurn) {
               ),
             )
           seen.add(signature)
-          result = await execute(tool, args, ctx, inputs.device, t)
+          result = await execute(tool, args, ctx, inputs.device, t, observations)
           if (result.study) studies.set(id, result.study)
         } catch (error) {
           ok = false
@@ -348,13 +474,18 @@ export async function runAgents(ctx, request = requestTurn) {
           tool,
           ok,
           detail: '#' + id + ' · ' + clipped(result.detail, 500),
-          evidence: { arguments: args, ...result.evidence },
+          evidence: {
+            arguments: args,
+            ...(dependencies.length && { depends_on: dependencies }),
+            ...result.evidence,
+          },
         }
         observations.push(event)
         emit(event)
       }
       activeRole = 'Reviewer'
-      review = (await ask('Reviewer')).args
+      signal?.throwIfAborted()
+      review = browser ? browserReview(observations, t) : (await ask('Reviewer')).args
       const ids = review.evidence_ids
       if (
         !ids.every((id) => observations.some((o) => o.id === id && o.ok)) ||
@@ -362,7 +493,15 @@ export async function runAgents(ctx, request = requestTurn) {
       )
         throw Error(t('Review references missing evidence.', '复核引用的证据缺失。'))
       const pending = observations.filter(
-        (o, i) => !o.ok && !observations.slice(i + 1).some((next) => next.ok && next.tool === o.tool),
+        (o, i) =>
+          !o.ok &&
+          !observations
+            .slice(i + 1)
+            .some(
+              (next) =>
+                next.ok &&
+                (o.tool === 'blocked' ? next.role === o.role && next.task === o.task : next.tool === o.tool),
+            ),
       )
       const accepted = review.verdict === 'accept' && !pending.length
       if (review.verdict === 'accept' && pending.length)
@@ -391,17 +530,20 @@ export async function runAgents(ctx, request = requestTurn) {
   const ids = review?.evidence_ids || []
   const selected = ids.find((id) => studies.has(id)) ?? Array.from(studies.keys()).at(-1)
   const study = studies.get(selected) || { kind: 'plan', model }
+  const papers = browser && [...studies.values()].find((s) => s.kind === 'scholar')
   const steps = [
     ...(problem ? [problem] : []),
     ...(review?.steps || []),
     ...(study.kind === 'sweep' ? reviewSweep(study, prompt, lang).steps : []),
   ]
-  const summary = verified ? review.summary : t('Needs review', '需人工核对')
+  const summary =
+    verified || (browser && review && !problem) ? review.summary : t('Needs review', '需人工核对')
   const description = [model, study.model !== model ? study.model : '', selected ? '#' + selected : '']
     .filter(Boolean)
     .join(' · ')
   return {
     ...study,
+    ...(papers && { records: papers.records }),
     provider,
     agentModel: model,
     trace,

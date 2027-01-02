@@ -14,6 +14,7 @@ import {
 import { Plot } from './visuals.jsx'
 import { usePP, save } from './util.js'
 import { slme } from './atomResults.js'
+import { parsePotential, potentialFile } from './AtomJobs.js'
 import { parseCalculation } from './atomSpectra.js'
 import AtomDispersion from './AtomDispersion.jsx'
 import { am15g } from './am15g.js'
@@ -122,6 +123,73 @@ function Chart({ title, xLabel, yLabel, labels = [], rows, header, file, mpp, cs
         <small>{t('Chart subsampled. CSV includes all rows.', '图表已抽样，CSV 含全部数据。')}</small>
       )}
     </div>
+  )
+}
+
+// Atom indices are discrete. Stems and markers avoid suggesting interpolation
+// between adjacent sites or hiding a singleton or equal forces by symmetry.
+function ForcePlot({ potential: { rows, max } }) {
+  const { t } = usePP()
+  const n = rows.length
+  const x = (i) => 89 + (474 * (i - 1 + (n < 10 ? 0.5 : 0))) / (n < 10 ? n : n - 1)
+  const count = Math.min(7, n)
+  const ticks = Array.from(
+    { length: count },
+    (_, i) => 1 + Math.round((i * (n - 1)) / Math.max(1, count - 1)),
+  )
+  const order = Math.floor(Math.log10(max || 1))
+  const exponent = order < -1 || order >= 3 ? Math.max(-307, order) : 0
+  const unit = 10 ** exponent
+  const top = max / unit || 1
+  const base = 10 ** Math.floor(Math.log10(top / 4))
+  const step = Math.ceil(top / 4 / base) * base
+  const y = (f) => 218 - 49 * (f / unit / step)
+  const index = t('Atom index', '原子序号')
+  const axis = exponent ? '|F| (×10^' + exponent + ' eV/Å)' : '|F| (eV/Å)'
+  return (
+    <svg className="chart atom-forces" viewBox="0 0 590 279" role="img" aria-label={axis + ' · ' + index}>
+      <g fill="#27364b" fontSize="14">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <g key={i} transform={'translate(0 ' + (218 - i * 49) + ')'}>
+            <path d="M82 0H571" stroke="#d9e0e6" />
+            <text x="73" y="5" textAnchor="end">
+              {+(step * i).toPrecision(5)}
+            </text>
+          </g>
+        ))}
+        <path d="M82 22V218H571" fill="none" stroke="#243248" strokeWidth="1.25" />
+        <g textAnchor="middle" data-indices="">
+          {ticks.map((i) => (
+            <text key={i} x={x(i)} y="242">
+              {i}
+            </text>
+          ))}
+        </g>
+        <text x="325" y="268" textAnchor="middle" fontSize="15">
+          {index}
+        </text>
+        <text transform="translate(15 120) rotate(-90)" textAnchor="middle" fontSize="15">
+          {axis}
+        </text>
+      </g>
+      {n <= 90 && (
+        <path
+          d={rows.map(([i, , , , f]) => 'M' + x(i) + ' 218V' + y(f)).join('')}
+          stroke="#61b9a8"
+          strokeWidth={n < 40 ? 2.5 : 1.5}
+          fill="none"
+        />
+      )}
+      <g fill="#087762">
+        {rows.map(([i, , , , f]) => (
+          <circle key={i} cx={x(i)} cy={y(f)} r={n <= 30 ? 5 : n <= 90 ? 2.5 : 1.6}>
+            <title>
+              {index} {i} · {+f.toPrecision(7)} eV/Å
+            </title>
+          </circle>
+        ))}
+      </g>
+    </svg>
   )
 }
 
@@ -567,6 +635,7 @@ function Efficiency({ active, gapSource, cache, children, onOptics, onSpectrum, 
 
 function sections(r, t) {
   return [
+    r.potential && ['forces', t('Forces', '原子受力')],
     r.spectrum && ['absorption', t('Absorption', '吸收谱')],
     r.dielectric && ['dielectric', t('Dielectric', '介电函数')],
     (r.bands || r.dispersion) && ['bands', t('Bands', '能带')],
@@ -591,6 +660,13 @@ function Analysis({ result: r, cache, onSlme, onStructure }) {
   if (!options.length) options.push(['summary', t('Summary', '计算摘要')])
   const [view, setView] = useState(() => cache.get(r)?.view || firstPlot(r, t) || options[0][0])
   const metrics = [
+    r.potential?.formula && [t('Formula', '化学式'), r.potential.formula],
+    r.potential && [t('Total energy', '总能量'), r.potential.energy.toFixed(6) + ' eV'],
+    r.potential && [
+      t('Energy per atom', '平均原子能量'),
+      (r.potential.energy / r.potential.rows.length).toFixed(6) + ' eV',
+    ],
+    r.potential && [t('Maximum force', '最大受力'), +r.potential.max.toPrecision(5) + ' eV/Å'],
     energy != null && [t('Final F', '末步自由能'), energy.toFixed(6) + ' eV'],
     fermi != null && [t('Fermi energy', '费米能'), fermi.toFixed(4) + ' eV'],
     r.bands && [
@@ -680,6 +756,29 @@ function Analysis({ result: r, cache, onSlme, onStructure }) {
             </button>
           ))}
         </div>
+      )}
+      {view === 'forces' && (
+        <>
+          <Chart
+            title={t('Atomic forces in POSCAR order', '按 POSCAR 顺序显示原子受力')}
+            rows={r.potential.rows}
+            header="atom,Fx_eV_A,Fy_eV_A,Fz_eV_A,F_eV_A"
+            file={r.format.toLowerCase() + '-forces'}
+          >
+            <ForcePlot potential={r.potential} />
+          </Chart>
+          <small>
+            {t(
+              'Compare energies only for compatible models and reference states. CSV includes Cartesian components.',
+              '请在模型和参考态一致时比较能量。CSV 包含力的三个笛卡尔分量。',
+            )}
+          </small>
+          {r.potential.hash && (
+            <small>
+              {t('Model SHA-256', '模型 SHA-256')} · {r.potential.hash}
+            </small>
+          )}
+        </>
       )}
       {view === 'energy' && (
         <Chart
@@ -877,7 +976,14 @@ function PlotPreview({ types }) {
   )
 }
 
-export default function AtomResults({ mode = 'results', onSlme, onResults, onOptics, onStructure }) {
+export default function AtomResults({
+  jobViewer,
+  mode = 'results',
+  onSlme,
+  onResults,
+  onOptics,
+  onStructure,
+}) {
   const { t, record } = usePP()
   const slmeMode = mode === 'slme'
   const input = useRef(null)
@@ -924,11 +1030,17 @@ export default function AtomResults({ mode = 'results', onSlme, onResults, onOpt
   }
   const kind = slmeMode ? 'absorption' : choice
   const active = slmeMode && !selected?.spectrum ? results.find((r) => r.spectrum) : selected
-  async function open(list) {
+  React.useImperativeHandle(jobViewer, () => (file) => {
+    if (busy) throw Error(t('Wait for the current import.', '请等待当前文件导入完成。'))
+    open([file], 'auto')
+    return true
+  })
+  async function open(list, kind = slmeMode ? 'absorption' : choice) {
     const files = Array.from(list)
     if (!files.length || busy) return
     setErrors([])
     const isStructure = (f) =>
+      !potentialFile.test(f.name) &&
       /^(?:POSCAR|CONTCAR)|\.(?:cif|xyz|extxyz|xsf|in|qe|pwi|json|vasp|poscar|contcar)$/i.test(f.name)
     if (files.length === 1 && isStructure(files[0])) return onStructure(files[0])
     setBusy(true)
@@ -950,7 +1062,9 @@ export default function AtomResults({ mode = 'results', onSlme, onResults, onOpt
           if (isStructure(file)) throw Error(t('Open this structure separately.', '请单独打开结构文件。'))
           if (file.size > (/eigenval/i.test(file.name) ? 40e6 : 80e6))
             throw Error(t('File too large.', '文件过大。'))
-          const row = parseCalculation(file.name, await file.text(), kind)
+          const row = potentialFile.test(file.name)
+            ? parsePotential(file.name, await file.text())
+            : parseCalculation(file.name, await file.text(), kind)
           read.push({ ...row, name: file.name, size: file.size, id: ++id.current })
         } catch (e) {
           failed.push(file.name + ' · ' + (e.zh ? t(e.message, e.zh) : atomMessage(e.message, t)))
@@ -985,6 +1099,8 @@ export default function AtomResults({ mode = 'results', onSlme, onResults, onOpt
             gap_eV: r.bands?.gap,
             direct_gap_eV: r.bands?.directGap,
             final_F_eV: r.energies?.at(-1),
+            energy_eV: r.potential?.energy,
+            max_force_eV_A: r.potential?.max,
             E_F_eV: r.dos?.fermi ?? r.fermi,
             optical_points: r.spectrum?.length,
             q_points: r.phonons?.rows.length,
@@ -1188,7 +1304,7 @@ export default function AtomResults({ mode = 'results', onSlme, onResults, onOpt
             '可一次导入多个文件，再逐个切换查看。无表头的数据请先指定类型。',
           )}
           <br />
-          VASP · Quantum ESPRESSO · Phonopy
+          VASP · Quantum ESPRESSO · Phonopy · NEP · MACE
         </small>
       )}
       {!slmeMode && (
@@ -1206,6 +1322,7 @@ export default function AtomResults({ mode = 'results', onSlme, onResults, onOpt
                 {columns}
               </small>
             ))}
+            <small>{t('ML potentials', '机器学习势')} · nep.json / mace.json (eV, eV/Å)</small>
             <small>{t('Ionic energies', '离子步能量')} · OSZICAR / OUTCAR / vasprun.xml</small>
             <small>
               {t(

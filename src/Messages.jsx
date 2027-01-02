@@ -20,6 +20,10 @@ import { Logo } from './visuals.jsx'
 import { usePP } from './util.js'
 import { messageAgent, agentName } from './dialogs.js'
 import './messages.css'
+import { temporary, deploymentGuide } from './session.js'
+import { SessionButton } from './SessionControls.jsx'
+import { browserExamples } from './browserTeam.js'
+import { Network, Workflow, Cpu, Lock, ShieldCheck, ChevronDown } from 'lucide-react'
 
 function format(text) {
   return text
@@ -143,15 +147,17 @@ function Source({ msg }) {
   const { t } = usePP()
   const id = String(msg.provider || msg.source || '').toLowerCase()
   const engine =
-    msg.source === 'Europe PMC'
-      ? 'Europe PMC'
-      : /deepseek|^auto$/.test(id)
-        ? 'DeepSeek'
-        : /kimi|moonshot/.test(id)
-          ? 'Kimi'
-          : msg.provider
-            ? msg.source
-            : t('Local knowledge', '本地知识')
+    id === 'browser'
+      ? t('Browser team', '浏览器协同')
+      : msg.source === 'Europe PMC'
+        ? 'Europe PMC'
+        : /deepseek|^auto$/.test(id)
+          ? 'DeepSeek'
+          : /kimi|moonshot/.test(id)
+            ? 'Kimi'
+            : msg.provider
+              ? msg.source
+              : t('Local knowledge', '本地知识')
   return (
     <div className="answer-label">
       <Logo />
@@ -290,8 +296,8 @@ function Evidence({ msg }) {
     </div>
   )
 }
-export function Messages({ busy, pending, status, retry, children, run, Result }) {
-  const { turns, history, origin, t, visit, setQuery, active, jumpTo } = usePP()
+export function Messages({ mode, setMode, busy, pending, status, retry, children, run, Result }) {
+  const { lang, turns, history, origin, t, visit, setQuery, active, jumpTo } = usePP()
   const scroll = useRef(),
     prompt = useRef()
   const [away, setAway] = useState(false)
@@ -320,22 +326,41 @@ export function Messages({ busy, pending, status, retry, children, run, Result }
     else bottom()
   }, [turns.length, busy])
   const blank = !turns.length && !busy && !origin
-  const examples = [
-    [
-      ChartColumn,
-      t('Compare cell efficiencies', '对比器件效率'),
-      t('Compare p-i-n and n-i-p median PCE in Atlas', '比较 Atlas 中 p-i-n 和 n-i-p 的 PCE 中位数'),
-      'Analyst',
-    ],
-    [
-      Layers3,
-      t('Simulate a 2T tandem', '模拟两端叠层电池'),
-      t('Simulate a 2T tandem', '模拟两端叠层电池'),
-      'Device',
-    ],
-    [BookOpen, t('Extract data from a PDF', '从论文提取器件参数'), null, 'Scholar'],
-    [Atom, t('How is SLME calculated?', '了解 SLME 效率预测'), t('What is SLME?', '什么是 SLME？'), 'Atom'],
-  ]
+  const demos = browserExamples(lang)
+  const examples =
+    mode !== 'chat'
+      ? [
+          [Layers3, t('Rank three absorber thicknesses', '对比三个厚度的器件效率'), demos[0], 'Device'],
+          [Atom, t('Run all four specialists', '运行四智能体示例'), demos[1], 'Atom'],
+          [ChartColumn, t('Fit my J–V and compare', '拟合我的 J–V 并对比仿真'), demos[2], 'Analyst'],
+          [
+            BookOpen,
+            t('Find papers on stability', '检索稳定性论文'),
+            t('Find papers about “stability”', '检索“stability”文献'),
+            'Scholar',
+          ],
+        ]
+      : [
+          [
+            ChartColumn,
+            t('Compare cell efficiencies', '对比器件效率'),
+            t('Compare p-i-n and n-i-p median PCE in Atlas', '比较 Atlas 中 p-i-n 和 n-i-p 的 PCE 中位数'),
+            'Analyst',
+          ],
+          [
+            Layers3,
+            t('Simulate a 2T tandem', '模拟两端叠层电池'),
+            t('Simulate a 2T tandem', '模拟两端叠层电池'),
+            'Device',
+          ],
+          [BookOpen, t('Extract data from a PDF', '从论文提取器件参数'), null, 'Scholar'],
+          [
+            Atom,
+            t('How is SLME calculated?', '了解 SLME 效率预测'),
+            t('What is SLME?', '什么是 SLME？'),
+            'Atom',
+          ],
+        ]
   return (
     <>
       <div
@@ -351,15 +376,55 @@ export function Messages({ busy, pending, status, retry, children, run, Result }
         {blank ? (
           <div className="intro">
             <Logo />
-            <h2>{t('What would you like to explore?', '今天想研究什么？')}</h2>
+            <h2>
+              {mode === 'chat'
+                ? t('What would you like to explore?', '今天想研究什么？')
+                : t('What should the team investigate?', '让智能体协同研究什么？')}
+            </h2>
+            {mode !== 'chat' && (
+              <p className="team-intro">
+                {mode === 'browser'
+                  ? t(
+                      'Built-in rules plan local tasks, run tools and check results. No model or key required.',
+                      '内置规则自动分工、调用本地工具并核对结果，无需模型或密钥。',
+                    )
+                  : t(
+                      'Your configured model plans and reviews. Research inputs and tool summaries may reach the provider.',
+                      '由已配置的模型规划和复核。任务和工具摘要可能发往模型服务。',
+                    )}
+              </p>
+            )}
             <div className="prompts">
               {examples.map(([Icon, label, q, agent]) => (
-                <button key={label} onClick={() => (q ? run(q) : visit(agent))}>
+                <button
+                  key={label}
+                  title={q || undefined}
+                  onClick={() => (q ? (mode === 'agent' ? retry(q) : run(q)) : visit(agent))}
+                >
                   <Icon data-agent={agent} size={19} />
                   {label}
                   <ArrowUpRight size={15} />
                 </button>
               ))}
+            </div>
+            <div className="team-links">
+              {mode === 'chat' && (
+                <button
+                  className="link"
+                  title={demos[1]}
+                  onClick={() => {
+                    setMode('browser')
+                    run(demos[1], 'browser')
+                  }}
+                >
+                  <Workflow size={16} />
+                  {t('Try the four-agent study', '体验四智能体协同')}
+                </button>
+              )}
+              <a target="_blank" rel="noreferrer" href={deploymentGuide(lang)}>
+                {t('Local deployment', '本地部署教程')}
+                <ArrowUpRight size={14} />
+              </a>
             </div>
           </div>
         ) : (
@@ -386,7 +451,7 @@ export function Messages({ busy, pending, status, retry, children, run, Result }
                         </button>
                       </small>
                     )}
-                    {study && study.kind !== 'scholar' && <Result s={study} />}
+                    {study && (study.kind !== 'scholar' || study.trace?.length) && <Result s={study} />}
                     {m.agent === 'Scholar' && !m.research && (
                       <button
                         className="link"
@@ -425,8 +490,26 @@ export function Messages({ busy, pending, status, retry, children, run, Result }
   )
 }
 
-export function Composer({ text, setText, file, setFile, busy, run, stop }) {
-  const { t, turns } = usePP()
+export function Composer({ mode, setMode, localAgent, text, setText, file, setFile, busy, run, stop }) {
+  const { t, turns, model, visit } = usePP()
+  const browser = mode === 'browser'
+  const engine = temporary
+    ? t('Temporary · not saved', '临时 · 不保存')
+    : browser
+      ? t('Rules · no model', '规则执行 · 不调用模型')
+      : model === 'auto'
+        ? t('Auto · may send to DeepSeek', '自动 · 可能发送至 DeepSeek')
+        : model
+          ? t('Model · ', '模型 · ') +
+            (/deepseek/i.test(model) ? 'DeepSeek' : /kimi/i.test(model) ? 'Kimi' : t('Custom', '自定义'))
+          : t('Local only', '仅本地')
+  const hint =
+    model && !browser
+      ? t(
+          'Your question, context and selected evidence may be shared with the model service. Open settings.',
+          '问题、上下文及所选依据可能发往模型服务。点击查看设置。',
+        )
+      : t('Open privacy and model settings', '查看隐私与模型设置')
   const input = useRef(),
     attach = useRef()
   useLayoutEffect(() => {
@@ -438,6 +521,39 @@ export function Composer({ text, setText, file, setFile, busy, run, stop }) {
   }, [text, busy])
   return (
     <div className="composer">
+      <div className="research-tools">
+        <label className="mode-control" data-mode={mode}>
+          {mode === 'chat' ? <Cpu size={15} /> : <Workflow size={15} />}
+          <select
+            aria-label={t('Research mode', '研究模式')}
+            value={mode}
+            disabled={busy}
+            onChange={(e) => setMode(e.target.value)}
+          >
+            <option value="chat">{t('Pilot chat', '科研问答')}</option>
+            <option value="browser">{t('Browser team', '浏览器协同')}</option>
+            {localAgent && <option value="agent">{t('Model team', '模型协同')}</option>}
+          </select>
+          <ChevronDown size={13} />
+        </label>
+        <button
+          type="button"
+          className="engine-hint"
+          disabled={busy}
+          onClick={() => visit('Settings')}
+          title={hint}
+        >
+          {temporary ? (
+            <Lock size={14} />
+          ) : model && !browser ? (
+            <Network size={14} />
+          ) : (
+            <ShieldCheck size={14} />
+          )}
+          <span>{engine}</span>
+        </button>
+        <SessionButton disabled={busy} />
+      </div>
       <div
         className="prompt"
         aria-busy={busy}
@@ -483,9 +599,11 @@ export function Composer({ text, setText, file, setFile, busy, run, stop }) {
             <Paperclip size={21} />
           </button>
           <textarea
+            key={busy ? 'running' : 'ready'}
             ref={input}
             rows={1}
             maxLength={1800}
+            autoComplete="off"
             aria-label={t('Pilot', '科研助手')}
             readOnly={busy}
             value={busy ? '' : text}
@@ -499,14 +617,16 @@ export function Composer({ text, setText, file, setFile, busy, run, stop }) {
             placeholder={
               busy
                 ? t('Working…', '正在处理…')
-                : turns.length
-                  ? t('Ask a follow-up…', '继续追问…')
-                  : t('Ask PerovPilot…', '向 PerovPilot 提问…')
+                : mode !== 'chat'
+                  ? t('Describe a study or choose an example…', '输入研究任务，或选择上方示例…')
+                  : turns.length
+                    ? t('Ask a follow-up…', '继续追问…')
+                    : t('Ask PerovPilot…', '向 PerovPilot 提问…')
             }
           />
           <button
             className="send"
-            disabled={!busy && !file && !text.trim()}
+            disabled={!busy && (!file || mode !== 'chat') && !text.trim()}
             title={busy ? t('Stop', '停止') : t('Send', '发送')}
             aria-label={busy ? t('Stop', '停止') : t('Send', '发送')}
             onClick={busy ? stop : () => run()}

@@ -114,6 +114,48 @@ class AgentTurn(unittest.TestCase):
         self.calls = [call("review_study", review)]
         self.assertEqual(self.request(role="Reviewer", observations=[observation])["args"], review)
 
+    def test_plan_requires_earlier_distinct_dependencies(self):
+        first = {"agent": "Device", "task": "计算厚度"}
+        second = {"agent": "Analyst", "task": "排序", "depends_on": [1]}
+        plan = {"summary": "比较效率", "tasks": [first, second]}
+        self.calls = [call("plan_study", plan)]
+        self.assertEqual(self.request()["args"], plan)
+        for invalid in ([2], [0], [1, 1], [3], ["1"]):
+            second["depends_on"] = invalid
+            self.calls = [call("plan_study", plan)]
+            self.request(502)
+        failed = {"id": 1, "role": "Device", "round": 1, "task": "计算", "tool": "sweep",
+                  "ok": False, "detail": "Error", "evidence": {}}
+        second["depends_on"] = [1]
+        revise = {"summary": "重试", "steps": ["调整厚度"], "verdict": "revise",
+                  "evidence_ids": [], "tasks": [first, second]}
+        self.calls = [call("review_study", revise)]
+        self.request(502, role="Reviewer", observations=[failed])
+        second["depends_on"] = [2]
+        self.calls = [call("review_study", revise)]
+        self.assertEqual(self.request(role="Reviewer", observations=[failed])["args"], revise)
+
+    def test_analyst_compares_successful_device_and_measurement_ids_only(self):
+        sim = {"id": 1, "role": "Device", "round": 1, "task": "Compare", "tool": "sweep",
+               "ok": True, "detail": "Done", "evidence": {}}
+        meas = {**sim, "id": 2, "role": "Analyst", "tool": "analyze_jv"}
+        context = {"role": "Analyst", "observations": [sim, meas]}
+        for args in [{"simulation_id": 1}, {"simulation_id": 1, "measured_id": 2}]:
+            self.calls = [call("compare_pce", args)]
+            self.assertEqual(self.request(**context)["args"], args)
+        for args in [{"simulation_id": 3}, {"simulation_id": 2, "measured_id": 1},
+                     {"simulation_id": 1, "pce_pct": 32}, {"simulation_id": 1, "measured_id": 1}]:
+            self.calls = [call("compare_pce", args)]
+            self.request(502, **context)
+        sim["ok"] = False
+        self.calls = [call("compare_pce", {"simulation_id": 1})]
+        self.request(502, **context)
+
+    def test_example_requires_explicit_prompt(self):
+        self.calls = [call("inspect_structure", {"example": True})]
+        self.request(502, role="Atom", prompt="Inspect my POSCAR")
+        self.assertTrue(self.request(role="Atom", prompt="检查示例 POSCAR")["args"]["example"])
+
     def test_no_client_provider_overrides_or_upstream_content(self):
         self.request(422, url="https://example.com/")
         self.request(422, provider="http://localhost:5000")

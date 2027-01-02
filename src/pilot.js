@@ -220,7 +220,11 @@ export function report(s) {
       '## Agent activity',
       '',
       plain(s.provider) + ' · ' + plain(s.agentModel),
-      s.verified ? 'Agent reviewed. Experimental validation is still required.' : 'Needs manual review.',
+      s.verified
+        ? s.provider === 'browser'
+          ? 'Browser rule checks passed. Experimental validation is still required.'
+          : 'Agent reviewed. Experimental validation is still required.'
+        : 'Needs manual review.',
       '',
       '```json',
       JSON.stringify(s.trace, null, 2),

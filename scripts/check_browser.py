@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import httpx
 from playwright.sync_api import sync_playwright
+from check_research import check as check_research
 import uvicorn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -219,7 +220,13 @@ def exercise(browser):
     button("载入示例").click()
     button("关闭化学键设置").click()
     check_layout()
-    button("2 · VASP 输入").click()
+    button("2 · VASP 与机器学习势").click()
+    assert "deploy.zh-CN.md" in page.locator(".atom-jobs a").first.get_attribute("href")
+    assert not button("核对并提交").count()
+    button("机器学习势").click()
+    assert button("导出 POSCAR").is_visible()
+    assert "NEP" in page.locator(".atom-inputs").inner_text()
+    button("VASP").click()
     modes = page.locator(".atom-inputs select").first
     assert modes.locator("option").count() >= 15
     modes.select_option("bands")
@@ -230,9 +237,16 @@ def exercise(browser):
     assert all(label in page.locator(".atom-results").inner_text()
                for label in ("电子能带", "态密度", "声子谱", "光学吸收"))
     page.locator('.atom-results input[type=file]').set_input_files({
+        "name": "nep.json", "mimeType": "application/json",
+        "buffer": b'{"natoms":2,"energy_eV":-6.1,"forces_eV_A":[[3,4,0],[-3,-4,0]]}'})
+    page.locator(".atom-results svg.chart").first.wait_for()
+    assert "5 eV/Å" in page.locator(".atom-analysis").inner_text()
+    assert page.locator(".atom-forces [data-indices] text").all_text_contents() == ["1", "2"]
+    assert page.locator(".atom-forces circle").count() == 2
+    page.locator('.atom-results input[type=file]').set_input_files({
         "name": "absorption.csv", "mimeType": "text/csv",
         "buffer": b"energy_eV,alpha_cm^-1\n0,0\n1,0\n1.5,100000\n5,100000"})
-    page.locator(".atom-results svg.chart").first.wait_for()
+    page.locator('.atom-results button[aria-label="absorption.csv"]').wait_for()
     button("4 · SLME 预测").click()
     assert "absorption.csv" in page.locator(".atom-results").inner_text()
     assert button("估算 SLME").is_visible()
@@ -281,6 +295,7 @@ def main():
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
                 exercise(browser)
+                check_research(browser)
                 browser.close()
         finally:
             service.should_exit = True

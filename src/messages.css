@@ -506,3 +506,187 @@
     font-size: 13px;
   }
 }
+
+.team-links,
+.team-links a,
+.research-tools,
+.session-settings h3,
+.research-tools button,
+button.session-action,
+.mode-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.team-links {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 22px;
+  font-size: 13px;
+}
+.team-links button.link,
+.team-links a {
+  font-size: inherit;
+  font-weight: 550;
+  padding: 5px 0;
+}
+.team-links a {
+  color: var(--dim);
+}
+.intro .team-intro {
+  max-width: 480px;
+  margin: 0;
+  text-align: center;
+  color: var(--dim);
+  font-size: 14px;
+}
+.intro .team-intro + .prompts {
+  margin-top: 2px;
+}
+.research-tools {
+  margin: 0 2px 8px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.mode-control {
+  background: var(--surface);
+  color: var(--soft-ink);
+  gap: 0;
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.mode-control:not([data-mode='chat']),
+.temp-flag {
+  color: var(--green);
+  border-color: var(--accent-line);
+  background: var(--teal-surface);
+}
+.mode-control svg {
+  pointer-events: none;
+  position: absolute;
+  left: 9px;
+}
+.mode-control svg:last-child {
+  right: 7px;
+  left: auto;
+}
+.mode-control select {
+  color: inherit;
+  width: auto;
+  appearance: none;
+  font-weight: 550;
+  background: transparent;
+  min-height: 32px;
+  border: 0;
+  font-size: 13px;
+  padding: 4px 25px 4px 30px;
+  cursor: pointer;
+}
+.mode-control:focus-within {
+  outline: 2px solid var(--green);
+}
+.mode-control option {
+  background: var(--panel);
+  color: var(--ink);
+}
+.research-tools button,
+button.session-action {
+  min-height: 32px;
+  border: 0;
+  font-size: 12.5px;
+  font-weight: 450;
+  color: var(--dim);
+  background: transparent;
+  padding: 4px;
+}
+.research-tools button:hover:not(:disabled),
+button.session-action:hover:not(:disabled) {
+  color: var(--green);
+  background: var(--neutral);
+}
+.research-tools .session-action {
+  margin-left: auto;
+}
+.temp-flag {
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+.session-settings h3 svg {
+  color: var(--green);
+}
+.task-route {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
+  gap: 5px 14px;
+  margin: 9px 0;
+}
+.task-route span,
+.routing-ref {
+  color: var(--soft-ink);
+  background: var(--surface);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.task-route b {
+  margin-right: 4px;
+  color: var(--green);
+}
+.task-route [data-agent='Scholar'] {
+  color: var(--warn-ink);
+}
+.task-route [data-agent='Atom'] {
+  color: var(--blue);
+}
+.task-route [data-agent='Device'] {
+  color: var(--violet);
+}
+@media (max-width: 570px) {
+  .research-tools {
+    gap: 3px;
+    margin-left: 0;
+    margin-right: 0;
+  }
+  .research-tools button {
+    font-size: 11.5px;
+    gap: 3px;
+  }
+  .research-tools .session-action span {
+    display: none;
+  }
+  .research-tools .session-action {
+    width: 30px;
+    justify-content: center;
+  }
+  .mode-control select {
+    font-size: 12px;
+    padding: 4px 19px 4px 23px;
+  }
+  .mode-control svg {
+    left: 5px;
+  }
+  .mode-control svg:last-child {
+    right: 4px;
+  }
+  .engine-hint svg {
+    display: none;
+  }
+  .team-links {
+    gap: 3px 12px;
+  }
+}
+@media (max-width: 390px) {
+  .research-tools .engine-hint {
+    flex: 1;
+    text-align: left;
+    line-height: 1.15;
+  }
+  .app-header:has(.temp-flag) h1 {
+    display: none;
+  }
+}

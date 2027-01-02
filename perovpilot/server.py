@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import threading
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Literal
@@ -18,7 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, SecretStr
 from starlette.concurrency import run_in_threadpool
 
-from . import agents, drift, shanhai, simsalabim
+from . import agents, drift, jobs, shanhai, simsalabim
 from .agents import provider
 from . import __version__
 
@@ -27,7 +28,18 @@ PDF_LIMIT = 10 * 1024 * 1024
 _PDF_WORKERS = threading.BoundedSemaphore(2)
 HOSTS = {f"{name}:{port}" for name in ("localhost", "127.0.0.1", "[::1]") for port in (5173, 8765)}
 ORIGINS = {f"http://{name}" for name in HOSTS}
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    try:
+        yield
+    finally:
+        await run_in_threadpool(jobs.manager.close)
+
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app.include_router(jobs.router)
 app.include_router(agents.router)
 app.include_router(simsalabim.router)
 app.add_middleware(CORSMiddleware, allow_origins=sorted(ORIGINS),
@@ -109,7 +121,7 @@ def health():
     return {
         "ok": True, "version": __version__,
         "planner": bool(p), "model": p.model if p else None,
-        "providers": agents.providers(),
+        "providers": agents.providers(), "compute": jobs.manager.inventory(),
         "simsalabim": simsalabim.available(), "shanhai": shanhai.configured(),
     }
 

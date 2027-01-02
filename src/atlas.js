@@ -1,3 +1,4 @@
+import { temporary } from './session.js'
 import { parquetReadObjects } from 'hyparquet'
 import { parseJV, metrics } from './analyst.js'
 
@@ -72,7 +73,7 @@ export function readDevices(items, manifest) {
 
 // If a transaction fails, IndexedDB rolls back the rows together with the manifest.
 async function cache(mode, action) {
-  if (!globalThis.indexedDB) throw Error('Browser storage unavailable.')
+  if (temporary || !globalThis.indexedDB) throw Error('Browser storage unavailable.')
   const db = await new Promise((resolve, reject) => {
     const r = indexedDB.open(dbName, 1)
     r.onupgradeneeded = () => {
@@ -116,6 +117,7 @@ async function cache(mode, action) {
 export async function clearAtlas() {
   revision++
   memory = null
+  if (temporary) return
   await cache('readwrite', (rows, meta) => {
     rows.clear()
     meta.clear()

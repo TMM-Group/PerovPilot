@@ -1,3 +1,5 @@
+import { temporary } from './session.js'
+import { SessionSettings } from './SessionControls.jsx'
 import React, { useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { X, Trash2, ArrowUpRight, Copy, Check, Mail, Globe2 } from 'lucide-react'
@@ -52,8 +54,8 @@ function Help() {
       <h3>{t('How Pilot works', '如何使用科研助手')}</h3>
       <p>
         {t(
-          'Run a supported task with keywords or a file. Try “Compare 300, 500 and 700 nm” or “Search papers about stability”. Pilot searches Atlas, the local library and method notes. Auto mode sends harder questions and selected evidence to DeepSeek. Connect the optional Python service for model planning, tool calls and iterative review.',
-          '通过关键词或附件执行任务，例如“比较 300、500 和 700 nm”或“检索稳定性论文”。优先检索 Atlas、本地文献和方法说明，自动模式将复杂问题及相关依据交给 DeepSeek。接入本机 Python 服务并选择服务商后，智能体将分解任务、调用工具，并根据复核意见迭代。',
+          'Select Browser team to run a local, rule-based study or use Pilot chat for a question. Try “Compare 300, 500 and 700 nm” or “Search papers about stability”. Pilot searches Atlas, the local library and method notes. Auto mode sends harder questions and selected evidence to DeepSeek. Connect the optional Python service for model planning, tool calls and iterative review.',
+          '选择「浏览器协同」按内置规则分解任务，或选择「科研问答」提问，例如“比较 300、500 和 700 nm”或“检索稳定性论文”。优先检索 Atlas、本地文献和方法说明，自动模式将复杂问题及相关依据交给 DeepSeek。接入本机 Python 服务并选择服务商后，智能体将分解任务、调用工具，并根据复核意见迭代。',
         )}
       </p>
       <h3>{agentName('Scholar', t)}</h3>
@@ -174,10 +176,10 @@ function Credits() {
   const email = 'gtang@bit.edu.cn'
   const platform = 'https://tmm-group.github.io/PerovPilot-Web/'
   const acknowledgement = t(
-    'We acknowledge the use of PerovPilot (v0.8.1), an open-source multi-agent platform for perovskite solar cell research developed by TMM Group (' +
+    'We acknowledge the use of PerovPilot (v0.9.0), an open-source multi-agent platform for perovskite solar cell research developed by TMM Group (' +
       platform +
       ').',
-    '本研究使用了 TMM Group 开发的钙钛矿太阳能电池研究多智能体平台 PerovPilot（v0.8.1，' +
+    '本研究使用了 TMM Group 开发的钙钛矿太阳能电池研究多智能体平台 PerovPilot（v0.9.0，' +
       platform +
       '）。特此致谢。',
   )
@@ -321,18 +323,15 @@ function Options() {
           />
           {t('Use Python / SciPy for 1D simulations', '使用 Python / SciPy 完成一维仿真')}
         </label>
-        <h3>{t('Local data', '本地数据')}</h3>
-        <p>
-          {t(
-            'Recent studies and library entries, including imported values and excerpts, are stored in this browser when space permits. Export important reports separately. New chat starts a separate thread. Saved chats and results stay on this device.',
-            '空间允许时，最近任务和文献保存在当前浏览器中，包含导入的数值和摘录。重要结果请另行导出。新对话单独保存，不会清空已导入的资料。',
-          )}
-        </p>
-        <button className="outline" onClick={clear}>
-          <Trash2 size={17} />
-          {t('Clear studies, library and Atlas cache', '清除历史、导入的文献及 Atlas 缓存')}
-        </button>
       </section>
+      <SessionSettings
+        clear={
+          <button className="outline" onClick={clear}>
+            <Trash2 size={17} />
+            {t('Clear studies, library and Atlas cache', '清除历史、导入的文献及 Atlas 缓存')}
+          </button>
+        }
+      />
     </div>
   )
 }
@@ -524,9 +523,9 @@ function Pilot() {
       simulation,
     })
   }
-  async function readPaper(file) {
+  async function readPaper(file, backend = api.ok) {
     setStatus(t('File received · Parsing…', '文件导入成功 · 开始解析…'))
-    const records = await readDocs(file, api.ok, (n, total) =>
+    const records = await readDocs(file, backend, (n, total) =>
       setStatus(t('Parsing PDF', '正在解析 PDF') + ' · ' + n + '/' + total),
     )
     setStatus(t('Parsed · ', '解析成功 · ') + records.length + t(' papers', ' 篇文献'))
@@ -534,6 +533,7 @@ function Pilot() {
   }
   const localAgent = model && model !== 'auto' && !isPersonal(model)
 
+  const [mode, setMode] = useState('chat')
   const [text, setText] = useState(''),
     [file, setFile] = useState(null),
     [busy, setBusy] = useState(false),
@@ -543,11 +543,17 @@ function Pilot() {
   useEffect(() => {
     setProgress([])
   }, [study])
-  async function run(prompt = text) {
+  async function run(prompt = text, selectedMode = mode) {
+    const inBrowser = selectedMode === 'browser'
+    const explicitModel = selectedMode === 'agent' && localAgent
     if (busy) return
     prompt = prompt.trim()
-    if (!prompt && !file) {
-      notify(t('Ask a question or attach a file.', '请输入问题或添加文件。'))
+    if (!prompt && (!file || selectedMode !== 'chat')) {
+      notify(
+        selectedMode === 'chat'
+          ? t('Ask a question or attach a file.', '请输入问题或添加文件。')
+          : t('Describe the study to run.', '请输入要执行的研究任务。'),
+      )
       return
     }
     if (/sk-[a-z0-9_-]{16,}/i.test(prompt)) {
@@ -563,41 +569,55 @@ function Pilot() {
     setProgress([])
     notify('')
     try {
-      const plan = prompt ? planLocal(prompt, lang) : {}
-      const action = route(prompt, plan, turns.at(-1))
+      const plan = prompt && !inBrowser && !explicitModel ? planLocal(prompt, lang) : {}
+      const action = inBrowser || explicitModel ? 'team' : route(prompt, plan, turns.at(-1))
+      if (explicitModel && (limitedToLocal(prompt) || (file && !share)))
+        throw Error(
+          t(
+            'Choose Browser team to keep local files and instructions on this device.',
+            '请选择「浏览器协同」，将本地文件和任务保留在设备上。',
+          ),
+        )
       if (
-        localAgent &&
-        prompt &&
-        !limitedToLocal(prompt) &&
-        !wantsOnline(prompt, turns.at(-1)) &&
-        (!file || share) &&
-        (file ||
-          action === 'run' ||
-          action === 'papers' ||
-          (/训练|拟合|回归|执行|train |fit |run a study|analy[sz]e my/i.test(prompt) &&
-            !/什么|为何|怎么|如何|what|how|why/i.test(prompt)))
+        inBrowser ||
+        explicitModel ||
+        (localAgent &&
+          prompt &&
+          !limitedToLocal(prompt) &&
+          !wantsOnline(prompt, turns.at(-1)) &&
+          (!file || share) &&
+          (file ||
+            action === 'run' ||
+            action === 'papers' ||
+            (/训练|拟合|回归|执行|train |fit |run a study|analy[sz]e my/i.test(prompt) &&
+              !/什么|为何|怎么|如何|what|how|why/i.test(prompt))))
       ) {
-        const context = share
-          ? { papers, measured, atomFile: atomFile?.nonPeriodic ? null : atomFile, mlFile }
-          : { papers: refs, measured: null, atomFile: null, mlFile: null }
+        const context =
+          share || inBrowser
+            ? { papers, measured, atomFile: atomFile?.nonPeriodic ? null : atomFile, mlFile }
+            : { papers: refs, measured: null, atomFile: null, mlFile: null }
         if (file) {
           if (file.size > 10 * 1024 * 1024) throw Error('10 MiB maximum')
           const name = file.name
           if (
             /\.(ris|pdf)$/i.test(name) ||
-            (/\.txt$/i.test(name) && !/poscar|\bj[–-]?v\b/i.test(name + ' ' + prompt))
+            (/\.txt$/i.test(name) &&
+              !/poscar|contcar|[ji][–−-]?v\b|训练|train|regression|回归/i.test(name + ' ' + prompt))
           ) {
-            context.papers = mergePapers(await readPaper(file), papers)
+            context.papers = mergePapers(await readPaper(file, !inBrowser && api.ok), papers)
             task.signal.throwIfAborted()
             setPapers(context.papers)
           } else {
             const raw = await file.text()
             task.signal.throwIfAborted()
-            if (/poscar|contcar|\.vasp|结构|晶格/i.test(name + ' ' + prompt)) {
+            if (!/\.(csv|tsv)$/i.test(name) && /poscar|contcar|\.vasp|结构|晶格/i.test(name + ' ' + prompt)) {
               analyzePOSCAR(raw)
               context.atomFile = { text: raw, name }
               setAtomFile(context.atomFile)
-            } else if (/ridge|机器学习|回归|train|模型|shap|forest|boost/i.test(prompt)) {
+            } else if (
+              /ridge|机器学习|回归|训练|\bcsv\b|train|模型|shap|forest|boost/i.test(prompt) &&
+              !/[ji][–−-]?v\b/i.test(prompt)
+            ) {
               csvHeaders(raw)
               context.mlFile = { text: raw, name }
               setMlFile(context.mlFile)
@@ -614,13 +634,14 @@ function Pilot() {
             }
           }
         }
+        const provider = inBrowser ? 'browser' : model
         const result = await runAgents({
           prompt,
-          lang,
-          provider: model,
-          shanhai: share && api.shanhai && enableShanhai,
+          lang: replyLang,
+          provider,
+          shanhai: !inBrowser && share && api.shanhai && enableShanhai,
           dd,
-          python,
+          python: !inBrowser && python,
           sweep,
           simulate,
           ...context,
@@ -628,7 +649,7 @@ function Pilot() {
           onProgress: (event) => setProgress((old) => [...old, event]),
         })
         task.signal.throwIfAborted()
-        const item = record({ ...result, provider: model, prompt })
+        const item = record({ ...result, provider, prompt })
         note(item, prompt)
         if (['dd', 'sweep', 'stack', 'hysteresis', 'tandem', 'jvfit'].includes(item.kind)) setDeviceRun(item)
         setFile(null)
@@ -641,7 +662,8 @@ function Pilot() {
         const name = file.name
         if (
           /\.(ris|pdf)$/i.test(name) ||
-          (/\.txt$/i.test(name) && !/poscar|\bj[–-]?v\b/i.test(name + ' ' + prompt))
+          (/\.txt$/i.test(name) &&
+            !/poscar|contcar|[ji][–−-]?v\b|训练|train|regression|回归/i.test(name + ' ' + prompt))
         ) {
           const records = await readPaper(file)
           task.signal.throwIfAborted()
@@ -686,7 +708,7 @@ function Pilot() {
         } else {
           const raw = await file.text()
           task.signal.throwIfAborted()
-          if (/poscar|contcar|\.vasp|结构|晶格/i.test(name + ' ' + prompt)) {
+          if (!/\.(csv|tsv)$/i.test(name) && /poscar|contcar|\.vasp|结构|晶格/i.test(name + ' ' + prompt)) {
             const c = analyzePOSCAR(raw)
             setAtomFile({ text: raw, name })
             const item = record({
@@ -698,7 +720,7 @@ function Pilot() {
             })
             note(item, prompt || name)
             visit('Atom')
-          } else if (/ridge|机器学习|回归|train|模型/i.test(prompt)) {
+          } else if (/ridge|机器学习|训练|回归|train|模型/i.test(prompt) && !/[ji][–−-]?v\b/i.test(prompt)) {
             csvHeaders(raw)
             setMlFile({ text: raw, name })
             setAnalysisTab(1)
@@ -814,10 +836,24 @@ function Pilot() {
   }
   return (
     <>
-      <Messages run={run} busy={busy} pending={pending} status={status} retry={setText} Result={Result}>
-        {busy && progress.length > 0 && <Activity events={progress} running={busy} provider={model} />}
+      <Messages
+        mode={mode}
+        setMode={setMode}
+        run={file ? (q) => setText(q) : run}
+        busy={busy}
+        pending={pending}
+        status={status}
+        retry={setText}
+        Result={Result}
+      >
+        {busy && progress.length > 0 && (
+          <Activity events={progress} running={busy} provider={mode === 'browser' ? 'browser' : model} />
+        )}
       </Messages>
       <Composer
+        mode={mode}
+        setMode={setMode}
+        localAgent={!!localAgent}
         text={text}
         setText={setText}
         file={file}
@@ -860,7 +896,7 @@ function App() {
     [measured, setMeasured] = useState(null)
   const [error, notify] = useState(''),
     [api, setApi] = useState({}),
-    [model, changeModel] = useState(() => (hosted && readStore('online', true) ? 'auto' : '')),
+    [model, changeModel] = useState(() => (!temporary && hosted && readStore('online', true) ? 'auto' : '')),
     [chats, changeChats] = useState([]),
     [ready, setReady] = useState(false),
     [active, setActive] = useState(() => readStore('activeChat', null) || crypto.randomUUID()),
@@ -868,6 +904,7 @@ function App() {
     [enableShanhai, setEnableShanhai] = useState(false),
     [python, setPython] = useState(false)
   function setModel(value) {
+    if (temporary) return
     if (hosted && !isPersonal(value)) writeStore('online', value === 'auto')
     changeModel(value)
   }
@@ -937,12 +974,15 @@ function App() {
   }
   function remove(item) {
     organize(forgetChat(currentProjects.current, item.id))
-    dropChat(item.id)
+    dropChat(item.id).then((ok) => {
+      if (!ok) notify(storageFailure())
+    })
     changeChats((old) => old.filter((x) => x.id !== item.id))
     historyChange((old) => old.filter((x) => x.thread !== item.id && x.time !== item.id))
     if (active === item.id) reset()
   }
   async function refresh() {
+    if (temporary) return
     if (
       !['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) ||
       !['8765', '5173'].includes(location.port)
@@ -1039,7 +1079,14 @@ function App() {
     setAnalysisTab(0)
     visit('Pilot')
   }
+  function storageFailure() {
+    return t(
+      'Could not confirm deletion in browser storage. Close other PerovPilot tabs and clear site data before sharing this computer.',
+      '无法确认浏览器记录已删除。共用电脑前请关闭其他 PerovPilot 标签页，并清除本站数据。',
+    )
+  }
   async function clear() {
+    if (temporary) return
     if (
       !window.confirm(
         t(
@@ -1049,7 +1096,10 @@ function App() {
       )
     )
       return
-    await dropChat()
+    const cleared = await dropChat()
+    try {
+      sessionStorage.removeItem('perovpilot.compute.v1')
+    } catch {}
     changeChats([])
     resetTools()
     setShare(false)
@@ -1058,6 +1108,7 @@ function App() {
     setEnableShanhai(false)
     setPapers(refs)
     reset()
+    if (!cleared) notify(storageFailure())
     try {
       await clearAtlas()
     } catch {
