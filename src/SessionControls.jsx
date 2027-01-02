@@ -1,13 +1,13 @@
 import React from 'react'
-import { ArrowUpRight, EyeOff, ShieldCheck, LogOut } from 'lucide-react'
+import { ArrowUpRight, MessageCircleDashed, ShieldCheck, LogOut } from 'lucide-react'
 import { usePP } from './util.js'
 import { deploymentGuide, switchSession, temporary } from './session.js'
 
 export function SessionButton({ disabled = false }) {
   const { t } = usePP()
-  const label = temporary ? t('Exit temporary mode', '退出临时模式') : t('Temporary mode', '临时模式')
+  const label = temporary ? t('Exit temporary chat', '退出临时会话') : t('Temporary chat', '临时会话')
   const hint = temporary
-    ? t('Close this session and return to saved history', '结束本次临时使用，回到已保存的历史')
+    ? t('Temporary chat is on. Exit to return to saved history.', '临时会话中，点击退出并回到已保存的历史')
     : t(
         'Hide saved history and work without saving new chats or calling models',
         '隐藏已有记录，本次对话不保存、不调用模型',
@@ -15,12 +15,12 @@ export function SessionButton({ disabled = false }) {
   function change() {
     const message = temporary
       ? t(
-          'Exit temporary mode? Unsaved chats, materials and results will be discarded. Export important results first.',
-          '退出临时模式？本次对话、导入的资料和结果将清空。重要结果请先导出。',
+          'Exit temporary chat? Unsaved chats, materials and results will be discarded. Export important results first.',
+          '退出临时会话？本次对话、导入的资料和结果将清空。重要结果请先导出。',
         )
       : t(
           'Start a temporary session? This reloads the page and discards unsaved inputs. Saved history stays intact and hidden. Pilot will not call a model. Chats and study results are discarded on refresh or exit.',
-          '进入临时模式？页面将重新加载，未保存的输入会丢失。已有历史保留并隐藏，Pilot 不调用模型。本次对话和研究结果将在刷新或退出时清空。',
+          '进入临时会话？页面将重新加载，未保存的输入会丢失。已有历史保留并隐藏，Pilot 不调用模型。本次对话和研究结果将在刷新或退出时清空。',
         )
     if (window.confirm(message)) switchSession()
   }
@@ -31,10 +31,11 @@ export function SessionButton({ disabled = false }) {
       onClick={change}
       title={hint}
       aria-label={label}
+      aria-pressed={temporary}
       disabled={disabled}
     >
-      {temporary ? <LogOut size={15} /> : <EyeOff size={15} />}
-      <span>{label}</span>
+      {temporary ? <LogOut size={15} /> : <MessageCircleDashed size={17} />}
+      <span>{temporary ? t('Temporary chat', '临时会话中') : label}</span>
     </button>
   )
 }
@@ -48,13 +49,12 @@ export function SessionSettings({ clear }) {
           <ShieldCheck size={19} />
           {t('Chat history & privacy', '历史与隐私')}
         </h3>
-        <SessionButton />
       </div>
       {temporary ? (
         <p>
           {t(
-            'Temporary mode hides saved data and keeps new chats, projects, studies and imported papers in memory. Reload or exit to discard them. Pilot model calls and the local Python connection are off. Explicit database searches and downloads can still use the internet.',
-            '临时模式隐藏已保存的资料，本次对话、项目、研究结果和导入的文献仅保留在内存中，刷新或退出即清空。Pilot 模型和本地 Python 连接已关闭。手动查询数据库或下载仍可能联网。',
+            'Temporary chat hides saved data and keeps new chats, projects, studies and imported papers in memory. Reload or exit to discard them. Pilot model calls and the local Python connection are off. Explicit database searches and downloads can still use the internet.',
+            '临时会话隐藏已保存的资料，本次对话、项目、研究结果和导入的文献仅保留在内存中，刷新或退出即清空。Pilot 模型和本地 Python 连接已关闭。手动查询数据库或下载仍可能联网。',
           )}
         </p>
       ) : (
@@ -67,8 +67,8 @@ export function SessionSettings({ clear }) {
           </p>
           <p>
             {t(
-              'Automatic answers can send your question, up to five recent exchanges and six evidence excerpts to DeepSeek. Personal and Python models receive content at their configured endpoints. Choose Local only for confidential work. Online searches and Atlas updates still use the network.',
-              '自动回答可能将问题、最近最多 5 轮对话及 6 段依据发至 DeepSeek。个人密钥或 Python 模型会将内容发往所配置的服务。保密研究请选择「仅本地」。在线检索和 Atlas 同步仍需联网。',
+              'Automatic answers can send your question, up to five recent exchanges and six evidence excerpts to DeepSeek. Personal and Python models receive content at their configured endpoints. Choose Local library for confidential work. Online searches and Atlas updates still use the network.',
+              '自动回答可能将问题、最近最多 5 轮对话及 6 段依据发至 DeepSeek。个人密钥或 Python 模型会将内容发往所配置的服务。保密研究请选择「本地知识库」。在线检索和 Atlas 同步仍需联网。',
             )}
           </p>
           <small>

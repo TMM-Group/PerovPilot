@@ -1,3 +1,4 @@
+import { isPotentialQuestion, potentialGuide, potentialSources } from './potentialSources.js'
 import { simulateDiode, metrics } from './analyst.js'
 
 export const initialDD = {
@@ -67,6 +68,7 @@ export function planLocal(input, lang = 'en') {
   const sweep = /thickness|厚度|膜厚|纳米|\bnm\b|\dnm/.test(q)
   let action = 'plan'
   if (/paper|literature|doi|文献|检索|论文|scholar/.test(q)) action = 'scholar'
+  else if (isPotentialQuestion(q)) action = 'atom'
   else if (sweep) action = 'sweep'
   else if (/poscar|eigenval|晶体|晶格|vasp|原子|\batom\b|dft/.test(q)) action = 'atom'
   else if (/csv|machine learning|模型训练|回归|拟合|机器学习|ridge|analyst|分析.*[j曲]|analy[sz]e/.test(q))
@@ -147,6 +149,26 @@ export function report(s) {
       ...(m.warnings || []),
     )
   if (s.parameters) lines.push('', '## Inputs', '', '```json', JSON.stringify(s.parameters, null, 2), '```')
+  if (s.kind === 'atom' && s.parameters) {
+    const entries = Array.isArray(s.parameters.files) ? s.parameters.files : [s.parameters]
+    const sources = new Map()
+    for (const entry of entries) {
+      if (!['nep89', 'nep', 'mace'].includes(entry?.engine)) continue
+      for (const [name, url, work] of potentialSources(entry.engine, entry.model_sha256, entry.task))
+        sources.set(url, '- [' + name + ' · ' + work + '](' + url + ')')
+    }
+    if (sources.size)
+      lines.push(
+        '',
+        '## ML potential references',
+        '',
+        'Verify imported metadata. Cite the actual checkpoint and training data. [Citation guide](' +
+          potentialGuide +
+          ')',
+        '',
+        ...sources.values(),
+      )
+  }
   if (s.kind === 'sweep')
     lines.push(
       '',

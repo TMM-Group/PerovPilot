@@ -405,7 +405,7 @@ export async function runAgents(ctx, request = requestTurn) {
     return response
   }
   signal?.throwIfAborted()
-  if (browser) model = t('Browser rules', '浏览器规则')
+  if (browser) model = t('Local rules', '本地规则')
   const plan = browser ? browserPlan(prompt, t) : (await ask('Planner')).args
   let tasks = plan.tasks
   emit({ role: 'Planner', round, tool: 'plan_study', ok: true, detail: plan.summary, evidence: { tasks } })

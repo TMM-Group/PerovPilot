@@ -40,6 +40,7 @@ import { scanStack, solveStack } from './stack.js'
 import { solveTandem } from './tandem.js'
 import { clearAtlas } from './atlas.js'
 import notices from '../THIRD_PARTY.md?raw'
+import { potentialCredits, potentialGuide } from './potentialSources.js'
 import license from '../LICENSE?raw'
 import './styles.css'
 import './shell.css'
@@ -54,8 +55,8 @@ function Help() {
       <h3>{t('How Pilot works', '如何使用科研助手')}</h3>
       <p>
         {t(
-          'Select Browser team to run a local, rule-based study or use Pilot chat for a question. Try “Compare 300, 500 and 700 nm” or “Search papers about stability”. Pilot searches Atlas, the local library and method notes. Auto mode sends harder questions and selected evidence to DeepSeek. Connect the optional Python service for model planning, tool calls and iterative review.',
-          '选择「浏览器协同」按内置规则分解任务，或选择「科研问答」提问，例如“比较 300、500 和 700 nm”或“检索稳定性论文”。优先检索 Atlas、本地文献和方法说明，自动模式将复杂问题及相关依据交给 DeepSeek。接入本机 Python 服务并选择服务商后，智能体将分解任务、调用工具，并根据复核意见迭代。',
+          'Choose Research Q&A or Agent team above the prompt. Use the menu beside Send to select Auto, Local library or a configured model for questions. The team uses local rules or a Python model. Try “Compare 300, 500 and 700 nm” or “Search papers about stability”. Pilot searches Atlas, the local library and method notes. Auto mode sends harder questions and selected evidence to DeepSeek. Connect the optional Python service for model planning, tool calls and iterative review.',
+          '点击输入框上方的「科研问答」或「智能体协同」。问答时可在发送键旁选择 Auto、本地知识库或已配置的模型。协同任务可使用本地规则或 Python 服务中的模型。例如“比较 300、500 和 700 nm”或“检索稳定性论文”。优先检索 Atlas、本地文献和方法说明，自动模式将复杂问题及相关依据交给 DeepSeek。接入本机 Python 服务并选择服务商后，智能体将分解任务、调用工具，并根据复核意见迭代。',
         )}
       </p>
       <h3>{agentName('Scholar', t)}</h3>
@@ -76,10 +77,13 @@ function Help() {
       <h3>{agentName('Atom', t)}</h3>
       <p>
         {t(
-          'Import structures and export images. Prepare VASP inputs, plot electronic or phonon spectra and estimate SLME. Check POTCAR, convergence, exchange-correlation and spin–orbit effects independently. No jobs are submitted.',
-          '导入结构后可导出图像或生成 VASP 输入草稿。在“结果可视化”绘制能带、态密度、声子谱和光学吸收，在“SLME 预测”中估算效率上限。请另行核对 POTCAR、收敛性、交换关联泛函与 SOC。平台不会提交计算任务。',
+          'Inspect structures, prepare VASP inputs, plot spectra and estimate SLME. Check POTCAR, convergence, exchange-correlation and spin–orbit effects. In ML potentials, NEP89 supports single points, fixed-cell relaxation and short molecular dynamics in your browser. Submitting external VASP, NEP or MACE jobs requires a configured local service and your confirmation.',
+          '导入结构后可导出图像或生成 VASP 输入草稿。在“结果可视化”绘制能带、态密度、声子谱和光学吸收，在“SLME 预测”中估算效率上限。请核对 POTCAR、收敛性、交换关联泛函与 SOC。浏览器可用 NEP89 做单点计算、固定晶胞优化和短时分子动力学。提交外部 VASP、NEP 或 MACE 作业需配置本机服务并由用户确认。',
         )}
       </p>
+      <a href={potentialGuide} target="_blank" rel="noreferrer">
+        {t('ML potentials, simulation methods & citations', '机器学习势、模拟方法与引用')} ↗
+      </a>
       <h3>{agentName('Device', t)}</h3>
       <p>
         {t(
@@ -170,16 +174,17 @@ function Credits() {
         ],
       ],
     ],
+    ...potentialCredits(t),
   ]
   const [copied, setCopied] = useState('')
   const [oops, setOops] = useState(false)
   const email = 'gtang@bit.edu.cn'
   const platform = 'https://tmm-group.github.io/PerovPilot-Web/'
   const acknowledgement = t(
-    'We acknowledge the use of PerovPilot (v0.9.0), an open-source multi-agent platform for perovskite solar cell research developed by TMM Group (' +
+    'We acknowledge the use of PerovPilot (v0.10.0), an open-source multi-agent platform for perovskite solar cell research developed by TMM Group (' +
       platform +
       ').',
-    '本研究使用了 TMM Group 开发的钙钛矿太阳能电池研究多智能体平台 PerovPilot（v0.9.0，' +
+    '本研究使用了 TMM Group 开发的钙钛矿太阳能电池研究多智能体平台 PerovPilot（v0.10.0，' +
       platform +
       '）。特此致谢。',
   )
@@ -215,8 +220,8 @@ function Credits() {
         <b>© 2026 TMM Group · MIT</b>
         <p>
           {t(
-            'You may use, modify and redistribute the code, including commercially. Keep the copyright and MIT notice. Papers, datasets, external software and model services retain their own terms.',
-            '项目代码采用 MIT 许可，允许使用、修改、商用与再分发，请保留版权和许可声明。论文、数据集、第三方软件及模型服务适用各自的使用条款。',
+            'You may use, modify and redistribute the code, including commercially. Keep the copyright and MIT notice. Third-party code, papers, datasets, model weights and services retain their own terms.',
+            '项目代码采用 MIT 许可，允许使用、修改、商用与再分发，请保留版权和许可声明。第三方代码、论文、数据集、模型权重和服务适用各自的使用条款。',
           )}
         </p>
         <p>
@@ -233,8 +238,8 @@ function Credits() {
         </div>
         <small>
           {t(
-            'Suggested wording for papers and presentations. Update the version to match your work.',
-            '论文或报告可参考以下写法，请按实际使用的版本调整。',
+            'Adjust the version for your work. For ML potentials, also cite the calculator, checkpoint and training data used.',
+            '请按实际使用的版本调整。用机器学习势计算时，另请引用所用计算器、模型权重及训练数据。',
           )}
         </small>
         <blockquote>{acknowledgement}</blockquote>
@@ -468,7 +473,7 @@ function Result({ s }) {
     </section>
   )
 }
-function Pilot() {
+function Pilot({ onBusy }) {
   const {
     t,
     visit,
@@ -539,6 +544,10 @@ function Pilot() {
     [busy, setBusy] = useState(false),
     [progress, setProgress] = useState([])
   const controller = useRef(null)
+  useEffect(() => {
+    onBusy(busy)
+    return () => onBusy(false)
+  }, [busy, onBusy])
   useEffect(() => () => controller.current?.abort(), [])
   useEffect(() => {
     setProgress([])
@@ -574,8 +583,8 @@ function Pilot() {
       if (explicitModel && (limitedToLocal(prompt) || (file && !share)))
         throw Error(
           t(
-            'Choose Browser team to keep local files and instructions on this device.',
-            '请选择「浏览器协同」，将本地文件和任务保留在设备上。',
+            'Select Local rules beside Send to keep the task and your files on this device.',
+            '请点击发送键旁的模型菜单，选择「本地规则」，在本机处理文件和任务。',
           ),
         )
       if (
@@ -878,6 +887,7 @@ const pages = {
 function App() {
   const [lang, langChange] = useState(() => readStore('lang', 'en')),
     t = (a, b) => (lang === 'zh' ? b : a)
+  const [pilotBusy, setPilotBusy] = useState(false)
   const [page, setPage] = useState('Pilot'),
     [session, setSession] = useState(0)
   const [projects, setProjects] = useState(() => readProjects(readStore('historyProjects', null)))
@@ -1180,6 +1190,7 @@ function App() {
     <Context.Provider value={content}>
       <Navigation
         {...{ page, titles, active, recents, select, reset, rename, remove, projects, organize }}
+        pilotBusy={pilotBusy}
         hasReport={!!turns.length || linked !== baseline}
         exportReport={() =>
           save(
@@ -1198,7 +1209,7 @@ function App() {
             </button>
           </div>
         )}
-        {ready && <Page key={page + session} />}
+        {ready && <Page key={page + session} onBusy={setPilotBusy} />}
       </Navigation>
     </Context.Provider>
   )

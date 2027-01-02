@@ -10,6 +10,7 @@ import { paperSummary } from './paperSummary.js'
 import { askPersonal, isPersonal } from './personalModel.js'
 import { cachedAtlas, syncAtlas, atlasURL, fetchAtlas } from './atlas.js'
 import { parseFilter, needsAtlas, atlasStats, complexQuestion, modelInput } from './retrieval.js'
+import { isPotentialQuestion } from './potentialSources.js'
 import { docMatches, guide, paperDocs } from './knowledge.js'
 import { readStore, writeStore } from './util.js'
 
@@ -58,7 +59,9 @@ export function route(q, plan, previous, force = false) {
     (library.test(q) || (needsAtlas(q, previous?.filter) && (!definition.test(q) || dataQuery.test(q))))
   )
     return 'chat'
-  if (/^(打开|前往|open|go to)\s*(atom|analyst|device|scholar|器件|文献|原子|数据)/i.test(q)) return 'open'
+  if (/^(打开|前往|open|go to)\s*(atom|analyst|device|scholar|器件|文献|原子|数据|晶体计算)/i.test(q))
+    return 'open'
+  if (isPotentialQuestion(q) && plan.action !== 'scholar') return 'chat'
   if (
     previous?.simulation &&
     !complexQuestion(q) &&
@@ -116,8 +119,8 @@ export async function respond({
   const online = !privateQuery && wantsOnline(question, previous)
   const local = t('Local search', '本地检索')
   const offline = t(
-    'Online search is off. Choose Automatic or a personal key in Settings.',
-    '联网检索已关闭。可在设置中选择“自动”或启用个人密钥。',
+    'Online search is off. Select Auto or a configured model beside Send.',
+    '联网检索已关闭。可在发送键旁选择 Auto 或已配置的模型。',
   )
   const search = async (filter, gap = '', explicit = false) => {
     if (!model)
@@ -165,8 +168,10 @@ export async function respond({
     !/p[- ]?i[- ]?n|n[- ]?i[- ]?p|[12]\d{3}|认证|超过|大于|低于|[<>]|室内|pce|voc|jsc|[A-Z][a-z]?\d|基于|收录了多少.*曲线/i.test(
       question,
     )
-  const lookup = !attached && (library.test(question) || overview)
+  const potential = isPotentialQuestion(question) && !/\batlas\b|器件数据库/i.test(question)
+  const lookup = !attached && !potential && (library.test(question) || overview)
   const atlas =
+    !potential &&
     !lookup &&
     (!complex || scopedData(question) || dataQuery.test(question)) &&
     !attached &&

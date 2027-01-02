@@ -1,5 +1,6 @@
 // Explicit, deterministic workflows. The browser planner cannot fall through to chat,
 // sync a dataset, read the local full-text index or launch an external solver.
+import { isPotentialQuestion } from './potentialSources.js'
 import { planLocal, thicknessSeries } from './pilot.js'
 
 export function browserExamples(lang = 'en') {
@@ -33,14 +34,15 @@ export function browserPlan(prompt, t) {
     throw Error(t('Enter one search term up to 160 characters.', '请指定一个不超过 160 字的检索词。'))
   const goal = match ? q.slice(0, match.index) + ' ' + q.slice(match.index + match[0].length) : q
   if (
-    /\b(?:vasp|dft|qe|gpumd|lammps|slme|neb|soc|scf|md|aimd|nep|mace|gpu)\b|力场|提交任务|能带|态密度|结构弛豫|计算带隙|band ?structure|ab initio/i.test(
+    isPotentialQuestion(goal) ||
+    /\b(?:vasp|dft|qe|lammps|slme|neb|soc|scf|gpu)\b|提交任务|能带|态密度|结构弛豫|计算带隙|band ?structure|ab initio/i.test(
       goal,
     )
   )
     throw Error(
       t(
         'Use Atom for electronic structure or force-field jobs. This team cannot submit jobs.',
-        '电子结构和力场任务请进入「晶体计算」。浏览器协同不会提交计算作业。',
+        '电子结构和力场任务请进入「晶体计算」。智能体协同不会提交计算作业。',
       ),
     )
 
@@ -181,12 +183,12 @@ export function browserPlan(prompt, t) {
   if (!tasks.length || tasks.length > 7)
     throw Error(
       t(
-        'Try a browser team example or split the request into smaller studies.',
-        '请试用浏览器协同示例，或将问题拆成更小的研究任务。',
+        'Try a four-agent example or split the request into smaller studies.',
+        '请试用智能体协同示例，或将问题拆成更小的研究任务。',
       ),
     )
   return {
-    summary: t('Browser rules · ', '浏览器规则 · ') + tasks.map(({ agent }) => agent).join(' → '),
+    summary: t('Local rules · ', '本地规则 · ') + tasks.map(({ agent }) => agent).join(' → '),
     tasks,
   }
 }

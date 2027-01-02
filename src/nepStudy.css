@@ -1,0 +1,94 @@
+.nep-study .nep-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.nep-fields > div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 8px;
+}
+.nep-study .nep-source {
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  gap: 5px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.nep-study .nep-source .link,
+.nep-study .link {
+  font-size: 13px;
+  min-height: 25px;
+  padding: 0;
+}
+.nep-study .nep-source a {
+  white-space: nowrap;
+}
+.nep-study .nep-source .inline {
+  gap: 6px;
+}
+.nep-study .nep-source .inline svg,
+.nep-study .nep-ok {
+  color: var(--green);
+}
+.nep-study .nep-warning {
+  color: var(--warn-ink);
+}
+.nep-study .nep-exports {
+  justify-content: flex-start;
+  gap: 7px;
+}
+.nep-study .nep-exports button {
+  padding: 6px 11px;
+  font-size: 13px;
+  min-height: 34px;
+}
+.nep-study .nep-variable {
+  align-self: flex-end;
+  width: auto;
+  font-size: 13px;
+  min-height: 32px;
+  padding-block: 4px;
+}
+.nep-study .nep-force-list {
+  overflow: auto;
+  max-height: 285px;
+}
+.nep-study .nep-force-list table {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  width: 100%;
+}
+.nep-study .nep-force-list :is(th, td) {
+  padding: 8px 6px;
+  text-align: right;
+}
+.nep-study .nep-force-list :is(th, td):first-child {
+  text-align: left;
+}
+.nep-study .nep-force-list thead {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.nep-study :is(.card, label, input, select) {
+  min-width: 0;
+}
+.nep-study .atom-view:not(:fullscreen) .atom-scene {
+  height: clamp(275px, 31cqw, 415px);
+  min-height: 0;
+}
+.nep-study .atom-metrics dd {
+  overflow-wrap: anywhere;
+}
+.nep-study .row {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.nep-study .nep-source [hidden] {
+  display: none;
+}

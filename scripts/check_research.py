@@ -39,6 +39,10 @@ def check(browser):
         assert not page.get_by_role('alert').count()
 
     page.goto(BUNDLE.as_uri())
+    assert page.locator('.prompt .model-trigger').inner_text() == 'Local library'
+    repo = page.locator('header').get_by_role('link', name='GitHub')
+    assert repo.get_attribute('href') == 'https://github.com/TMM-Group/PerovPilot'
+    assert repo.get_attribute('target') == '_blank' and 'noreferrer' in repo.get_attribute('rel')
     click('Try the four-agent study')
     study()
     with page.expect_download() as downloaded:
@@ -47,15 +51,36 @@ def check(browser):
     for term in ['inspect_structure', 'search_papers', 'sweep', 'compare_pce', 'review_study']:
         assert term in report
     page.goto(HOST)
+    picker = page.locator('.prompt .model-trigger')
+    assert picker.inner_text() == 'Auto'
+    assert 'DeepSeek' in page.locator('.engine-hint').inner_text()
+    picker.press('ArrowDown')
+    page.keyboard.press('ArrowDown')
+    page.keyboard.press('Enter')
+    assert picker.inner_text() == 'Local library'
+    page.reload()
+    assert picker.inner_text() == 'Local library'
+    picker.click()
+    page.get_by_role('menuitemradio').get_by_text('Auto', exact=True).click()
+    click('Agent team')
+    assert picker.inner_text() == 'Local rules'
+    click('Research Q&A')
+    assert picker.inner_text() == 'Auto'
     click('Try the four-agent study')
     study()
     page.reload()
     study()
     snapshot = page.evaluate("JSON.stringify(localStorage)")
-    click('Temporary mode')
+    click('Temporary chat')
     page.wait_for_url(HOST + '?temporary=1')
     page.locator('.intro').wait_for()
     assert not page.locator('.recent-open').count()
+    assert page.locator('header .session-action').get_attribute('aria-pressed') == 'true'
+    assert picker.inner_text() == 'Local library'
+    picker.click()
+    assert page.get_by_role('menuitemradio').count() == 1
+    assert not page.get_by_role('menuitem').count()
+    page.keyboard.press('Escape')
     click('中文')
     click('体验四智能体协同')
     study()
@@ -66,10 +91,59 @@ def check(browser):
     page.locator('.intro').wait_for()
     assert not page.locator('.chat-turn,.recent-open').count()
     assert page.evaluate("JSON.stringify(localStorage)") == snapshot
-    click('Exit temporary mode')
+    click('Exit temporary chat')
     page.wait_for_url(HOST)
     study()
     assert page.locator('.chat-turn').count() == 1
+    assert not unexpected, unexpected
+    assert not errors, errors
+    page.close()
+
+    # A configured chat endpoint gets Q&A only. The local team stays on device.
+    page = browser.new_page(viewport={'width': 320, 'height': 700})
+    page.set_default_timeout(6500)
+    page.on('pageerror', lambda exc: errors.append(str(exc)))
+    page.route('**/*', offline)
+    requests = []
+
+    def answer(route):
+        requests.append(route.request.post_data_json['model'])
+        assert route.request.headers['authorization'] == 'Bearer test-only-credential'
+        route.fulfill(json={'choices': [{'message': {'content': 'Test model response'}}]},
+                      headers={'Access-Control-Allow-Origin': '*'})
+
+    page.route('https://model.example.test/v1/chat/completions', answer)
+    page.goto(HOST)
+    question = 'How does nonradiative recombination affect voltage in tin perovskites?'
+    prompt = page.locator('.prompt textarea')
+    prompt.fill(question)
+    picker = page.locator('.prompt .model-trigger')
+    picker.click()
+    page.get_by_role('menuitem', name='Model settings').click()
+    dialog = page.get_by_role('dialog')
+    dialog.locator('.compatible-form input[type=url]').fill('https://model.example.test/v1')
+    dialog.get_by_label('Custom API Key', exact=True).fill('test-only-credential')
+    dialog.get_by_label('Custom API model', exact=True).fill('lab-model')
+    click('Apply settings')
+    dialog.get_by_role('button', name='Close', exact=True).click()
+    assert picker.inner_text() == 'lab-model' and prompt.input_value() == question
+    click('Agent team')
+    assert picker.inner_text() == 'Local rules'
+    click('Research Q&A')
+    picker.click()
+    menu = page.get_by_role('menu')
+    assert menu.evaluate('el => el.getBoundingClientRect().left >= 0 && el.getBoundingClientRect().right <= innerWidth')
+    menu.get_by_text('Local library', exact=True).click()
+    click('Send')
+    page.locator('.chat-turn').last.wait_for()
+    assert not requests
+    picker.click()
+    menu.get_by_text('lab-model', exact=True).click()
+    prompt.fill(question)
+    click('Send')
+    page.get_by_text('Test model response', exact=True).first.wait_for()
+    assert requests == ['lab-model']
+    assert 'test-only-credential' not in page.evaluate('JSON.stringify(localStorage)')
     assert not unexpected, unexpected
     assert not errors, errors
     page.close()

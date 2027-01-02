@@ -1,4 +1,4 @@
-# Front-end dependency notices
+# Third-party notices
 
 ## react 19.2.3
 
@@ -629,6 +629,8 @@ SOFTWARE.
 
 ### Phonon Studio
 
+PerovPilot adapts the [NEP4 energy evaluator](https://github.com/TMM-Group/Phonon-Studio/blob/10f02f4a82be25a4eb0529d225d38f6160c5cf52/src/nep89.js) in [src/nep89.js](src/nep89.js) and adds analytical forces. The BSD-3-Clause license below covers the original evaluator as well as the radius table. Thanks to TMM Group and Phonon Studio contributors.
+
 PerovPilot uses the 53-element covalent radius table in [src/bonds.js](https://github.com/TMM-Group/Phonon-Studio/blob/95a9667b0d9c0c275f404f45784c75c63c87db1e/src/bonds.js#L1-L57). The radius data refer to [Cordero et al., Covalent radii revisited (2008)](https://doi.org/10.1039/B801115J). [Source license](https://github.com/TMM-Group/Phonon-Studio/blob/95a9667b0d9c0c275f404f45784c75c63c87db1e/LICENSE).
 
 ```text
@@ -669,3 +671,36 @@ The categorical mode uses the eight RGB values from Masataka Okabe and Kei Itoâ€
 ## Curve digitization
 
 PerovPilot uses the bundled Mozilla PDF.js reader and a local implementation of axis calibration and curve tracing. The [method notes](docs/curve-digitization.md) distinguish the implemented algorithms from related research.
+
+## Atom simulations and external models
+
+- **NEP89** by T. Liang, K. Xu, E. Lindgren and co-authors, [model paper](https://doi.org/10.1038/s43588-026-01009-6). [Supporting data and demonstrations](https://doi.org/10.5281/zenodo.19536370) carry [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Atom loads the unmodified [20250409 weights from GPUMD v4.9](https://github.com/brucefan1983/GPUMD/blob/v4.9/potentials/nep/nep89_20250409/nep89_20250409.txt) separately on request or reads a user-provided copy. No GPUMD binary or pretrained weights ship in this distribution.
+- **Mass data.** Numerical atomic masses for the 89 elements follow [ASE 3.30.0](https://pypi.org/project/ase/3.30.0/) and the [ASE mass conventions](https://docs.ase-lib.org/ase/data.html), based on [Meija et al., IUPAC (2016)](https://doi.org/10.1515/pac-2015-0305).
+- **Optional local software.** The lab installs [ASE](https://pypi.org/project/ase/) (LGPL-2.1-or-later), [Calorine](https://pypi.org/project/calorine/) (MPL-2.0), [MACE](https://github.com/ACEsuit/mace#license) (MIT) and [PyTorch](https://github.com/pytorch/pytorch/blob/main/LICENSE) as needed. GPUMD's [v4.9 software](https://github.com/brucefan1983/GPUMD/tree/v4.9) and [v5.9.1 source](https://github.com/brucefan1983/GPUMD/tree/11ba6fbdb4d71b2cdb351b39972fa057521585b3) have release-specific licenses. VASP and POTCAR files require the user's own authorization.
+- **Attribution.** See [methods and citations](docs/ml-potentials.md) for the GPUMD, NEP, NEP4, NEPâ€“ZBL, Calorine, ASE, MACE, PyTorch, L-BFGS and velocity Verlet papers. Cite and check terms for each checkpoint separately. The PerovPilot MIT license does not grant rights to third-party weights or training data.
+
+## GitHub Octicons
+
+The repository link uses [mark-github-24](https://github.com/primer/octicons/blob/main/icons/mark-github-24.svg) from Primer Octicons.
+
+MIT License
+
+Copyright (c) 2026 GitHub Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -272,7 +272,7 @@
   flex: none;
   width: var(--dialog);
   margin: auto;
-  padding: 12px 0 max(24px, env(safe-area-inset-bottom));
+  padding: 12px 0 max(12px, env(safe-area-inset-bottom));
   background: var(--panel);
 }
 .prompt {
@@ -295,12 +295,14 @@
 }
 .prompt .write-line {
   display: flex;
+  position: relative;
   gap: 10px;
   align-items: flex-end;
   min-height: 36px;
 }
 .prompt .write-line textarea {
   resize: none;
+  min-width: 0;
   display: block;
   background: transparent;
   font-family: var(--sans);
@@ -329,15 +331,14 @@
   min-height: 0;
 }
 .prompt button.send {
-  background: #058670;
-  color: #fff;
+  background: var(--cta);
+  color: var(--on-cta);
 }
 .prompt button.send:disabled {
-  background: #71ae9f;
-  opacity: 0.86;
+  opacity: 0.55;
 }
 .prompt button.send:hover:not(:disabled) {
-  background: #05624f;
+  background: var(--cta-hover);
 }
 .prompt .file-chip {
   display: flex;
@@ -360,7 +361,7 @@
   position: absolute;
   display: grid;
   place-items: center;
-  bottom: 105px;
+  bottom: calc(100% - 2px);
   left: 50%;
   transform: translateX(-50%);
   border: 1px solid var(--line);
@@ -412,11 +413,8 @@
   .prompt {
     padding: 6px 8px;
   }
-  .write-line {
+  .prompt .write-line {
     gap: 6px;
-  }
-  .to-bottom {
-    bottom: 86px;
   }
 }
 .answer-label {
@@ -509,11 +507,7 @@
 
 .team-links,
 .team-links a,
-.research-tools,
-.session-settings h3,
-.research-tools button,
-button.session-action,
-.mode-control {
+.session-settings h3 {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -543,78 +537,171 @@ button.session-action,
 .intro .team-intro + .prompts {
   margin-top: 2px;
 }
-.research-tools {
-  margin: 0 2px 8px;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-}
-.mode-control {
-  background: var(--surface);
-  color: var(--soft-ink);
-  gap: 0;
+.composer {
   position: relative;
-  border: 1px solid var(--line);
-  border-radius: 9px;
+}
+.research-tools {
+  display: flex;
+  width: fit-content;
+  margin: 0 auto 12px;
+  padding: 4px;
+  gap: 2px;
+  background: var(--neutral);
+  border-radius: 99px;
+}
+.research-tools button {
+  min-height: 34px;
+  padding: 6px 16px;
+  flex: 1 0 max-content;
+  color: var(--dim);
+  gap: 7px;
+  background: transparent;
+  border: none;
+  border-radius: 99px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.research-tools button:hover:not(:disabled) {
+  color: var(--green);
+}
+.research-tools button[aria-pressed='true'] {
+  background: var(--panel);
+  box-shadow:
+    0 1px 4px #0a24321c,
+    0 0 0 1px #0a243208;
+  font-weight: 600;
+  color: var(--green);
+}
+:root[data-theme='dark'] .research-tools button[aria-pressed='true'] {
+  background: var(--active-bg);
+}
+.engine-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 8px;
+  color: var(--dim);
+  font-size: 12px;
+  text-align: center;
+}
+.model-picker {
+  flex: none;
+  position: relative;
+  align-self: flex-end;
+  margin-bottom: 1px;
+}
+.model-trigger {
+  background: var(--surface);
+  border: 0;
+  border-radius: 20px;
+  padding: 6px 10px;
+  font-size: 13px;
+  min-height: 34px;
+  color: var(--soft-ink);
+  gap: 6px;
+}
+.model-trigger span {
+  max-width: min(19vw, 180px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   overflow: hidden;
 }
-.mode-control:not([data-mode='chat']),
-.temp-flag {
+.model-trigger[aria-expanded='true'],
+.model-trigger:hover:not(:disabled) {
+  background: var(--active-bg);
   color: var(--green);
-  border-color: var(--accent-line);
-  background: var(--teal-surface);
 }
-.mode-control svg {
-  pointer-events: none;
-  position: absolute;
-  left: 9px;
+.model-trigger[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
 }
-.mode-control svg:last-child {
-  right: 7px;
-  left: auto;
-}
-.mode-control select {
-  color: inherit;
-  width: auto;
-  appearance: none;
-  font-weight: 550;
-  background: transparent;
-  min-height: 32px;
-  border: 0;
-  font-size: 13px;
-  padding: 4px 25px 4px 30px;
-  cursor: pointer;
-}
-.mode-control:focus-within {
-  outline: 2px solid var(--green);
-}
-.mode-control option {
+.model-menu {
   background: var(--panel);
   color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 26px #081f3220;
+  border-radius: 17px;
+  padding: 6px;
+  position: absolute;
+  bottom: calc(100% + 12px);
+  right: 0;
+  z-index: 2;
+  width: min(320px, calc(100vw - 48px));
+  max-height: min(58vh, 420px);
+  max-height: min(58dvh, 420px);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
-.research-tools button,
-button.session-action {
-  min-height: 32px;
+.model-menu button,
+.model-menu a {
+  display: flex;
+  width: 100%;
   border: 0;
-  font-size: 12.5px;
-  font-weight: 450;
-  color: var(--dim);
-  background: transparent;
-  padding: 4px;
-}
-.research-tools button:hover:not(:disabled),
-button.session-action:hover:not(:disabled) {
-  color: var(--green);
-  background: var(--neutral);
-}
-.research-tools .session-action {
-  margin-left: auto;
-}
-.temp-flag {
-  border-radius: 6px;
-  font-size: 12px;
+  padding: 9px 10px;
+  border-radius: 11px;
+  gap: 11px;
+  font-size: 14px;
   font-weight: 500;
-  padding: 3px 7px;
-  white-space: nowrap;
+  text-align: left;
+  justify-content: flex-start;
+}
+.model-menu [role='menuitemradio'][aria-checked='true'] {
+  background: var(--teal-surface);
+  color: var(--green);
+}
+.model-menu :is(button, a):focus-visible {
+  outline-offset: -1px;
+  outline-width: 2px;
+}
+.model-menu span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.model-menu small,
+.model-menu p {
+  display: block;
+  margin-top: 2px;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.model-menu p {
+  padding: 8px 10px;
+}
+.model-menu [role='menuitem'] {
+  color: var(--soft-ink);
+  margin-top: 5px;
+  min-height: 40px;
+}
+.model-menu [role='menuitem']:hover {
+  background: var(--neutral);
+  text-decoration: none;
+}
+.model-settings {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 0;
+  border-radius: 16px;
+  width: min(920px, 94vw);
+  max-height: 90dvh;
+  overscroll-behavior: contain;
+}
+.model-settings::backdrop {
+  background: #081f325a;
+}
+.model-settings > .row {
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.model-settings .connection-card {
+  border: 0;
+  box-shadow: none;
 }
 .session-settings h3 svg {
   color: var(--green);
@@ -647,46 +734,63 @@ button.session-action:hover:not(:disabled) {
   color: var(--violet);
 }
 @media (max-width: 570px) {
-  .research-tools {
-    gap: 3px;
-    margin-left: 0;
-    margin-right: 0;
-  }
-  .research-tools button {
-    font-size: 11.5px;
-    gap: 3px;
-  }
-  .research-tools .session-action span {
-    display: none;
-  }
-  .research-tools .session-action {
-    width: 30px;
-    justify-content: center;
-  }
-  .mode-control select {
-    font-size: 12px;
-    padding: 4px 19px 4px 23px;
-  }
-  .mode-control svg {
-    left: 5px;
-  }
-  .mode-control svg:last-child {
-    right: 4px;
-  }
-  .engine-hint svg {
-    display: none;
-  }
   .team-links {
     gap: 3px 12px;
   }
-}
-@media (max-width: 390px) {
-  .research-tools .engine-hint {
-    flex: 1;
-    text-align: left;
-    line-height: 1.15;
+  .research-tools {
+    margin-bottom: 9px;
   }
-  .app-header:has(.temp-flag) h1 {
+  .research-tools button {
+    font-size: 13px;
+    padding: 6px 12px;
+    gap: 6px;
+  }
+  .engine-hint {
+    font-size: 11px;
+    margin-top: 6px;
+  }
+  .model-picker {
+    position: static;
+  }
+  .model-trigger {
+    font-size: 12.5px;
+    gap: 3px;
+    padding: 5px 8px;
+  }
+  .model-trigger span {
+    max-width: min(25vw, 115px);
+  }
+  .model-trigger > svg:first-child {
     display: none;
   }
+  .model-menu {
+    bottom: 46px;
+  }
+}
+@media (max-width: 420px) {
+  .prompt .write-line {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .prompt .write-line textarea {
+    flex: 1 0 100%;
+    order: -1;
+    margin-bottom: 0;
+    padding: 5px 7px;
+  }
+  .prompt .write-line .model-picker {
+    margin-left: auto;
+  }
+  .model-trigger span {
+    max-width: min(44vw, 148px);
+  }
+  .model-trigger > svg:first-child {
+    display: block;
+  }
+}
+.scroll-anchor {
+  position: relative;
+  height: 0;
+  flex: none;
 }

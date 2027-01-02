@@ -1,6 +1,7 @@
 // Compact bilingual answers are also evidence for free-form follow-ups.
 // Each entry is scoped to the corresponding PerovPilot module.
 import { paperSummary } from './paperSummary.js'
+import { isPotentialQuestion, potentialGuide } from './potentialSources.js'
 import { rankDocs, numerical } from './retrieval.js'
 const cards = [
   [
@@ -77,6 +78,17 @@ const cards = [
   ],
 ]
 export function guide(q, lang) {
+  if (isPotentialQuestion(q)) {
+    return {
+      title: lang === 'zh' ? '晶体计算 · 机器学习势与引用' : 'Atom · ML potentials & citations',
+      page: 'Atom',
+      url: potentialGuide,
+      text:
+        lang === 'zh'
+          ? '进入「晶体计算 → VASP 与机器学习势 → 机器学习势」。浏览器可用 NEP89（Liang 等，2026）对不超过 96 个原子的周期晶胞做单点能与力、固定晶胞结构优化或短时 NVE 分子动力学。校验权重后在本机计算。配置 Python 后可用自己的 NEP 或 MACE 势做单点计算。请核对适用范围、收敛性及能量漂移，引用实际模型及训练数据。'
+          : 'In Atom → VASP & ML potentials → ML potentials, load NEP89 (Liang et al., 2026) for energy and forces, fixed-cell relaxation or short NVE molecular dynamics in periodic cells of up to 96 atoms. Local Python profiles also support single points with your own NEP or MACE checkpoints. Check model coverage, convergence and energy drift. Cite the actual model and training data.',
+    }
+  }
   const item = cards.find(([, re]) => re.test(q))
   return item && { title: item[0], text: item[lang === 'zh' ? 3 : 2], page: item[0] }
 }

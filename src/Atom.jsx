@@ -17,6 +17,7 @@ import { displayFormula } from './atomStructures.js'
 import { inputZip } from './atomZip.js'
 import AtomResults from './AtomResults.jsx'
 import AtomJobs from './AtomJobs.jsx'
+import BrowserPotential from './BrowserPotential.jsx'
 import AtomCrystal from './AtomCrystal.jsx'
 import './atom.css'
 
@@ -101,8 +102,11 @@ function InputFiles({ files }) {
   )
 }
 
-function Inputs({ cell, text, source, next, active, optics, ml, setML, onOpen }) {
-  const { t, record } = usePP()
+function Inputs({ cell, text, source, next, active, optics, ml, setML, onOpen, useGeometry }) {
+  const { t, record, api } = usePP()
+  const [backend, setBackend] = useState(() =>
+    api.compute?.profiles?.some((p) => p.engine === 'mace' || p.engine === 'nep') ? 'local' : 'browser',
+  )
   const demo = text === examplePOSCAR
   const [settings, change] = useState({
     mode: 'static',
@@ -164,17 +168,34 @@ function Inputs({ cell, text, source, next, active, optics, ml, setML, onOpen })
   }
   const files = !ml && draft?.text === text && draft.files
   const preview = React.useMemo(() => active && cell && { POSCAR: directPOSCAR(cell) }, [active, cell])
+  const engines = (locked = false) => (
+    <>
+      <div className="atom-tabs atom-engines">
+        <button disabled={locked} aria-pressed={!ml} onClick={() => setML(false)}>
+          VASP
+        </button>
+        <button disabled={locked} aria-pressed={ml} onClick={() => setML(true)}>
+          {t('ML potentials', '机器学习势')}
+        </button>
+      </div>
+
+      {ml && (
+        <label>
+          {t('Potential and runtime', '模型与运行环境')}
+          <select disabled={locked} value={backend} onChange={(e) => setBackend(e.target.value)}>
+            <option value="browser">{t('NEP89 · In browser', 'NEP89 · 浏览器计算')}</option>
+            <option value="local">{t('NEP / MACE · Local Python', 'NEP / MACE · 本机 Python')}</option>
+          </select>
+        </label>
+      )}
+    </>
+  )
+  if (ml && cell && backend === 'browser')
+    return <BrowserPotential {...{ cell, engines, active, useGeometry, onOpen }} />
   return (
     <div className="split atom-inputs">
       <section className="card flow">
-        <div className="atom-tabs atom-engines">
-          <button aria-pressed={!ml} onClick={() => setML(false)}>
-            VASP
-          </button>
-          <button aria-pressed={ml} onClick={() => setML(true)}>
-            {t('ML potentials', '机器学习势')}
-          </button>
-        </div>
+        {engines()}
         {ml ? (
           <>
             <h3>{t('Single-point energy & forces', '单点能与原子受力')}</h3>
@@ -593,6 +614,10 @@ export default function Atom() {
             optics={optics}
             ml={ml}
             setML={setML}
+            useGeometry={(next, show) => {
+              load(next)
+              if (show) setStage(0)
+            }}
             onOpen={(file) => {
               if (file.name === 'CONTCAR') {
                 setStage(0)

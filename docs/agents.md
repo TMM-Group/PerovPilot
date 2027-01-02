@@ -4,15 +4,17 @@
 
 ## Choose a research mode
 
+Use **Research Q&A** or **Agent team** above the prompt. The menu beside Send changes with the mode. On the hosted site, the initial answer setting is **Auto**. Choose **Local library** or **Model settings** to switch to local retrieval or add a personal model. The offline file, localhost and temporary chats start locally. Personal chat credentials are separate from the Python models available for planning.
+
 | Mode | Who selects the tasks? | What you need |
 | --- | --- | --- |
-| **Pilot chat** | The chat router answers questions and can run supported calculations. With a Python provider selected, it can delegate computational requests to the model team. | A browser. The public site offers limited hosted Q&A. |
-| **Browser team** | Local rules turn supported requests into ordered tool calls and check the results. | A browser. No account, key, Python service or model calls. |
-| **Model team** | A configured model plans the study, selects tools for each role and reviews the evidence. | The local Python service and a configured model with native tool calling. The model endpoint may be local or remote. |
+| **Research Q&A** | The chat router answers questions and can run supported calculations. With a Python provider selected, it can delegate computational requests to the model team. | A browser. The public site offers limited hosted Q&A. |
+| **Agent team → Local rules** | Local rules turn supported requests into ordered tool calls and check the results. | A browser. No account, key, Python service or model calls. |
+| **Agent team → Python model** | A configured model plans the study, selects tools for each role and reviews the evidence. | The local Python service and a configured model with native tool calling. The model endpoint may be local or remote. |
 
-## Browser team
+## Agent team with local rules
 
-1. Start a new chat. Click **Try the four-agent study**, or choose **Browser team** above the message box and enter `Inspect the example POSCAR, find “perovskite” papers and compare 400 and 600 nm devices.`
+1. Start a new chat. Click **Try the four-agent study**, or select **Agent team** and **Local rules** and enter `Inspect the example POSCAR, find “perovskite” papers and compare 400 and 600 nm devices.`
 2. Inspect the plan and numbered results. **Atom** reads a built-in, unrelaxed CsPbI₃ example. **Scholar** searches bibliographic records already in the browser. **Device** solves the current single-absorber model at the requested thicknesses. **Analyst** ranks the PCE values returned by Device. The crystal exercise and paper search do not set electrical parameters. You can repeat the example offline using the downloaded HTML.
 3. Under **Agent activity**, open **Tool evidence** for the Analyst step. Its `depends_on` IDs point back to the actual calculations. Compare the ranking to the simulated curves. Export the report for a permanent record.
 
@@ -24,7 +26,7 @@ The browser planner recognizes a limited set of phrases and runs up to seven too
 
 ## History on shared computers
 
-Anyone who can open the same browser profile can access its saved conversations. A project folder organizes history without restricting access. Use separate OS or browser profiles for different researchers. **Temporary mode** reloads the page, hides saved data and keeps new work in memory. It disables Pilot model calls and the Python connection. Refreshing or exiting discards the temporary results. Explicit downloads, searches and synchronization may still use the network. Temporary mode does not erase earlier history, exported files, jobs or information already sent to a service.
+Anyone who can open the same browser profile can access its saved conversations. A project folder organizes history without restricting access. Use separate OS or browser profiles for different researchers. **Temporary chat** reloads the page, hides saved data and keeps new work in memory. It disables Pilot model calls and the Python connection. Refreshing or exiting discards the temporary results. Explicit downloads, searches and synchronization may still use the network. Temporary chat does not erase earlier history, exported files, jobs or information already sent to a service.
 
 ## Hosted Pilot
 
@@ -33,7 +35,7 @@ The public GitHub Pages build defaults to **Automatic** (local knowledge, then D
 - The browser identifies structured Atlas questions and carries filters into follow-ups. PCE comparisons normally require AM 1.5, 100 mW/cm² and explicit single-cell status. Ask for indoor light or all illumination to change this. NOMAD and PERLA source requests can include unknown conditions, displayed in the answer. Check filters, missing values and DOI links before drawing conclusions. Counts refer to devices. Multiple devices can share a DOI. The app shows the snapshot date. Use Analyst to refresh it.
 - Supported filters include publication year, p-i-n or n-i-p, common material labels, dataset, certified-only status and a numeric threshold. Supported metrics are PCE, Voc, Jsc, FF, reported T80 and optical gap. Unrecognized constraints can be omitted. The displayed filter text defines the actual sample. For arbitrary queries use the source dataset.
 - Method notes are indexed at build time from the module guides. At query time, Pilot ranks text with English tokens, Chinese character pairs, inverse document frequency and a title boost. It retrieves relevant paper entries, method passages and study summaries. No weights are trained on the library. Answers use this evidence or local calculations first. The router selects the model automatically for harder questions. Each answer identifies its source.
-- The question, up to five approved short exchanges and six short evidence items are sent only when needed. User-provided local evidence and turns marked private are excluded by default. With explicit sharing, excerpts can include paper titles, abstracts, extracted values, filenames and study results. Text pasted in a question can always be sent. Use browser-only mode for confidential work. The app renders text, basic emphasis and tables. Check references independently.
+- The question, up to five approved short exchanges and six short evidence items are sent only when needed. User-provided local evidence and turns marked private are excluded by default. With explicit sharing, excerpts can include paper titles, abstracts, extracted values, filenames and study results. Text pasted in a question can always be sent. Use Local library for confidential work. The app renders text, basic emphasis and tables. Check references independently.
 - [Gateway code](../gateway/index.js) runs separately from the static site. It accepts bounded chat requests, selects only DeepSeek Flash and limits generated output to 900 tokens. It keeps daily counters in a D1 table using a day-specific digest of a random browser identifier. No messages or files are written to that table. The upstream provider processes the selected content under its own policy. For fresh or insufficiently covered questions, the app can set the optional boolean `search`. The gateway then enables [DeepSeek’s native web search tool](https://api-docs.deepseek.com/guides/web_tools/) on the same request. The service accepts no user-supplied tools or endpoints. Search context can increase provider token usage.
 - The public policy is 100 requests per day globally and 10 per browser with at least 1.5 seconds between calls. A reservation is charged before contacting the model, including failed attempts. The day changes at midnight in Beijing. Clearing browser storage or switching devices changes the visitor identifier. Origin checks and browser IDs cannot authenticate people. The database enforces the global ceiling. Local operations remain available.
 - For a separate deployment, bind a database as `DB`, apply [the migration](../gateway/0000_limits.sql) and configure `DEEPSEEK_API_KEY`, `DAILY_CAP` and `VISITOR_CAP` in the server environment. Adjust the fixed allowed origin, frontend URL and hosted route in your fork. Do not put secrets in Vite variables or static files. A separate deployment has its own budget.
@@ -43,7 +45,7 @@ The public GitHub Pages build defaults to **Automatic** (local knowledge, then D
 - A request for the latest reports, for example **2026年目前为止最新的报道**, takes priority over the prior Atlas date filter. It retains the relevant device architectures and metric. The scientific scope of a follow-up may be added to the model prompt. Empty, missing and unavailable Atlas results are distinguished from a valid measured zero. Explicit Atlas queries remain database-specific. Empty global queries may trigger an online search. A small literature sample cannot establish population medians or a world record.
 - **Web search** requires source URLs in provider metadata. Turning on a tool does not prove it ran. The model chooses whether to use it. PerovPilot displays associated links and available dates, stores them with the chat and includes them in the Markdown export. Verify specific claims in the primary paper. The displayed retrieval date is separate from the source date.
 - DeepSeek Flash supports the native search route on the public gateway, with personal credentials or with Python. If native web citations are missing on a publication request, Pilot can retrieve a small sample of recent papers directly from Europe PMC. Kimi and models without native DeepSeek search can use these papers as input. **Europe PMC** identifies this narrower search. Only predefined public terms, architectures and a bounded year are sent to the index. Search excludes private turns and uploaded excerpts even if local summary sharing is enabled. Keep private text out of typed prompts.
-- Choose **Local only** to disable model calls and this automatic research search. Remote Atlas sync and manually initiated online tools remain separate. When no online source can be verified for a current claim, the app reports the limitation.
+- Choose **Local library** to disable model calls and this automatic research search. Remote Atlas sync and manually initiated online tools remain separate. When no online source can be verified for a current claim, the app reports the limitation.
 
 ## Personal keys for browser chat
 
@@ -62,7 +64,7 @@ The optional Python service supports multi-step model orchestration with a perso
 1. Extract the release ZIP. For a source checkout, build with `npm ci` and `npm run build`. Install the Python dependencies as described in the [server guide](server.md).
 2. Run `start-local.cmd` on Windows or `python -m perovpilot.start` inside the prepared Python environment. Choose DeepSeek, Kimi or both. Enter your own API key at the hidden terminal prompt. You can also use environment variables and `python -m perovpilot.server`.
 3. Open [PerovPilot locally](http://127.0.0.1:8765/) and select a provider in **Settings**. The provider list reports configuration only. It does not check API credits or connectivity. Restart after environment changes.
-4. In **Pilot**, choose **Model team** and try `Compare 300, 500 and 700 nm. Check if a 24% target is reached. Search the local papers for simulation.` Expand the evidence for each call. Export the Markdown report.
+4. In **Pilot**, choose **Agent team → Python model** and try `Compare 300, 500 and 700 nm. Check if a 24% target is reached. Search the local papers for simulation.` Expand the evidence for each call. Export the Markdown report.
 
 | Choice | Server environment | Default model | Override | Chat Completions base |
 | --- | --- | --- | --- | --- |
@@ -76,7 +78,7 @@ See the official [DeepSeek model list](https://api-docs.deepseek.com/quick_start
 
 ## What the team does
 
-A Model team study uses **one selected model across distinct roles**. Each role has a separate instruction, visible evidence and a restricted list of tools. The planner chooses the order and can specify dependencies using earlier specialist IDs. If a prerequisite fails, the runner skips that dependent model call and records the gap for review. A new specialist call selects tool arguments after seeing completed operations. The browser executes fixed functions. A reviewer sees the resulting evidence and can request concrete follow-up tasks.
+A model-guided study uses **one selected model across distinct roles**. Each role has a separate instruction, visible evidence and a restricted list of tools. The planner chooses the order and can specify dependencies using earlier specialist IDs. If a prerequisite fails, the runner skips that dependent model call and records the gap for review. A new specialist call selects tool arguments after seeing completed operations. The browser executes fixed functions. A reviewer sees the resulting evidence and can request concrete follow-up tasks.
 
 | Role | Allowed operation | Data and scope |
 | --- | --- | --- |
@@ -101,27 +103,29 @@ For a numerical result, check the **evidence number** beside the displayed metho
 
 ## 中文使用说明
 
-### 浏览器协同
+### 科研问答与智能体协同
 
-新建对话，点击「体验四智能体协同」，或在输入框上方的「研究模式」中选择「浏览器协同」，输入「检查示例 POSCAR，查找“perovskite”文献并比较 400、600 nm 器件效率」。内置规则拆分任务，所有计算均在浏览器执行。下载的独立 HTML 可以离线运行此示例，无需账号、密钥或 Python。
+输入框上方的两个按钮切换任务方式。「科研问答」下，点击发送按钮旁的菜单可选择 Auto、本地知识库或已配置的大模型。「智能体协同」下，可选本地规则或本机 Python 服务提供的模型。个人 API 只用于问答。右上角可开启临时会话或前往 GitHub。
+
+新建对话，点击「体验四智能体协同」，或选择「智能体协同 → 本地规则」，输入「检查示例 POSCAR，查找“perovskite”文献并比较 400、600 nm 器件效率」。内置规则拆分任务，所有计算均在浏览器执行。下载的独立 HTML 可以离线运行此示例，无需账号、密钥或 Python。
 
 1. 晶体计算读取内置的理想立方 CsPbI₃ 示例并核算晶格参数。文献助手在本地记录中检索关键词。
 2. 器件仿真使用当前单吸收层参数，分别求解 400 和 600 nm 两个厚度。示例结构和文献不直接决定器件参数。
 3. 数据分析按器件仿真返回的效率排序。展开「智能体执行记录」中的「工具证据」，可以按编号追溯上一步的数值。某一步失败后，依赖该结果的任务会跳过，其他任务仍可继续。
 4. 规则复核检查执行状态和数值一致性。请核对计划是否覆盖了全部问题、结果是否符合实验条件，并导出报告保存。
 
-浏览器协同支持常见中英文短语，每次最多运行七项工具并复核一次。请列出具体厚度（100 至 1200 nm，最多七个），只要求扫描厚度时默认比较 300、500 和 700 nm。其他参数请先在「器件仿真」中设置。检索时可用双引号指定一个关键词。输入「检查我的 POSCAR 并检索相关文献」时，文献助手会采用晶体计算读出的化学式。训练 CSV 时请检查自动选择的目标列、特征列和分组。
+本地规则支持常见中英文短语，每次最多运行七项工具并复核一次。请列出具体厚度（100 至 1200 nm，最多七个），只要求扫描厚度时默认比较 300、500 和 700 nm。其他参数请先在「器件仿真」中设置。检索时可用双引号指定一个关键词。输入「检查我的 POSCAR 并检索相关文献」时，文献助手会采用晶体计算读出的化学式。训练 CSV 时请检查自动选择的目标列、特征列和分组。
 
 先在「数据分析」载入实测 J–V 曲线，确认入射功率，再输入「拟合我的 J–V 曲线，并与当前器件仿真的效率对比」。数据分析会执行单二极管拟合。程序在入射功率相同时，以模拟效率减去原始实测效率，差值单位为百分点。请另行核对光谱和温度。拟合结果不会自动写回器件模型。
 
 ### 共用电脑上的记录
 
-其他访客不会通过平台自动取得你的聊天记录。共用同一台电脑、同一浏览器配置的人可以打开已保存的历史。项目文件夹只用于分类。请使用独立的系统账号或浏览器配置，或在输入资料前选择「临时模式」。进入后页面重新加载，隐藏已保存的数据，关闭 Pilot 模型调用和本地 Python 连接。临时记录只保留在内存，刷新或退出即清空。手动搜索、下载与同步仍可能联网。此前保存的历史、导出文件、计算任务和已经发往服务商的信息不受影响。
+其他访客不会通过平台自动取得你的聊天记录。共用同一台电脑、同一浏览器配置的人可以打开已保存的历史。项目文件夹只用于分类。请使用独立的系统账号或浏览器配置，或在输入资料前选择「临时会话」。进入后页面重新加载，隐藏已保存的数据，关闭 Pilot 模型调用和本地 Python 连接。临时记录只保留在内存，刷新或退出即清空。手动搜索、下载与同步仍可能联网。此前保存的历史、导出文件、计算任务和已经发往服务商的信息不受影响。
 
-### 模型协同
+### 用模型规划协同任务
 
 1. 下载并解压发布包。Windows 用户运行 `start-local.cmd`，选择 1 开启 DeepSeek、2 开启 Kimi、3 配置两者。按照终端提示输入对应 API 密钥。已配置 Python 环境时也可以运行 `python -m perovpilot.start`。
-2. 打开 [本地版 PerovPilot](http://127.0.0.1:8765/)，在“设置”中选择本次使用的模型。Kimi 默认连接国内平台。本地页面刷新后恢复本地规则。网页版提供限额 DeepSeek 问答，也可在设置中填写个人 DeepSeek 或 Kimi 密钥。个人密钥只保存在当前页面内存中，刷新后清除。模型驱动的多步工具编排需启用本地 Python 服务，在「研究模式」中选择「模型协同」。
+2. 打开 [本地版 PerovPilot](http://127.0.0.1:8765/)，在“设置”中选择本次使用的模型。Kimi 默认连接国内平台。本地页面刷新后恢复本地规则。网页版提供限额 DeepSeek 问答，也可在设置中填写个人 DeepSeek 或 Kimi 密钥。个人密钥只保存在当前页面内存中，刷新后清除。模型驱动的多步工具编排需启用本地 Python 服务，选择「智能体协同」，再从发送按钮旁的菜单选择 Python 模型。
 3. 规划智能体可以用编号指定前置任务。依赖缺失时，程序会跳过本次分派，并将缺口交给复核智能体。试用任务可以输入“查找本地文献中包含 simulation 的论文，并比较 300、500、700 nm 吸收层的效率，判断是否达到 24%”。也可以上传单条 J–V 曲线并要求拟合，或先在 Analyst 同步 Atlas，再让 Pilot 比较回归模型并分析 SHAP。
 4. 查看每项操作的输入、数值和证据编号。如果复核智能体发现证据不充分，可要求调整参数后重试。一次研究最多发起 11 次模型请求，可能产生 API 费用。导出的报告包含工具记录与复核状态。
 

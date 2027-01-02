@@ -338,7 +338,7 @@ test('Browser mode handles training data, rejects unsupported tasks and never si
   await assert.rejects(browserStudy({ prompt: 'Run VASP for my POSCAR' }), /cannot submit jobs/)
   await assert.rejects(browserStudy({ prompt: 'Compare 300–700 nm' }), /List individual thicknesses/)
   await assert.rejects(browserStudy({ prompt: 'Compare 3, 500 nm' }), /100 and 1200/)
-  await assert.rejects(browserStudy({ prompt: 'What is the weather?' }), /browser team example/)
+  await assert.rejects(browserStudy({ prompt: 'What is the weather?' }), /four-agent example/)
   const controller = new AbortController()
   await assert.rejects(
     browserStudy({

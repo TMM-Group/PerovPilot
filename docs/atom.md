@@ -1,10 +1,10 @@
-# Atom · structures, VASP inputs, visualization and SLME
+# Atom · structures, DFT, ML potentials, molecular dynamics and SLME
 
 ## 中文操作路径
 
 1. **晶体结构**支持本地拖放，也可在结构库切换 Alexandria、Materials Project、WMD 杂化卤化物、三类钙钛矿候选和 JARVIS 二维材料。可选默认、VESTA、Jmol、Alloy、CPK / RasMol、MOLCAS GV 和 Okabe–Ito 配色。检索 MAPbI₃ 可填 CH3NH3PbI3，检索 FAPbI₃ 可填 CH5N2PbI3。检查化学式、晶格与空间群。选择球棍、球体、线框或配位八面体视图，可沿晶轴观察、调整颜色、测距和测角。重复晶胞仅改变显示。导出图片可选 SVG、PNG、JPEG 或 WebP，位图最长边可达 4800 像素。
-2. **VASP 输入**提供 15 种起始设置。选择计算类型后生成文件，按文件名切换预览，可复制、单独下载或下载 ZIP。普通网格可选择 KPOINTS 或 KSPACING。能带使用独立的线模式路径，需先从相同体系的静态自洽计算取得 CHGCAR，并核对晶胞的高对称点。请按界面显示的顺序自行提供授权 POTCAR，检查收敛性后在本地运行。
-3. **结果可视化**从左侧导入，右侧显示对应图谱。初始示意图没有测量意义。可导入 VASP、Quantum ESPRESSO 和 Phonopy 的常用输出，或按界面提示提供数据列。可逐次追加同一体系的文件，切换文件和图谱，导出 SVG、PNG 和 CSV。含完整最终结构的 vasprun.xml 可直接打开晶体视图。对电子能带和声子谱，请核对波矢路径与单位。
+2. **VASP 与机器学习势**提供 VASP 文件生成与原子模拟。VASP 提供 15 种起始设置。选择计算类型后生成文件，按文件名切换预览，可复制、单独下载或下载 ZIP。普通网格可选择 KPOINTS 或 KSPACING。能带使用独立的线模式路径，需先从相同体系的静态自洽计算取得 CHGCAR，并核对晶胞的高对称点。请按界面显示的顺序自行提供授权 POTCAR，检查收敛性后在本地运行。机器学习势可用 [NEP89](ml-potentials.md#中文使用与引用) 直接做单点计算、固定晶胞优化或短时 NVE 分子动力学。也可配置[本机任务](compute.md#中文操作)并确认提交 VASP 作业或 NEP、MACE 单点计算。
+3. **结果可视化**从左侧导入，右侧显示对应图谱。初始示意图没有测量意义。可导入 NEP 和 MACE 能量与力的 JSON 结果，以及 VASP、Quantum ESPRESSO 和 Phonopy 的常用输出，或按界面提示提供数据列。可逐次追加同一体系的文件，切换文件和图谱，导出 SVG、PNG 和 CSV。含完整最终结构的 vasprun.xml 可直接打开晶体视图。对电子能带和声子谱，请核对波矢路径与单位。
 4. **SLME 预测**左侧可先填 Eg、Eda、厚度和温度，底部可查公式和假设。可沿用已导入的吸收谱，或直接提供含 LOPTICS 介电函数的 vasprun.xml、OUTCAR 或两列吸收谱。检查基本带隙、最低允许直接跃迁能、温度和厚度，并确认光谱与带隙来自同一材料。估算后可下载 J–V 曲线、25–2000 nm 的厚度扫描表和参数。SLME 是理论筛选上限，单一带隙不足以推断实测效率。
 
 请在离开晶体计算前保存所需结果。单个结构文件上限为 10 MB。普通 XYZ 未提供周期晶格时仅用于显示与测量。CIF 需为有序结构，含分数坐标。存在非标准晶轴、原点选择或特殊位点时，请提供显式对称操作，核对展开后的位点数。界面不再提供建模与 POSCAR 文本编辑。
@@ -56,6 +56,10 @@ For a center A1 in the box and a maximum distance R, each allowed fractional dis
 
 Octahedra require a suitable six-neighbor shell. They follow the same filtered contacts as the sticks. Coordination mode restricts them to the selected pair. Clicking a nearest distance sets the upper bound rounded up to 0.001 Å and clears an incompatible minimum. Temporary highlights stay off exported figures. Contacts and sphere sizes are illustrative. Use a dedicated analysis to assign chemical bonds. The viewer interactions draw inspiration from [MatterViz](https://matterviz.org/).
 
+## ML potentials and molecular dynamics
+
+In **VASP & ML potentials → ML potentials**, choose [NEP89](ml-potentials.md#browser-nep89) for energy and analytical forces, a fixed-cell L-BFGS relaxation or a short NVE trajectory. This optional browser calculation uses weights from [Liang et al. (2026)](https://doi.org/10.1038/s43588-026-01009-6). Check the step count, final force or energy drift as appropriate. For local NEP and MACE single points with your own model, [configure the Python service](compute.md). Refer to the [citation guide](ml-potentials.md) for model provenance and methods.
+
 ## Preparing the local run
 
 The right panel first previews the normalized POSCAR. After **Generate VASP inputs**, select INCAR, POSCAR or the optional Γ-centered KPOINTS to preview, copy or download that file. Previews show the first 400 lines. Copy, download and ZIP preserve the complete text. Formula subscripts are for display and search. VASP files use plain digits. Use a fresh directory for each ZIP. For the mesh, divide the length of each reciprocal lattice vector including 2π by the requested spacing in Å⁻¹ and round up. For the illustrative CsPbI₃ cell, 0.20 produces 5×5×5 and 0.18 produces 6×6×6. Select KSPACING to write KSPACING and KGAMMA in INCAR and omit KPOINTS. An existing KPOINTS in the run directory takes priority.
@@ -83,6 +87,7 @@ The [local text readers](../src/atomResults.js) handle uncompressed files. Drop 
 
 | Input | Analysis and limits |
 | --- | --- |
+| `nep.json` or `mace.json` | PerovPilot single-point data or final-frame forces and energy. The CSV keeps Cartesian forces in POSCAR order. Verify the checkpoint digest and cite the [model and calculator](ml-potentials.md). |
 | EIGENVAL | Electronic bands in file order, including collinear spin channels. The x axis counts k points. Automatic gap analysis is restricted to consistent, spin-degenerate insulating occupations. A uniform mesh is unsuitable for interpreting a dispersion. |
 | Quantum ESPRESSO | bands.x .gnu blocks with a common path, dos.x .dos with energy, DOS and integrated DOS. Check energy references before comparison. |
 | Phonopy | Uncompressed band.yaml with distances and frequencies in THz. Negative values denote imaginary frequencies. |

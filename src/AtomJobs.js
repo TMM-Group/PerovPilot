@@ -1,6 +1,7 @@
 // Only the loopback service that served this page can receive a job.
 // No URL, command line or file name comes from Pilot or a structure file.
 import { temporary } from './session.js'
+import { modelSHA } from './nepStudy.js'
 const key = 'perovpilot.compute.v1'
 const validID = (id) => typeof id === 'string' && /^[0-9a-f]{32}$/.test(id)
 const isOutput = (name) =>
@@ -112,6 +113,8 @@ export function parsePotential(name, text) {
       formula,
       model_sha256: hash,
       engine,
+      settings,
+      reference,
     } = JSON.parse(text)
     const format = name.split(/[ .]/)[0].toUpperCase()
     if (engine != null && engine !== format.toLowerCase()) throw Error()
@@ -134,6 +137,14 @@ export function parsePotential(name, text) {
       format,
       potential: {
         energy,
+        browserTask:
+          format === 'NEP' &&
+          typeof hash === 'string' &&
+          hash.toLowerCase() === modelSHA &&
+          reference === '10.1038/s43588-026-01009-6' &&
+          ['single', 'relax', 'md'].includes(settings?.task)
+            ? settings.task
+            : undefined,
         rows,
         max: Math.max(...rows.map((row) => row[4])),
         formula: typeof formula === 'string' ? formula.slice(0, 128) : '',

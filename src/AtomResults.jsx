@@ -20,6 +20,7 @@ import AtomDispersion from './AtomDispersion.jsx'
 import { am15g } from './am15g.js'
 import { adoptSlmeDraft, defaultSlmeInputs, validateSlmeInputs } from './slmeInputs.js'
 import SlmeMethod from './SlmeMethod.jsx'
+import PotentialReferences from './PotentialReferences.jsx'
 import './atomSpectra.css'
 
 function Chart({ title, xLabel, yLabel, labels = [], rows, header, file, mpp, csvRows = rows, children }) {
@@ -773,6 +774,11 @@ function Analysis({ result: r, cache, onSlme, onStructure }) {
               '请在模型和参考态一致时比较能量。CSV 包含力的三个笛卡尔分量。',
             )}
           </small>
+          <PotentialReferences
+            engine={r.potential.browserTask ? 'nep89' : r.format.toLowerCase()}
+            hash={r.potential.hash}
+            task={r.potential.browserTask}
+          />
           {r.potential.hash && (
             <small>
               {t('Model SHA-256', '模型 SHA-256')} · {r.potential.hash}
@@ -1100,6 +1106,9 @@ export default function AtomResults({
             direct_gap_eV: r.bands?.directGap,
             final_F_eV: r.energies?.at(-1),
             energy_eV: r.potential?.energy,
+            engine: r.potential ? (r.potential.browserTask ? 'nep89' : r.format.toLowerCase()) : undefined,
+            model_sha256: r.potential?.hash || undefined,
+            task: r.potential?.browserTask,
             max_force_eV_A: r.potential?.max,
             E_F_eV: r.dos?.fermi ?? r.fermi,
             optical_points: r.spectrum?.length,

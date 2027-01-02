@@ -4,6 +4,19 @@
   padding-top: 12px;
   gap: 9px;
 }
+.potential-references {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.potential-references small {
+  display: block;
+  margin-top: 6px;
+}
+.potential-references small.inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
 .atom-jobs .row {
   gap: 6px;
 }

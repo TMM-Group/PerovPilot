@@ -932,3 +932,69 @@ aside .recent-open {
   gap: 6px;
   align-items: center;
 }
+
+.app-header .session-action,
+.app-header .source-link {
+  height: 32px;
+  color: var(--soft-ink);
+  border-radius: 8px;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 7px;
+  font-size: 13px;
+}
+.app-header .source-link {
+  width: 32px;
+  padding: 4px;
+  color: var(--ink);
+}
+.app-header .source-link:hover {
+  background: var(--hover);
+}
+.app-header .session-action[aria-pressed='true'] {
+  color: var(--green);
+  background: var(--active-bg);
+}
+@media (max-width: 770px) {
+  .app-header .session-action span {
+    display: none;
+  }
+  .app-header .session-action {
+    width: 32px;
+  }
+}
+@media (max-width: 530px) {
+  .app-header h1 {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  .app-header:has(.chat-title) h1 {
+    display: none;
+  }
+  .app-header .toolbar {
+    gap: 2px;
+  }
+  .app-header .source-link,
+  .app-header .session-action {
+    width: 29px;
+  }
+  .app-header .chat-title {
+    padding-left: 0;
+    border: 0;
+  }
+}
+@media (max-width: 389px) {
+  .app-header {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .app-header .lang:not(:first-child) {
+    padding-left: 3px;
+  }
+  .app-header .lang button {
+    padding: 3px;
+  }
+}

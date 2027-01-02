@@ -119,9 +119,15 @@ def exercise(browser):
 
     for name in ("DeepSeek", "Kimi"):
         new_chat()
-        button("Settings").click()
-        page.locator(".engine-grid").get_by_text(name, exact=True).click()
-        page.locator("nav").get_by_text("Pilot", exact=True).click()
+        if name == "DeepSeek":
+            button("Settings").click()
+            page.locator(".engine-grid").get_by_text(name, exact=True).click()
+            page.locator("nav").get_by_text("Pilot", exact=True).click()
+        else:
+            button("Agent team").click()
+            page.locator(".model-trigger").click()
+            page.get_by_role("menuitemradio").get_by_text("Python · Kimi", exact=True).click()
+            assert "Tasks and tool summaries" in page.locator(".engine-hint").inner_text()
         turn = ask("Compare 300, 500 and 700 nm, then refine the result.", name)
         turn.get_by_text("Agent reviewed", exact=True).wait_for()
         assert turn.locator(".trace-list li").count() == 5
@@ -146,7 +152,7 @@ def exercise(browser):
     assert recents.count() == 3 and turns.first.locator(".provider-name").inner_text() == "DeepSeek"
     button("Settings").click()
     page.locator(".engine-grid").get_by_text("Kimi", exact=True).wait_for()
-    assert page.locator('.engine-grid [aria-pressed="true"] b').inner_text() == "Local only"
+    assert page.locator('.engine-grid [aria-pressed="true"] b').inner_text() == "Local library"
     page.locator("nav").get_by_text("Pilot", exact=True).click()
     page.set_viewport_size({"width": 375, "height": 812})
     button("中文").click()
@@ -224,6 +230,9 @@ def exercise(browser):
     assert "deploy.zh-CN.md" in page.locator(".atom-jobs a").first.get_attribute("href")
     assert not button("核对并提交").count()
     button("机器学习势").click()
+    assert button("初始 POSCAR").is_visible()
+    assert button("运行 NEP89").is_visible()
+    page.get_by_role("combobox", name="模型与运行环境").select_option("local")
     assert button("导出 POSCAR").is_visible()
     assert "NEP" in page.locator(".atom-inputs").inner_text()
     button("VASP").click()

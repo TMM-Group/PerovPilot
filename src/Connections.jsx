@@ -102,7 +102,7 @@ function KeyForm({ provider }) {
         <input
           ref={key}
           name={'key-' + provider}
-          aria-label={name + t(' API Key', ' API 密钥')}
+          aria-label={custom ? t('Custom API Key', '通用接口 API 密钥') : name + t(' API Key', ' API 密钥')}
           type="password"
           placeholder={
             saved
@@ -198,10 +198,10 @@ export function RuntimeSettings() {
               ? t('Custom', '自定义') + ' · ' + connection(model)
               : providerNames[model] + ' · ' + t('Personal', '个人密钥')
             : model === 'auto'
-              ? t('Auto', '自动') + ' · DeepSeek'
+              ? 'Auto · DeepSeek'
               : model === 'custom'
                 ? t('Custom', '自定义模型')
-                : providerNames[model] || t('Local only', '仅本地')}
+                : providerNames[model] || t('Local library', '本地知识库')}
         </span>
       </div>
       <div className="engine-grid" role="group" aria-label={t('Select a model', '选择模型')}>
@@ -209,7 +209,7 @@ export function RuntimeSettings() {
           <button aria-pressed={model === 'auto'} onClick={() => setModel('auto')}>
             <Network size={19} />
             <span>
-              <b>{t('Automatic', '自动')}</b>
+              <b>Auto</b>
               <small>
                 {t(
                   'Local knowledge, then DeepSeek · 10 per browser, 100 site-wide each day',
@@ -222,7 +222,7 @@ export function RuntimeSettings() {
         <button aria-pressed={!model} onClick={() => setModel('')}>
           <Cpu size={19} />
           <span>
-            <b>{t('Local only', '仅本地')}</b>
+            <b>{t('Local library', '本地知识库')}</b>
             <small>{t('Search and calculate without a model', '使用内置检索和计算，关闭模型调用')}</small>
           </span>
         </button>
@@ -314,8 +314,8 @@ export function RuntimeSettings() {
             )}
           </p>
           <div className="inline">
-            <a href={repo + '/releases/tag/v0.9.0'} target="_blank" rel="noreferrer">
-              {t('Download v0.9.0', '下载 v0.9.0')}
+            <a href={repo + '/releases/tag/v0.10.0'} target="_blank" rel="noreferrer">
+              {t('Download v0.10.0', '下载 v0.10.0')}
               <ArrowUpRight size={15} />
             </a>
             <a href={deploymentGuide(lang)} target="_blank" rel="noreferrer">
@@ -342,7 +342,7 @@ export function Activity({ events, running, verified, provider }) {
     <section className="card flow operations">
       <div className="row">
         <h3>
-          {provider === 'browser' ? t('Browser team', '浏览器协同') : providerNames[provider] || 'Pilot'} ·{' '}
+          {provider === 'browser' ? t('Local rules', '本地规则') : providerNames[provider] || 'Pilot'} ·{' '}
           {t('Agent activity', '智能体执行记录')}
         </h3>
         <span className={'badge' + (!running && !verified ? ' pending' : '')}>

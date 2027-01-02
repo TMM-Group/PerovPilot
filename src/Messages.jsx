@@ -21,9 +21,9 @@ import { usePP } from './util.js'
 import { messageAgent, agentName } from './dialogs.js'
 import './messages.css'
 import { temporary, deploymentGuide } from './session.js'
-import { SessionButton } from './SessionControls.jsx'
+import ModelPicker from './ModelPicker.jsx'
 import { browserExamples } from './browserTeam.js'
-import { Network, Workflow, Cpu, Lock, ShieldCheck, ChevronDown } from 'lucide-react'
+import { Workflow, Lock, Network, ShieldCheck, MessageCircle } from 'lucide-react'
 
 function format(text) {
   return text
@@ -148,7 +148,7 @@ function Source({ msg }) {
   const id = String(msg.provider || msg.source || '').toLowerCase()
   const engine =
     id === 'browser'
-      ? t('Browser team', '浏览器协同')
+      ? t('Agent team', '智能体协同')
       : msg.source === 'Europe PMC'
         ? 'Europe PMC'
         : /deepseek|^auto$/.test(id)
@@ -482,34 +482,37 @@ export function Messages({ mode, setMode, busy, pending, status, retry, children
         )}
       </div>
       {away && !blank && (
-        <button className="to-bottom" aria-label={t('Latest message', '回到最新消息')} onClick={bottom}>
-          <ArrowDown size={16} />
-        </button>
+        <div className="scroll-anchor">
+          <button className="to-bottom" aria-label={t('Latest message', '回到最新消息')} onClick={bottom}>
+            <ArrowDown size={16} />
+          </button>
+        </div>
       )}
     </>
   )
 }
 
 export function Composer({ mode, setMode, localAgent, text, setText, file, setFile, busy, run, stop }) {
-  const { t, turns, model, visit } = usePP()
-  const browser = mode === 'browser'
-  const engine = temporary
-    ? t('Temporary · not saved', '临时 · 不保存')
-    : browser
-      ? t('Rules · no model', '规则执行 · 不调用模型')
-      : model === 'auto'
-        ? t('Auto · may send to DeepSeek', '自动 · 可能发送至 DeepSeek')
-        : model
-          ? t('Model · ', '模型 · ') +
-            (/deepseek/i.test(model) ? 'DeepSeek' : /kimi/i.test(model) ? 'Kimi' : t('Custom', '自定义'))
-          : t('Local only', '仅本地')
-  const hint =
-    model && !browser
-      ? t(
-          'Your question, context and selected evidence may be shared with the model service. Open settings.',
-          '问题、上下文及所选依据可能发往模型服务。点击查看设置。',
-        )
-      : t('Open privacy and model settings', '查看隐私与模型设置')
+  const { t, turns, model } = usePP()
+  const team = mode !== 'chat'
+  const local = mode === 'browser' || !model
+  const hint = temporary
+    ? t('Temporary chat · New work is discarded on reload or exit', '临时会话 · 刷新或退出将清空本次内容')
+    : mode === 'browser'
+      ? t('Built-in tools run on this device without a model', '在本机调用内置工具，不使用大模型')
+      : mode === 'agent'
+        ? t('Tasks and tool summaries may be sent to the model provider', '任务和工具摘要可能发往模型服务')
+        : model === 'auto'
+          ? t(
+              'Complex questions and selected context may go to DeepSeek',
+              '复杂问题及相关上下文可能发往 DeepSeek',
+            )
+          : model
+            ? t(
+                'Questions and selected context may go to your provider',
+                '问题及相关上下文可能发往所选模型服务',
+              )
+            : t('Local search and calculations without a model', '本地检索与计算，不使用大模型')
   const input = useRef(),
     attach = useRef()
   useLayoutEffect(() => {
@@ -521,38 +524,20 @@ export function Composer({ mode, setMode, localAgent, text, setText, file, setFi
   }, [text, busy])
   return (
     <div className="composer">
-      <div className="research-tools">
-        <label className="mode-control" data-mode={mode}>
-          {mode === 'chat' ? <Cpu size={15} /> : <Workflow size={15} />}
-          <select
-            aria-label={t('Research mode', '研究模式')}
-            value={mode}
-            disabled={busy}
-            onChange={(e) => setMode(e.target.value)}
-          >
-            <option value="chat">{t('Pilot chat', '科研问答')}</option>
-            <option value="browser">{t('Browser team', '浏览器协同')}</option>
-            {localAgent && <option value="agent">{t('Model team', '模型协同')}</option>}
-          </select>
-          <ChevronDown size={13} />
-        </label>
+      <div className="research-tools" role="group" aria-label={t('Research mode', '研究模式')}>
+        <button type="button" aria-pressed={!team} disabled={busy} onClick={() => setMode('chat')}>
+          <MessageCircle size={16} /> {t('Research Q&A', '科研问答')}
+        </button>
         <button
           type="button"
-          className="engine-hint"
+          aria-pressed={team}
           disabled={busy}
-          onClick={() => visit('Settings')}
-          title={hint}
+          onClick={() => {
+            if (!team) setMode(localAgent ? 'agent' : 'browser')
+          }}
         >
-          {temporary ? (
-            <Lock size={14} />
-          ) : model && !browser ? (
-            <Network size={14} />
-          ) : (
-            <ShieldCheck size={14} />
-          )}
-          <span>{engine}</span>
+          <Workflow size={16} /> {t('Agent team', '智能体协同')}
         </button>
-        <SessionButton disabled={busy} />
       </div>
       <div
         className="prompt"
@@ -624,6 +609,7 @@ export function Composer({ mode, setMode, localAgent, text, setText, file, setFi
                     : t('Ask PerovPilot…', '向 PerovPilot 提问…')
             }
           />
+          <ModelPicker mode={mode} setMode={setMode} busy={busy} />
           <button
             className="send"
             disabled={!busy && (!file || mode !== 'chat') && !text.trim()}
@@ -635,6 +621,10 @@ export function Composer({ mode, setMode, localAgent, text, setText, file, setFi
           </button>
         </div>
       </div>
+      <small className="engine-hint" aria-live="polite">
+        {temporary ? <Lock size={13} /> : local ? <ShieldCheck size={13} /> : <Network size={13} />}
+        {hint}
+      </small>
     </div>
   )
 }

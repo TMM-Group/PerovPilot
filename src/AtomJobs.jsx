@@ -3,6 +3,7 @@ import { ArrowUpRight, Cpu, Download, Play, RefreshCw, Square } from 'lucide-rea
 import { usePP, save } from './util.js'
 import { deploymentGuide, temporary } from './session.js'
 import { jobRequest, lastJob, localCompute, rememberJob, submitInputs } from './AtomJobs.js'
+import PotentialReferences from './PotentialReferences.jsx'
 import './AtomJobs.css'
 
 const docs = 'https://github.com/TMM-Group/PerovPilot/blob/main/docs/'
@@ -134,8 +135,8 @@ function Monitor({ initial, active, onOpen, statusChanged }) {
       <small>
         {temporary
           ? t(
-              'Temporary mode. Leaving Atom clears the job link. Files remain on disk.',
-              '临时模式下，离开晶体计算会清除任务入口，文件保留在本地磁盘。',
+              'Temporary chats cannot reconnect to stored jobs. Files remain on disk.',
+              '临时会话无法重新连接已保存的作业。文件仍保留在磁盘中。',
             )
           : t(
               'This tab tracks the latest job. Files remain in the local job directory.',
@@ -275,6 +276,7 @@ export default function AtomJobs({ active, ml, files, preview, formula, mode, ta
           </a>
         </>
       )}
+      {ml && <PotentialReferences engine={profile?.engine} />}
       {config && last && (
         <Monitor key={last.id} initial={last} active={active} statusChanged={changeStatus} onOpen={onOpen} />
       )}
