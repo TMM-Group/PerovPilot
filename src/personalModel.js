@@ -60,7 +60,7 @@ export async function askPersonal(id, payload, signal) {
   const settings = connections.get(id)
   if (!settings) throw Error('noKey')
   const name = id.slice(9),
-    { key, model, url } = settings
+    { key, model } = settings
   const search = payload.search === true && name === 'deepseek' && model === 'deepseek-flash'
   const body = {
     ...(search ? { tools: [{ type: 'deepseek_web_search' }] } : {}),
@@ -81,26 +81,7 @@ export async function askPersonal(id, payload, signal) {
         ? { max_completion_tokens: 2048, reasoning_effort: 'low' }
         : { max_tokens: 1200, ...(model === 'deepseek-flash' ? { thinking: { type: 'disabled' } } : {}) }),
   }
-  const r = await fetch(url, {
-    method: 'POST',
-    credentials: 'omit',
-    redirect: 'error',
-    referrerPolicy: 'no-referrer',
-    cache: 'no-store',
-    headers: { ...(key ? { Authorization: 'Bearer ' + key } : {}), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
-  })
-  if (!r.ok)
-    throw Error(
-      [401, 403].includes(r.status)
-        ? 'key'
-        : r.status === 402
-          ? 'balance'
-          : r.status === 429
-            ? 'rate'
-            : 'provider',
-    )
+  const r = await postCompletion(settings, JSON.stringify(body), signal)
   const c = (await r.json()).choices?.[0],
     content = c?.message?.content,
     answer = (
@@ -119,5 +100,75 @@ export async function askPersonal(id, payload, signal) {
     model,
     truncated: c.finish_reason === 'length',
     ...(search ? webResults(c.message, key) : {}),
+  }
+}
+
+async function postCompletion({ url, key }, body, signal) {
+  const r = await fetch(url, {
+    method: 'POST',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    cache: 'no-store',
+    headers: { ...(key ? { Authorization: 'Bearer ' + key } : {}), 'Content-Type': 'application/json' },
+    body,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(60000)].filter(Boolean)),
+  })
+  if (!r.ok)
+    throw Error(
+      [401, 403].includes(r.status)
+        ? 'key'
+        : r.status === 402
+          ? 'balance'
+          : r.status === 429
+            ? 'rate'
+            : 'provider',
+    )
+  return r
+}
+
+// Pin the endpoint AND credentials for an entire study. Never reroute an
+// in-flight study to a new endpoint, even when the model ID is reused.
+export function teamClient(id) {
+  const settings = connections.get(id)
+  if (!settings) throw Error('noKey')
+  const { key, model } = settings
+  return async function complete(payload, signal) {
+    if (connections.get(id) !== settings) throw Error('changed')
+    const body = JSON.stringify({ ...payload, model, stream: false })
+    if (new TextEncoder().encode(body).length > 96 * 1024) throw Error('size')
+    if (key?.length >= 10 && body.includes(key)) throw Error('private')
+    const response = await postCompletion(settings, body, signal)
+    const reader = response.body?.getReader()
+    if (!reader) throw Error('invalidTool')
+    let size = 0,
+      raw = ''
+    const decoder = new TextDecoder()
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      size += value.length
+      if (size > 256 * 1024) {
+        await reader.cancel()
+        throw Error('size')
+      }
+      raw += decoder.decode(value, { stream: true })
+    }
+    raw += decoder.decode()
+    if (connections.get(id) !== settings) throw Error('changed')
+    const choice = JSON.parse(raw)?.choices?.[0]
+    const calls = choice?.message?.tool_calls
+    if (
+      !Array.isArray(calls) ||
+      calls.length !== 1 ||
+      calls[0]?.type !== 'function' ||
+      ![undefined, null, 'tool_calls', 'stop'].includes(choice.finish_reason)
+    )
+      throw Error('invalidTool')
+    const fn = calls[0].function
+    if (typeof fn?.name !== 'string' || typeof fn.arguments !== 'string') throw Error('invalidTool')
+    const args = JSON.parse(fn.arguments)
+    if (key && (fn.arguments.includes(key) || JSON.stringify(args).includes(key))) throw Error('invalidTool')
+    return { model, tool: fn.name, args }
   }
 }

@@ -38,7 +38,7 @@ const docs = [
             title: page + ' · ' + section,
             text: chunk,
             page,
-            url: 'https://github.com/TMM-Group/PerovPilot/blob/v0.10.0/docs/' + name + '.md',
+            url: 'https://github.com/TMM-Group/PerovPilot/blob/v0.11.0/docs/' + name + '.md',
           })),
         )
     })

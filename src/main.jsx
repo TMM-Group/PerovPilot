@@ -17,7 +17,7 @@ import {
   listRecent,
   studyAgent,
 } from './dialogs.js'
-import { isPersonal } from './personalModel.js'
+import { isPersonal, removeConnection } from './personalModel.js'
 import { paperSummary } from './paperSummary.js'
 import { JV, Stack, Plot } from './visuals.jsx'
 import { save, Context, usePP, readStore, writeStore } from './util.js'
@@ -55,8 +55,8 @@ function Help() {
       <h3>{t('How Pilot works', '如何使用科研助手')}</h3>
       <p>
         {t(
-          'Choose Research Q&A or Agent team above the prompt. Use the menu beside Send to select Auto, Local library or a configured model for questions. The team uses local rules or a Python model. Try “Compare 300, 500 and 700 nm” or “Search papers about stability”. Pilot searches Atlas, the local library and method notes. Auto mode sends harder questions and selected evidence to DeepSeek. Connect the optional Python service for model planning, tool calls and iterative review.',
-          '点击输入框上方的「科研问答」或「智能体协同」。问答时可在发送键旁选择 Auto、本地知识库或已配置的模型。协同任务可使用本地规则或 Python 服务中的模型。例如“比较 300、500 和 700 nm”或“检索稳定性论文”。优先检索 Atlas、本地文献和方法说明，自动模式将复杂问题及相关依据交给 DeepSeek。接入本机 Python 服务并选择服务商后，智能体将分解任务、调用工具，并根据复核意见迭代。',
+          'Choose Research Q&A or Agent team above the logo. The menu beside Send remembers a separate choice for each mode. In Q&A, Auto may send complex questions and relevant context to DeepSeek. In Agent team, use local rules or select a tool-capable personal or Python model for planning and review. Try “Rank PCE at 300, 500 and 700 nm”.',
+          '在图标上方选择「科研问答」或「智能体协同」，两种模式可在发送键旁分别选择模型。问答选择「自动」时，复杂问题和相关上下文可能发往 DeepSeek。协同默认使用本地规则，也可选择支持工具调用的个人 API 或 Python 服务模型，让模型规划任务并复核工具结果。例如「对比 300、500、700 nm 吸收层的效率并排序」。',
         )}
       </p>
       <h3>{agentName('Scholar', t)}</h3>
@@ -181,10 +181,10 @@ function Credits() {
   const email = 'gtang@bit.edu.cn'
   const platform = 'https://tmm-group.github.io/PerovPilot-Web/'
   const acknowledgement = t(
-    'We acknowledge the use of PerovPilot (v0.10.0), an open-source multi-agent platform for perovskite solar cell research developed by TMM Group (' +
+    'We acknowledge the use of PerovPilot (v0.11.0), an open-source multi-agent platform for perovskite solar cell research developed by TMM Group (' +
       platform +
       ').',
-    '本研究使用了 TMM Group 开发的钙钛矿太阳能电池研究多智能体平台 PerovPilot（v0.10.0，' +
+    '本研究使用了 TMM Group 开发的钙钛矿太阳能电池研究多智能体平台 PerovPilot（v0.11.0，' +
       platform +
       '）。特此致谢。',
   )
@@ -474,6 +474,7 @@ function Result({ s }) {
   )
 }
 function Pilot({ onBusy }) {
+  const contextValue = usePP()
   const {
     t,
     visit,
@@ -502,7 +503,9 @@ function Pilot({ onBusy }) {
     append,
     share,
     history,
-  } = usePP()
+    teamModel,
+    setTeamModel,
+  } = contextValue
   const [pending, setPending] = useState(''),
     [status, setStatus] = useState('')
   function add(m) {
@@ -512,7 +515,7 @@ function Pilot({ onBusy }) {
     const doc = studyDoc(result)
     add({
       question,
-      source: result.provider || doc?.page || 'Scholar',
+      source: isPersonal(result.provider) ? result.agentModel : result.provider || doc?.page || 'Scholar',
       provider: result.provider,
       agent: studyAgent(result),
       studyTime: result.time,
@@ -538,7 +541,13 @@ function Pilot({ onBusy }) {
   }
   const localAgent = model && model !== 'auto' && !isPersonal(model)
 
-  const [mode, setMode] = useState('chat')
+  // Choosing a Q&A provider is not consent to a multi-request study.
+  const [team, setTeam] = useState(false)
+  const mode = !team ? 'chat' : teamModel ? 'agent' : 'browser'
+  function setMode(next) {
+    if (next === 'browser') setTeamModel('')
+    setTeam(next !== 'chat')
+  }
   const [text, setText] = useState(''),
     [file, setFile] = useState(null),
     [busy, setBusy] = useState(false),
@@ -554,7 +563,7 @@ function Pilot({ onBusy }) {
   }, [study])
   async function run(prompt = text, selectedMode = mode) {
     const inBrowser = selectedMode === 'browser'
-    const explicitModel = selectedMode === 'agent' && localAgent
+    const explicitModel = selectedMode === 'agent'
     if (busy) return
     prompt = prompt.trim()
     if (!prompt && (!file || selectedMode !== 'chat')) {
@@ -571,16 +580,27 @@ function Pilot({ onBusy }) {
     }
     const replyLang = /[一-鿿]/.test(prompt) ? 'zh' : lang
     setPending(prompt || file?.name)
-    setStatus('')
+    setStatus(
+      selectedMode === 'agent' ? t('Planner · Preparing the study…', 'Planner · 正在规划研究任务…') : '',
+    )
     const task = new AbortController()
     controller.current = task
     setBusy(true)
     setProgress([])
     notify('')
     try {
+      if (explicitModel && (!teamModel || temporary))
+        throw Error(t('Choose a team model first.', '请先选择协同模型。'))
       const plan = prompt && !inBrowser && !explicitModel ? planLocal(prompt, lang) : {}
       const action = inBrowser || explicitModel ? 'team' : route(prompt, plan, turns.at(-1))
-      if (explicitModel && (limitedToLocal(prompt) || (file && !share)))
+      if (explicitModel && file && !share && !limitedToLocal(prompt))
+        throw Error(
+          t(
+            'For attachments, allow local summaries in Model settings, or choose Local rules.',
+            '如需使用附件，请在「模型设置」中允许发送资料摘要，或改用「本地规则」。',
+          ),
+        )
+      if (explicitModel && limitedToLocal(prompt))
         throw Error(
           t(
             'Select Local rules beside Send to keep the task and your files on this device.',
@@ -643,7 +663,7 @@ function Pilot({ onBusy }) {
             }
           }
         }
-        const provider = inBrowser ? 'browser' : model
+        const provider = inBrowser ? 'browser' : explicitModel ? teamModel : model
         const result = await runAgents({
           prompt,
           lang: replyLang,
@@ -655,7 +675,10 @@ function Pilot({ onBusy }) {
           simulate,
           ...context,
           signal: task.signal,
-          onProgress: (event) => setProgress((old) => [...old, event]),
+          onProgress: (event) => {
+            setStatus('')
+            setProgress((old) => [...old, event])
+          },
         })
         task.signal.throwIfAborted()
         const item = record({ ...result, provider, prompt })
@@ -848,6 +871,7 @@ function Pilot({ onBusy }) {
       <Messages
         mode={mode}
         setMode={setMode}
+        localAgent={!!teamModel}
         run={file ? (q) => setText(q) : run}
         busy={busy}
         pending={pending}
@@ -856,21 +880,29 @@ function Pilot({ onBusy }) {
         Result={Result}
       >
         {busy && progress.length > 0 && (
-          <Activity events={progress} running={busy} provider={mode === 'browser' ? 'browser' : model} />
+          <Activity events={progress} running={busy} provider={team ? teamModel || 'browser' : model} />
         )}
       </Messages>
-      <Composer
-        mode={mode}
-        setMode={setMode}
-        localAgent={!!localAgent}
-        text={text}
-        setText={setText}
-        file={file}
-        setFile={setFile}
-        busy={busy}
-        run={run}
-        stop={() => controller.current?.abort()}
-      />
+      <Context.Provider
+        value={
+          team
+            ? { ...contextValue, teamSettings: true, model: teamModel, setModel: setTeamModel }
+            : contextValue
+        }
+      >
+        <Composer
+          mode={mode}
+          setMode={setMode}
+          localAgent={!!teamModel}
+          text={text}
+          setText={setText}
+          file={file}
+          setFile={setFile}
+          busy={busy}
+          run={run}
+          stop={() => controller.current?.abort()}
+        />
+      </Context.Provider>
     </>
   )
 }
@@ -907,6 +939,7 @@ function App() {
   const [error, notify] = useState(''),
     [api, setApi] = useState({}),
     [model, changeModel] = useState(() => (!temporary && hosted && readStore('online', true) ? 'auto' : '')),
+    [teamModel, setTeamModel] = useState(''),
     [chats, changeChats] = useState([]),
     [ready, setReady] = useState(false),
     [active, setActive] = useState(() => readStore('activeChat', null) || crypto.randomUUID()),
@@ -917,6 +950,11 @@ function App() {
     if (temporary) return
     if (hosted && !isPersonal(value)) writeStore('online', value === 'auto')
     changeModel(value)
+  }
+  function forgetModel(id) {
+    removeConnection(id)
+    changeModel((old) => (old === id ? '' : old))
+    setTeamModel((old) => (old === id ? '' : old))
   }
   // A response can finish after a rename or deletion in the sidebar.
   const jumpTo = useRef(null)
@@ -1004,12 +1042,15 @@ function App() {
       if (!response.ok || !info.ok) throw Error()
       setApi(info)
       if (!info.shanhai) setEnableShanhai(false)
-      changeModel((old) => (isPersonal(old) || info.providers?.some((p) => p.id === old) ? old : ''))
+      const available = (old) => (isPersonal(old) || info.providers?.some((p) => p.id === old) ? old : '')
+      changeModel(available)
+      setTeamModel(available)
     } catch {
       setApi({})
       setEnableShanhai(false)
       setPython(false)
       changeModel((old) => (isPersonal(old) ? old : ''))
+      setTeamModel((old) => (isPersonal(old) ? old : ''))
     }
   }
   useEffect(() => {
@@ -1148,6 +1189,9 @@ function App() {
     api,
     model,
     setModel,
+    teamModel,
+    setTeamModel,
+    forgetModel,
     enableShanhai,
     setEnableShanhai,
     python,

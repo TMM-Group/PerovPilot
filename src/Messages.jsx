@@ -296,8 +296,33 @@ function Evidence({ msg }) {
     </div>
   )
 }
-export function Messages({ mode, setMode, busy, pending, status, retry, children, run, Result }) {
+const emptyChat = (turns, busy, origin) => !turns.length && !busy && !origin
+
+function ResearchMode({ mode, setMode, busy, localAgent }) {
+  const { t } = usePP()
+  const team = mode !== 'chat'
+  return (
+    <div className="research-tools" role="group" aria-label={t('Research mode', '研究模式')}>
+      <button type="button" aria-pressed={!team} disabled={busy} onClick={() => setMode('chat')}>
+        <MessageCircle size={16} /> {t('Research Q&A', '科研问答')}
+      </button>
+      <button
+        type="button"
+        aria-pressed={team}
+        disabled={busy}
+        onClick={() => {
+          if (!team) setMode(localAgent ? 'agent' : 'browser')
+        }}
+      >
+        <Workflow size={16} /> {t('Agent team', '智能体协同')}
+      </button>
+    </div>
+  )
+}
+
+export function Messages({ mode, setMode, localAgent, busy, pending, status, retry, children, run, Result }) {
   const { lang, turns, history, origin, t, visit, setQuery, active, jumpTo } = usePP()
+  const blank = emptyChat(turns, busy, origin)
   const scroll = useRef(),
     prompt = useRef()
   const [away, setAway] = useState(false)
@@ -308,11 +333,11 @@ export function Messages({ mode, setMode, busy, pending, status, retry, children
   }
   useLayoutEffect(() => {
     if (!scroll.current) return
-    if (!prompt.current) {
+    if (blank || !prompt.current) {
       const target = scroll.current.querySelectorAll('.chat-turn')[jumpTo.current]
       jumpTo.current = null
       if (target) target.scrollIntoView({ block: 'start' })
-      else if (!origin || turns.length) bottom()
+      else if (!blank && (!origin || turns.length)) bottom()
       else scroll.current.scrollTop = 0
       prompt.current = true
       return
@@ -324,8 +349,7 @@ export function Messages({ mode, setMode, busy, pending, status, retry, children
     const last = scroll.current.querySelector('.chat-turn:last-of-type')
     if (last && last.offsetHeight > scroll.current.clientHeight) last.scrollIntoView({ block: 'start' })
     else bottom()
-  }, [turns.length, busy])
-  const blank = !turns.length && !busy && !origin
+  }, [turns.length, busy, blank])
   const demos = browserExamples(lang)
   const examples =
     mode !== 'chat'
@@ -375,6 +399,7 @@ export function Messages({ mode, setMode, busy, pending, status, retry, children
       >
         {blank ? (
           <div className="intro">
+            <ResearchMode {...{ mode, setMode, busy, localAgent }} />
             <Logo />
             <h2>
               {mode === 'chat'
@@ -389,8 +414,8 @@ export function Messages({ mode, setMode, busy, pending, status, retry, children
                       '内置规则自动分工、调用本地工具并核对结果，无需模型或密钥。',
                     )
                   : t(
-                      'Your configured model plans and reviews. Research inputs and tool summaries may reach the provider.',
-                      '由已配置的模型规划和复核。任务和工具摘要可能发往模型服务。',
+                      'Your model plans and reviews the study using the task, device settings and tool summaries.',
+                      '所选模型会根据研究任务、器件参数和工具摘要规划任务并复核结果。',
                     )}
               </p>
             )}
@@ -493,15 +518,17 @@ export function Messages({ mode, setMode, busy, pending, status, retry, children
 }
 
 export function Composer({ mode, setMode, localAgent, text, setText, file, setFile, busy, run, stop }) {
-  const { t, turns, model } = usePP()
-  const team = mode !== 'chat'
+  const { t, turns, model, origin } = usePP()
   const local = mode === 'browser' || !model
   const hint = temporary
     ? t('Temporary chat · New work is discarded on reload or exit', '临时会话 · 刷新或退出将清空本次内容')
     : mode === 'browser'
       ? t('Built-in tools run on this device without a model', '在本机调用内置工具，不使用大模型')
       : mode === 'agent'
-        ? t('Tasks and tool summaries may be sent to the model provider', '任务和工具摘要可能发往模型服务')
+        ? t(
+            'Your model receives the task, device settings and tool summaries · Up to 11 requests per study',
+            '任务、器件参数和工具摘要将发给所选模型 · 每项研究最多 11 次请求',
+          )
         : model === 'auto'
           ? t(
               'Complex questions and selected context may go to DeepSeek',
@@ -524,21 +551,7 @@ export function Composer({ mode, setMode, localAgent, text, setText, file, setFi
   }, [text, busy])
   return (
     <div className="composer">
-      <div className="research-tools" role="group" aria-label={t('Research mode', '研究模式')}>
-        <button type="button" aria-pressed={!team} disabled={busy} onClick={() => setMode('chat')}>
-          <MessageCircle size={16} /> {t('Research Q&A', '科研问答')}
-        </button>
-        <button
-          type="button"
-          aria-pressed={team}
-          disabled={busy}
-          onClick={() => {
-            if (!team) setMode(localAgent ? 'agent' : 'browser')
-          }}
-        >
-          <Workflow size={16} /> {t('Agent team', '智能体协同')}
-        </button>
-      </div>
+      {!emptyChat(turns, busy, origin) && <ResearchMode {...{ mode, setMode, busy, localAgent }} />}
       <div
         className="prompt"
         aria-busy={busy}
@@ -603,7 +616,7 @@ export function Composer({ mode, setMode, localAgent, text, setText, file, setFi
               busy
                 ? t('Working…', '正在处理…')
                 : mode !== 'chat'
-                  ? t('Describe a study or choose an example…', '输入研究任务，或选择上方示例…')
+                  ? t('Describe a study…', '输入研究任务，或选择上方示例…')
                   : turns.length
                     ? t('Ask a follow-up…', '继续追问…')
                     : t('Ask PerovPilot…', '向 PerovPilot 提问…')

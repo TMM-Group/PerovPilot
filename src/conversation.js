@@ -120,7 +120,7 @@ export async function respond({
   const local = t('Local search', '本地检索')
   const offline = t(
     'Online search is off. Select Auto or a configured model beside Send.',
-    '联网检索已关闭。可在发送键旁选择 Auto 或已配置的模型。',
+    '联网检索已关闭。可在发送键旁选择「自动」或已配置的模型。',
   )
   const search = async (filter, gap = '', explicit = false) => {
     if (!model)

@@ -1,9 +1,9 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUpRight, BookOpen, Check, ChevronDown, Cpu, Network, Settings, Workflow, X } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, Cpu, Network, Settings, Workflow, X } from 'lucide-react'
 import { RuntimeSettings, providerNames } from './Connections.jsx'
 import { hosted } from './conversation.js'
 import { connection, destinations, endpoint } from './personalModel.js'
-import { deploymentGuide, temporary } from './session.js'
+import { temporary } from './session.js'
 import { usePP } from './util.js'
 
 // Keep the prompt (including an attached File) mounted while the user configures a model.
@@ -31,10 +31,9 @@ function ModelSettings({ onClose }) {
   )
 }
 
-// The team can run local rules or ask a tool-capable Python provider. Personal
-// chat endpoints and the public gateway must never receive a rule-based study.
+// Both modes list the same configured endpoints, with separate selections.
 export default function ModelPicker({ mode, setMode, busy }) {
-  const { t, lang, model, setModel, api } = usePP()
+  const { t, model, setModel, api } = usePP()
   const [open, setOpen] = useState(false)
   const [settings, setSettings] = useState(false)
   const trigger = useRef()
@@ -57,7 +56,7 @@ export default function ModelPicker({ mode, setMode, busy }) {
               {
                 id: 'auto',
                 Icon: Network,
-                name: 'Auto',
+                name: t('Auto', '自动'),
                 detail: t('Local knowledge first, then DeepSeek', '优先本地知识，复杂问题使用 DeepSeek'),
               },
             ]
@@ -68,16 +67,20 @@ export default function ModelPicker({ mode, setMode, busy }) {
           name: t('Local library', '本地知识库'),
           detail: t('Search and calculate without a model', '本地检索与计算，不使用大模型'),
         },
-        ...Object.keys(destinations)
-          .map((provider) => 'personal-' + provider)
-          .filter((id) => !temporary && connection(id))
-          .map((id) => ({
-            id,
-            Icon: Network,
-            name: connection(id),
-            detail: t('Personal', '个人配置') + ' · ' + new URL(endpoint(id)).host,
-          })),
       ]
+  if (!temporary) {
+    for (const provider of Object.keys(destinations)) {
+      const id = 'personal-' + provider
+      const name = connection(id)
+      if (name)
+        options.push({
+          id,
+          name,
+          Icon: Network,
+          detail: t('Personal', '个人配置') + ' · ' + new URL(endpoint(id)).host,
+        })
+    }
+  }
   if (!temporary)
     for (const p of api.providers || [])
       options.push({
@@ -182,37 +185,29 @@ export default function ModelPicker({ mode, setMode, busy }) {
             ))}
             {temporary ? (
               <p>{t('Temporary chats use only built-in tools.', '临时会话只使用内置工具。')}</p>
-            ) : team ? (
+            ) : (
               <>
-                <p>
-                  {t(
-                    'Model planning requires a Python connection. Auto and personal APIs are for Research Q&A.',
-                    '模型规划需接入 Python 服务。Auto 和个人接口可在「科研问答」中使用。',
-                  )}
-                </p>
-                <a
+                {team && (
+                  <p>
+                    {t(
+                      'Model teams require tool calling. Up to 11 requests per study, billed by your provider.',
+                      '协同模型需支持工具调用。每项研究最多请求 11 次，按所选接口计费。',
+                    )}
+                  </p>
+                )}
+
+                <button
+                  type="button"
                   role="menuitem"
                   tabIndex={-1}
-                  href={deploymentGuide(lang)}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={close}
+                  onClick={() => {
+                    close()
+                    setSettings(true)
+                  }}
                 >
-                  {t('Configure model planning', '配置模型协同')} <ArrowUpRight size={15} />
-                </a>
+                  <Settings size={16} /> {t('Model settings', '模型设置')}
+                </button>
               </>
-            ) : (
-              <button
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                onClick={() => {
-                  close()
-                  setSettings(true)
-                }}
-              >
-                <Settings size={16} /> {t('Model settings', '模型设置')}
-              </button>
             )}
           </div>
         )}

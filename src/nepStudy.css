@@ -78,9 +78,11 @@
 .nep-study :is(.card, label, input, select) {
   min-width: 0;
 }
-.nep-study .atom-view:not(:fullscreen) .atom-scene {
-  height: clamp(275px, 31cqw, 415px);
-  min-height: 0;
+/* The toolbar and legend wrap onto extra rows in a narrow preview. */
+@container (max-width: 634px) {
+  .nep-study .atom-view:not(:fullscreen) .atom-scene {
+    min-height: clamp(415px, 54svh, 465px);
+  }
 }
 .nep-study .atom-metrics dd {
   overflow-wrap: anywhere;

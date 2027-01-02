@@ -4,12 +4,13 @@
 
 ## Choose a research mode
 
-Use **Research Q&A** or **Agent team** above the prompt. The menu beside Send changes with the mode. On the hosted site, the initial answer setting is **Auto**. Choose **Local library** or **Model settings** to switch to local retrieval or add a personal model. The offline file, localhost and temporary chats start locally. Personal chat credentials are separate from the Python models available for planning.
+Choose **Research Q&A** or **Agent team** above the green logo in a new chat. During a conversation the switch sits above the prompt. The menu beside Send changes with the mode. On the hosted site, the initial answer setting is **Auto**. Choose **Local library** or **Model settings** to switch to local retrieval or add a personal model. The offline file, localhost and temporary chats start locally. Q&A and Agent team keep separate selections. The public Auto service is only for Q&A.
 
 | Mode | Who selects the tasks? | What you need |
 | --- | --- | --- |
 | **Research Q&A** | The chat router answers questions and can run supported calculations. With a Python provider selected, it can delegate computational requests to the model team. | A browser. The public site offers limited hosted Q&A. |
 | **Agent team → Local rules** | Local rules turn supported requests into ordered tool calls and check the results. | A browser. No account, key, Python service or model calls. |
+| **Agent team → Personal model** | The selected model plans and reviews the work. The browser validates the requested arguments, runs the tools and provides numbered results. | A browser-accessible Chat Completions endpoint with native function calling. |
 | **Agent team → Python model** | A configured model plans the study, selects tools for each role and reviews the evidence. | The local Python service and a configured model with native tool calling. The model endpoint may be local or remote. |
 
 ## Agent team with local rules
@@ -47,13 +48,20 @@ The public GitHub Pages build defaults to **Automatic** (local knowledge, then D
 - DeepSeek Flash supports the native search route on the public gateway, with personal credentials or with Python. If native web citations are missing on a publication request, Pilot can retrieve a small sample of recent papers directly from Europe PMC. Kimi and models without native DeepSeek search can use these papers as input. **Europe PMC** identifies this narrower search. Only predefined public terms, architectures and a bounded year are sent to the index. Search excludes private turns and uploaded excerpts even if local summary sharing is enabled. Keep private text out of typed prompts.
 - Choose **Local library** to disable model calls and this automatic research search. Remote Atlas sync and manually initiated online tools remain separate. When no online source can be verified for a current claim, the app reports the limitation.
 
-## Personal keys for browser chat
+## Personal keys for browser chat and agent teams
 
-In **Settings → Personal API keys**, enter a key and a supported chat model identifier. **Use key** selects it for questions that need a model. Local evidence and calculations still run first. The tab sends the authorization header directly to the selected provider. Your provider account pays for these requests. The public gateway does not receive these credentials. Personal keys are held in memory only. Remove a key with its trash button or reload to clear all connections. Reload also resets local excerpt sharing. Use only trusted pages and browser extensions.
+In **Settings → Personal API keys**, enter a key and a supported chat model identifier. **Use key** selects it for the current mode. The regular Settings page selects a Q&A model. Local evidence and calculations still run first. The tab sends the authorization header directly to the selected provider. Your provider account pays for these requests. The public gateway does not receive these credentials. Personal keys are held in memory only. Remove a key with its trash button or reload to clear all connections. Reload also resets local excerpt sharing. Use only trusted pages and browser extensions.
 
-The **Custom API** form uses the OpenAI-compatible Chat Completions format for chat only. Enter the exact model ID and a trusted HTTPS base or full endpoint. A bare host uses `/v1/chat/completions`. An explicit base path is extended with `/chat/completions`. HTTP works on loopback when allowed by the browser. A bearer key is optional for servers that do not require authentication. The form displays the final URL, blocks redirects, and holds the settings in memory. The server must allow browser requests from the application origin. Provider-specific web tools are disabled for this connection.
+The **Custom API** form uses the OpenAI-compatible Chat Completions format for chat and agent teams. Enter the exact model ID and a trusted HTTPS base or full endpoint. A bare host uses `/v1/chat/completions`. An explicit base path is extended with `/chat/completions`. HTTP works on loopback when allowed by the browser. A bearer key is optional for servers that do not require authentication. The form displays the final URL, blocks redirects, and holds the settings in memory. The server must allow browser requests from the application origin. Provider-specific web tools are disabled for this connection.
 
 Local excerpts are disabled by default. Enable them in Settings for this session only if the selected provider may process the summaries. Switching providers during the session retains that choice. Check provider access and billing if a request fails. Some browser policies can block direct cross-origin requests. In that case, use the Python service.
+
+### Run a study directly from the browser
+
+1. In a new chat, select **Agent team**. Open the menu beside Send, then **Model settings**. Enter the model and credentials. Applying a configuration in this dialog selects it for the team. Connections configured earlier are already listed below **Local rules**.
+2. Try **Rank PCE at 300, 500 and 700 nm**. When a model is selected, example buttons fill the prompt. Press Send to start. Inspect the planner, tool evidence and reviewer. A Device sweep supplies numerical inputs to Analyst.
+3. One study makes at most 11 requests to the selected endpoint (one plan, seven specialist calls and three reviews). Pricing depends on your provider. The runner rejects plain text, unrecognized functions, invalid parameters and missing evidence. If a study fails, inspect its trace. No request is retried on a different provider.
+4. Browser calls require cross-origin access and a model that returns one native function call per request. A chat-only endpoint can still be used for Q&A. Local rules work without any model or network access. The [data boundaries](#inputs-and-data-boundaries) apply to both model routes.
 
 ## Local tool orchestration
 
@@ -105,7 +113,7 @@ For a numerical result, check the **evidence number** beside the displayed metho
 
 ### 科研问答与智能体协同
 
-输入框上方的两个按钮切换任务方式。「科研问答」下，点击发送按钮旁的菜单可选择 Auto、本地知识库或已配置的大模型。「智能体协同」下，可选本地规则或本机 Python 服务提供的模型。个人 API 只用于问答。右上角可开启临时会话或前往 GitHub。
+新对话在绿色图标上方切换模式。对话开始后，切换按钮移到输入框上方。发送键旁的菜单中，「科研问答」可选「自动」「本地知识库」或自配模型。「智能体协同」可选「本地规则」、个人模型或本机 Python 服务提供的模型。两个选择互相独立。右上角可开启临时会话或前往 GitHub。
 
 新建对话，点击「体验四智能体协同」，或选择「智能体协同 → 本地规则」，输入「检查示例 POSCAR，查找“perovskite”文献并比较 400、600 nm 器件效率」。内置规则拆分任务，所有计算均在浏览器执行。下载的独立 HTML 可以离线运行此示例，无需账号、密钥或 Python。
 
@@ -124,8 +132,14 @@ For a numerical result, check the **evidence number** beside the displayed metho
 
 ### 用模型规划协同任务
 
+**网页直连。** 在「智能体协同 → 本地规则 → 模型设置」中配置 DeepSeek、Kimi 或通用接口。已配置的模型会出现在问答的「本地知识库」和协同的「本地规则」下方。协同需要接口允许浏览器跨域访问，并支持原生工具调用。对话接口如果只能返回文字，可继续用于问答。
+
+每项研究最多请求 11 次，包括 1 次规划、最多 7 次专业角色调用和 3 轮复核。费用按所选接口计算。模型会收到任务、器件参数、可用输入信息和工具摘要。上传资料默认不参与模型研究。启用摘要共享后，摘要可含训练表列名、文献元数据、结构参数和计算结果，原始文件不发送。模型输出的工具名、参数范围、依赖关系及证据编号都会经过检查。接口失败不会自动转给其他服务。临时会话不提供模型调用。
+
+**使用本机 Python 服务。** 若接口不支持网页直连，或需要在本机管理密钥，可按下列步骤配置。
+
 1. 下载并解压发布包。Windows 用户运行 `start-local.cmd`，选择 1 开启 DeepSeek、2 开启 Kimi、3 配置两者。按照终端提示输入对应 API 密钥。已配置 Python 环境时也可以运行 `python -m perovpilot.start`。
-2. 打开 [本地版 PerovPilot](http://127.0.0.1:8765/)，在“设置”中选择本次使用的模型。Kimi 默认连接国内平台。本地页面刷新后恢复本地规则。网页版提供限额 DeepSeek 问答，也可在设置中填写个人 DeepSeek 或 Kimi 密钥。个人密钥只保存在当前页面内存中，刷新后清除。模型驱动的多步工具编排需启用本地 Python 服务，选择「智能体协同」，再从发送按钮旁的菜单选择 Python 模型。
+2. 打开 [本地版 PerovPilot](http://127.0.0.1:8765/)，在“设置”中选择本次使用的模型。Kimi 默认连接国内平台。本地页面刷新后恢复本地规则。网页版提供限额 DeepSeek 问答，也可在设置中填写个人 DeepSeek 或 Kimi 密钥。个人密钥只保存在当前页面内存中，刷新后清除。要使用本机服务管理的模型，请选择「智能体协同」，再从发送按钮旁的菜单选择标有 Python 的模型。
 3. 规划智能体可以用编号指定前置任务。依赖缺失时，程序会跳过本次分派，并将缺口交给复核智能体。试用任务可以输入“查找本地文献中包含 simulation 的论文，并比较 300、500、700 nm 吸收层的效率，判断是否达到 24%”。也可以上传单条 J–V 曲线并要求拟合，或先在 Analyst 同步 Atlas，再让 Pilot 比较回归模型并分析 SHAP。
 4. 查看每项操作的输入、数值和证据编号。如果复核智能体发现证据不充分，可要求调整参数后重试。一次研究最多发起 11 次模型请求，可能产生 API 费用。导出的报告包含工具记录与复核状态。
 

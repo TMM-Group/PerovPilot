@@ -1,15 +1,7 @@
 import { temporary } from './session.js'
 import { deploymentGuide } from './session.js'
 import React, { useState, useRef } from 'react'
-import {
-  configure,
-  endpoint,
-  chatURL,
-  connection,
-  removeConnection,
-  isPersonal,
-  destinations,
-} from './personalModel.js'
+import { configure, endpoint, chatURL, connection, isPersonal, destinations } from './personalModel.js'
 import { KeyRound, Check, Trash2 } from 'lucide-react'
 import { hosted } from './conversation.js'
 import { ArrowUpRight, CircleCheck, CircleDashed, Cpu, Network, RefreshCw } from 'lucide-react'
@@ -17,7 +9,6 @@ import { usePP } from './util.js'
 
 const repo = 'https://github.com/TMM-Group/PerovPilot'
 export const providerNames = {
-  auto: 'Auto · DeepSeek',
   'personal-deepseek': 'DeepSeek',
   'personal-kimi': 'Kimi',
   'personal-compatible': 'OpenAI compatible',
@@ -27,7 +18,7 @@ export const providerNames = {
 }
 
 function KeyForm({ provider }) {
-  const { model, setModel, t } = usePP()
+  const { model, setModel, t, forgetModel } = usePP()
   const id = 'personal-' + provider,
     config = destinations[provider]
   const [selected, setSelected] = useState(connection(id) || config.model)
@@ -151,7 +142,7 @@ function KeyForm({ provider }) {
               title={t('Remove key', '移除密钥')}
               aria-label={t('Remove key', '移除密钥')}
               onClick={() => {
-                removeConnection(id)
+                forgetModel(id)
                 setSaved('')
                 if (custom) {
                   setBase('')
@@ -159,7 +150,6 @@ function KeyForm({ provider }) {
                 }
                 setError('')
                 key.current.value = ''
-                if (model === id) setModel('')
               }}
             >
               <Trash2 size={16} />
@@ -185,31 +175,44 @@ function KeyForm({ provider }) {
   )
 }
 export function RuntimeSettings() {
-  const { t, lang, model, setModel, api, refresh, enableShanhai, setEnableShanhai, share, setShare } = usePP()
+  const {
+    t,
+    lang,
+    model,
+    setModel,
+    teamSettings,
+    api,
+    refresh,
+    enableShanhai,
+    setEnableShanhai,
+    share,
+    setShare,
+  } = usePP()
   const selectable = api.providers || []
+  const localLabel = teamSettings ? t('Local rules', '本地规则') : t('Local library', '本地知识库')
   if (temporary) return null
   return (
     <section className="card flow connection-card">
       <div className="row">
-        <h3>{t('Answers', '回答方式')}</h3>
+        <h3>{teamSettings ? t('Agent team', '智能体协同') : t('Answers', '回答方式')}</h3>
         <span className="badge">
           {isPersonal(model)
             ? model === 'personal-compatible'
               ? t('Custom', '自定义') + ' · ' + connection(model)
               : providerNames[model] + ' · ' + t('Personal', '个人密钥')
             : model === 'auto'
-              ? 'Auto · DeepSeek'
+              ? t('Auto · DeepSeek', '自动 · DeepSeek')
               : model === 'custom'
                 ? t('Custom', '自定义模型')
-                : providerNames[model] || t('Local library', '本地知识库')}
+                : providerNames[model] || localLabel}
         </span>
       </div>
       <div className="engine-grid" role="group" aria-label={t('Select a model', '选择模型')}>
-        {hosted && (
+        {hosted && !teamSettings && (
           <button aria-pressed={model === 'auto'} onClick={() => setModel('auto')}>
             <Network size={19} />
             <span>
-              <b>Auto</b>
+              <b>{t('Auto', '自动')}</b>
               <small>
                 {t(
                   'Local knowledge, then DeepSeek · 10 per browser, 100 site-wide each day',
@@ -222,7 +225,7 @@ export function RuntimeSettings() {
         <button aria-pressed={!model} onClick={() => setModel('')}>
           <Cpu size={19} />
           <span>
-            <b>{t('Local library', '本地知识库')}</b>
+            <b>{localLabel}</b>
             <small>{t('Search and calculate without a model', '使用内置检索和计算，关闭模型调用')}</small>
           </span>
         </button>
@@ -244,10 +247,15 @@ export function RuntimeSettings() {
         )}
       </label>
       <small>
-        {t(
-          'For complex questions the model may receive up to five recent exchanges and six sources. DeepSeek Flash can search the web. Literature search uses public keywords on Europe PMC. File excerpts are excluded from web searches.',
-          '复杂问题会向模型发送问题、最近最多 5 轮对话和 6 条依据。DeepSeek Flash 可联网搜索，Europe PMC 可按公开关键词检索文献。联网检索不带上传文件摘录。',
-        )}
+        {teamSettings
+          ? t(
+              'The selected model receives your task, current device parameters and tool summaries. Enable sharing above to include imported data summaries. Raw files stay on this device. Up to 11 model calls per study may be billed.',
+              '所选模型会收到研究任务、当前器件参数和工具摘要。勾选上方选项后，还可使用导入资料的摘要。原始文件不会发给模型。每项研究最多 11 次请求，可能产生 API 费用。',
+            )
+          : t(
+              'For complex questions the model may receive up to five recent exchanges and six sources. DeepSeek Flash can search the web. Literature search uses public keywords on Europe PMC. File excerpts are excluded from web searches.',
+              '复杂问题会向模型发送问题、最近最多 5 轮对话和 6 条依据。DeepSeek Flash 可联网搜索，Europe PMC 可按公开关键词检索文献。联网检索不带上传文件摘录。',
+            )}
       </small>
       <h3 className="inline">
         <KeyRound size={18} />
@@ -255,8 +263,8 @@ export function RuntimeSettings() {
       </h3>
       <small>
         {t(
-          'Optional. Keys go directly to the named provider and stay in memory until reload. Personal calls use your own balance. Local search remains automatic.',
-          '选填。密钥仅保留在当前页面内存，刷新即清除。请求直连对应服务商，费用由个人账户承担，仍优先本地检索。',
+          'Configured models appear in both menus. Choose the model separately for each mode. Teams require native tool calling. Keys stay in memory until reload. Calls go directly to your provider and may incur charges.',
+          '配置后模型会出现在两个菜单中，问答和协同可分别选择。协同需要模型支持工具调用。密钥仅保存在本页内存，刷新即清除。请求直连所选服务商，费用由个人账户承担。',
         )}
       </small>
       <div className="key-grid">
@@ -314,8 +322,8 @@ export function RuntimeSettings() {
             )}
           </p>
           <div className="inline">
-            <a href={repo + '/releases/tag/v0.10.0'} target="_blank" rel="noreferrer">
-              {t('Download v0.10.0', '下载 v0.10.0')}
+            <a href={repo + '/releases/tag/v0.11.0'} target="_blank" rel="noreferrer">
+              {t('Download v0.11.0', '下载 v0.11.0')}
               <ArrowUpRight size={15} />
             </a>
             <a href={deploymentGuide(lang)} target="_blank" rel="noreferrer">

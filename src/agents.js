@@ -9,6 +9,8 @@ import { initialDD, reviewSweep, thicknessSeries } from './pilot.js'
 import { findPapers, mergePapers, shanHaiPapers } from './scholar.js'
 import { scanStack, solveStack } from './stack.js'
 import { post } from './util.js'
+import { personalTeam } from './personalTeam.js'
+import { isPersonal } from './personalModel.js'
 
 export { browserExamples } from './browserTeam.js'
 
@@ -369,12 +371,13 @@ async function execute(tool, args, ctx, base, t, observations) {
 }
 
 /** One planner, <= 7 specialist calls and <= 3 independent reviews. No implicit fallback. */
-export async function runAgents(ctx, request = requestTurn) {
+export async function runAgents(ctx, request) {
   const { lang = 'en', provider, signal, onProgress } = ctx
   const t = (en, zh) => (lang === 'zh' ? zh : en)
   const prompt = ctx.prompt.trim()
   if (!prompt) throw Error(t('Enter a research question.', '请输入研究问题。'))
   const browser = provider === 'browser'
+  request ??= isPersonal(provider) ? personalTeam(provider, t) : requestTurn
   // Device and Scholar must use browser solvers and local records even when a
   // Python solver, provider or full-text service is enabled for other modes.
   if (browser) ctx = { ...ctx, python: false, shanhai: false }

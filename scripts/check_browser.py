@@ -127,7 +127,8 @@ def exercise(browser):
             button("Agent team").click()
             page.locator(".model-trigger").click()
             page.get_by_role("menuitemradio").get_by_text("Python · Kimi", exact=True).click()
-            assert "Tasks and tool summaries" in page.locator(".engine-hint").inner_text()
+            hint = page.locator(".engine-hint").inner_text()
+            assert "task, device settings and tool summaries" in hint and "11 requests" in hint
         turn = ask("Compare 300, 500 and 700 nm, then refine the result.", name)
         turn.get_by_text("Agent reviewed", exact=True).wait_for()
         assert turn.locator(".trace-list li").count() == 5
